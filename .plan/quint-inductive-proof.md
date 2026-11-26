@@ -579,6 +579,31 @@ next: the §3.2 item-3 group (the banked reachability rows, now in
 their faithful four-field forms) + the album-row conjunct per the A3
 resolution, same protocol.
 
+**Round 3 verdict (2026-11-26): `Round3 = Round2 and GuardSupport` is
+inductively verified.** 36/36 partitioned rungs (28 VCs × 2
+partitions, WORKERS=3, auto ports, nice 10). The round loop produced
+three real findings: (1) the brief's intake-resolvability form is
+false on reachable states (rowless-path items via `ApiUpload` after
+`ApiRemove`; torn rows via `RemoveIdOnly` + `SubmitScan`) — the true
+residue is record/payload presence agreement over all of `IDS`
+(`Resolvable`, `AlbumRowCoherent` generalized); (2) item 4's
+"leased endpoints have rows and records" is false on reachable states
+(leases on rowless destinations and torn rows; the model matches the
+code) — the property lives in the finishers' guards (`MoveRowRewrite`,
+`RotateFinish`), not the state; item 4's wording is a finding, not an
+invariant; (3) `SweepRecheckBatchClean` is a recheck precondition, not
+an invariant — the accumulation residue is
+`SweepBatchEpochBound` (queued tokens never exceed the enumerated
+epoch), alongside `IntakeEpochBound` (queued generations never exceed
+the path's current token — the weakest sound identity-freshness form;
+fresh-items-match-the-file is falsified by modify-without-submit,
+which is what `WorkerSkipStale` exists for). Eager-evaluation
+totality omitted: construction discipline, no state residue.
+Witness-falsification pre-filter (7 witnesses) caught three bad
+conjunct forms before any Apalache submission. Round 4 next: the
+§3.2 item-5 group (NoLostUpload/NoPermanentStale-shaped state
+forms).
+
 **Round 2 verdict (2026-11-26): `Round2 = Round1 and the reachability
 rows + AlbumRowCoherent` is inductively verified.** 28/28 rungs green
 (`partitioned-Round2-20261126-1259.tsv`; VCs 0–24). Two measurement
