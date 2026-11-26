@@ -305,6 +305,84 @@ module inductive_proof {
     ConvergedFlagSetRowAll and
     AlbumRowCoherent
 
+  // ---------- section: round 3 — GuardSupport ----------
+  // Plan §3.2 item 4. The model-fidelity guard classes and the state fact
+  // each leaves behind. Three classes carry a state conjunct; the other two
+  // are recorded below the conjuncts, with the reason no conjunct remains.
+
+  // Resolvability. The worker actions read the record table and the metadata
+  // table at the same resolved id (`assetById.get(assetByPath.get(it.path))`
+  // and `metadataPayload.get(assetByPath.get(it.path))`: WorkerApplySuccess
+  // core:1016-1037, UploadIndexed core:2192-2197, WorkerSkipUnchanged
+  // core:1105-1106). The intake-quantified form ("every intake item's path
+  // has a row whose record exists") is not reachable: ApiRemove (core:865-878)
+  // drops a row and ApiUpload (core:841-856) then queues an item for the
+  // rowless path, while RemoveIdOnly (core:2342-2349) leaves a row whose
+  // record is absent and SubmitScan (core:959-963) queues a fresh item on it.
+  // The read pair still resolves because both tables are total (Domains) and
+  // every use tests `.kind != "absent"` first; the state fact those paired
+  // tests rely on is that they agree at every id: the record row and its
+  // metadata row are present together or absent together. The id-0 instance
+  // is AlbumRowCoherent (round 2); this quantifies over IDS and covers the
+  // path-row ids, including the torn-row shape the reuse-or-heal branches are
+  // written for.
+  val Resolvable: bool =
+    IDS.forall(id =>
+      (assetById.get(id).kind != "absent") iff (metadataPayload.get(id).kind != "absent")
+    )
+
+  // Identity-freshness. The worker actions partition intake by generation:
+  // WorkerSkipSuperseded takes `it.generation < generations.get(it.path)`
+  // (core:1053); WorkerApplySuccess (core:1013), WorkerSkipStale (core:1070)
+  // and WorkerSkipUnchanged (core:1090) take `==`. Freshness is decidable
+  // from state only if no queued item carries a generation ahead of its
+  // path's counter. Every writer stamps the item with the value it stores in
+  // generations (SubmitScan/SubmitWatcherIndex core:962-963, ApiUpload
+  // core:849-850, ScanRoot core:1168-1173, ExternalRenameFile core:563-566)
+  // and the counters only satSucc, except DbLoss (core:751), which also
+  // clears intake, so the `==`/`<` split is exhaustive. The identity-match
+  // conjunct the skip itself needs (record contentHash == item hash,
+  // core:1105-1106) is an action precondition, not a state fact: a fresh
+  // watcher/scan item's stored snapshot can differ from both the file and the
+  // row, because the environment changes the file without bumping the counter
+  // (ExternalModify core:520-536) — the state WorkerSkipStale exists for.
+  val IntakeEpochBound: bool =
+    intake.forall(it => it.generation <= generations.get(it.path))
+
+  // Batch accumulation. SweepEnumerate (core:1731-1744) queues each candidate
+  // at `generations.get(p)` and preserves the other root's entries, so a
+  // queued entry carries the epoch it was enumerated at. The token is never
+  // ahead of its path's counter: the writers after enumeration keep the entry
+  // or clear it (SweepRecheck core:1760-1770, SweepRemoveBatchApply core:1834)
+  // or reset all of them (ProcessCrash core:716, DbLoss core:754), and the
+  // counter only satSucc. The stronger SweepRecheckBatchClean (core:2306) is
+  // the recheck's precondition, not a state invariant: ExternalModify
+  // (core:520-536) can make a queued path's file present again before the
+  // recheck, which is the dirty case the recheck clears.
+  val SweepBatchEpochBound: bool =
+    PATHS.forall(p => sweepBatch.get(p) == -1 or sweepBatch.get(p) <= generations.get(p))
+
+  // Lease-held and eager-evaluation totality contribute no conjunct:
+  //   - Lease-held: leasedPaths is not stable, so "a leased endpoint has a row
+  //     and a record" is not reachable. RotateWriteSidecar leases a rowed path
+  //     (core:797) whose record can be absent (RemoveIdOnly core:2342);
+  //     ApiRemove (core:865-878) clears a row under a held lease; and
+  //     MoveLeaseAcquire (core:1846-1861) and ApiMoveFsOnly (core:1705-1720)
+  //     lease a destination without requiring a row for it. The property the
+  //     class names is carried by the finishers' guards, which require the
+  //     lease and re-resolve the record: MoveRowRewrite (core:1874-1878),
+  //     RotateFinish (core:821-825).
+  //   - Eager-evaluation totality: a construction discipline over action
+  //     bodies — every `.get` is total or sits behind a `.kind != "absent"`
+  //     guard (core:1016-1037, 1791-1833). Its state content is the totality
+  //     in Domains plus the presence agreement in Resolvable; no separate
+  //     conjunct remains.
+  val GuardSupport: bool =
+    Resolvable and IntakeEpochBound and SweepBatchEpochBound
+
+  // Round 3's checked invariant: round 2 plus the guard-support group.
+  val Round3: bool = Round2 and GuardSupport
+
   // ---------- section: state-property init ----------
   // initI is the nondet init for the goal-implication check:
   //   quint verify utils/quint/inductive/inductive-proof.qnt --main inductive_proof \

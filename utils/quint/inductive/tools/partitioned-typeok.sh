@@ -21,10 +21,10 @@
 #
 # With no arguments it checks TypeOK (the 15-domain floor). Round runs
 # pass their checked invariant, e.g. Round1. WORKERS>1 splits the batch
-# list across that many servers (ports port..port+workers-1) and runs
-# them concurrently (each run is single-core, RSS ≤ ~5 GB; keep
-# MIN_FREE_GB headroom for all of them). Checker processes run at
-# `nice ${NICE:-10}` so interactive work keeps priority.
+# list across that many servers (ports auto-selected) and runs them
+# concurrently at nice 10 (each run is single-core, RSS ≤ ~5 GB; 4
+# workers measured ~18 GB free remaining on a 62 GB host with ~22 GB
+# baseline usage — 4 is the practical default).
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -42,7 +42,8 @@ SERVER=$HERE/apalache-server.sh
 # 0-based). TypeOK flattens to 15 domain conjuncts; Round1 = TypeOK
 # and KeyCoherent flattens to 20 (MetadataKeyCoherent's two
 # implications are VCs 17 and 18, IdBudget is VC 19); Round2 = Round1
-# and the reachability rows + album coherence flattens to 25.
+# and the reachability rows + album coherence flattens to 25; Round3 =
+# Round2 and the guard-support group flattens to 28.
 # ALWAYS verify the count against the server log's "VCGen produced N"
 # and extend the batches to cover every index.
 BATCHES=("0|1" "2" "3" "4|5" "6|7" "8|9" "10|11" "12|13" "14")
@@ -50,6 +51,7 @@ case "$INV" in
   TypeOK) ;;
   Round1) BATCHES+=("15|16" "17|18" "19") ;;
   Round2) BATCHES+=("15|16" "17|18" "19" "20|21" "22|23" "24") ;;
+  Round3) BATCHES+=("15|16" "17|18" "19" "20|21" "22|23" "24" "25" "26" "27") ;;
   *) echo "unknown invariant '$INV': extend BATCHES to cover its top-level conjuncts"; exit 2 ;;
 esac
 
