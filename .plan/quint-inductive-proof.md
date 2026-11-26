@@ -579,6 +579,26 @@ next: the §3.2 item-3 group (the banked reachability rows, now in
 their faithful four-field forms) + the album-row conjunct per the A3
 resolution, same protocol.
 
+**Round 2 verdict (2026-11-26): `Round2 = Round1 and the reachability
+rows + AlbumRowCoherent` is inductively verified.** 28/28 rungs green
+(`partitioned-Round2-20261126-1259.tsv`; VCs 0–24). Two measurement
+corrections recorded: (1) **VCGen distributes a `forall` over a
+conjunctive body** — `MetadataKeyCoherent`'s two implications are two
+VCs, so the flattened counts are TypeOK 15, Round1 20, Round2 25;
+every series must be checked against the server log's "VCGen
+produced N" — the round-1 series had uncovered VC 19 (`IdBudget`),
+now verified under Round2's stronger hypothesis (supersession, not a
+patch). (2) Fragment 3 (the generations domain) had no run on the
+restored model — both partitions verified green
+(`20261126-typeok-frag3-p*`), completing the composed TypeOK coverage.
+The parallel checker (WORKERS mode, 3 servers, `nice 10`, port
+auto-selection) is committed and was exercised in a 3-wide smoke; one
+concurrent-edit incident (tooling edited while a series ran) corrupted
+one rung — re-run clean; discipline: no tool edits while a series is
+running. Round 3 next: the §3.2 item-4 guard-support group
+(resolvability, lease-held, identity-freshness, eager-evaluation
+totality, batch accumulation).
+
 ```sh
 quint typecheck utils/quint/inductive/inductive-proof.qnt
 quint verify utils/quint/inductive/inductive-proof.qnt --main inductive_proof \
