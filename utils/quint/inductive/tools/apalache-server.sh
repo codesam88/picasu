@@ -32,14 +32,20 @@ live_pid() { ss -tlnp 2>/dev/null | awk -v p=":$1" '$4 ~ p {print $NF}' | sed -n
 
 preflight() {
   local fail=0
-  if pgrep -f "apalache.jar" >/dev/null 2>&1; then
-    echo "PREFLIGHT FAIL: apalache processes already running:"; pgrep -af "apalache.jar" | head -5; fail=1
+  # Global single-checker discipline is the default; ALLOW_CONCURRENT=1
+  # permits N servers on distinct ports for the partitioned runner's
+  # parallel mode (each start still requires the memory headroom).
+  if [ "${ALLOW_CONCURRENT:-0}" != "1" ]; then
+    if pgrep -f "apalache.jar" >/dev/null 2>&1; then
+      echo "PREFLIGHT FAIL: apalache processes already running:"; pgrep -af "apalache.jar" | head -5; fail=1
+    fi
+    if pgrep -f "quint verify" >/dev/null 2>&1; then
+      echo "PREFLIGHT FAIL: quint verify already running:"; pgrep -af "quint verify" | grep -v grep | head -3; fail=1
+    fi
   fi
-  if pgrep -f "quint verify" >/dev/null 2>&1; then
-    echo "PREFLIGHT FAIL: quint verify already running:"; pgrep -af "quint verify" | grep -v grep | head -3; fail=1
-  fi
-  local avail; avail=$(mem_free_gb)
-  if [ "$avail" -lt "$MIN_FREE_GB" ]; then echo "PREFLIGHT FAIL: ${avail}GB free < required ${MIN_FREE_GB}GB"; fail=1; fi
+  local avail need=${MIN_FREE_GB:-10}
+  avail=$(mem_free_gb)
+  if [ "$avail" -lt "$need" ]; then echo "PREFLIGHT FAIL: ${avail}GB free < required ${need}GB"; fail=1; fi
   if ! df --output=fstype "$DISK_TMP" 2>/dev/null | tail -1 | grep -qE "ext[234]|xfs|btrfs|zfs"; then
     echo "PREFLIGHT FAIL: tmpdir $DISK_TMP is not on a disk filesystem (tmpfs would eat RAM)"; fail=1
   fi
@@ -56,7 +62,7 @@ case "$CMD" in
     JAR=$(discover_jar)
     export JRE_BIN PATH="$JRE_BIN:$PATH" TMPDIR="$DISK_TMP"
     export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$DISK_TMP"
-    nohup java -Xmx$HEAP -Xms2g -XX:+UseG1GC -Djava.io.tmpdir="$DISK_TMP" \
+    nohup nice -n ${NICE:-10} java -Xmx$HEAP -Xms2g -XX:+UseG1GC -Djava.io.tmpdir="$DISK_TMP" \
       -jar "$JAR" server --port="$PORT" > "$LOGDIR/server-$PORT.log" 2>&1 &
     sleep 15
     local_pid=$(live_pid "$PORT")
@@ -89,6 +95,24 @@ case "$CMD" in
     done
     echo "monitor written: $f"
     ;;
+  find-ports)
+    # Echo N free TCP ports: random start, increment up to 100 probes.
+    N=${1:-3}
+    base=$((20000 + RANDOM % 40000))
+    found=(); tries=0
+    p=$base
+    while [ ${#found[@]} -lt "$N" ] && [ $tries -lt 100 ]; do
+      if ! ss -tln 2>/dev/null | awk '{print $4}' | grep -qE ":$p$"; then
+        found+=("$p")
+      fi
+      p=$((p + 1)); tries=$((tries + 1))
+    done
+    if [ ${#found[@]} -lt "$N" ]; then
+      echo "find-ports FAIL: only ${#found[@]} of $N free ports in 100 probes from $base" >&2
+      exit 1
+    fi
+    echo "${found[*]}"
+    ;;
   run)
     NAME=$1; SPEC=$2; PORT=$3; shift 3
     jpid=$(live_pid "$PORT")
@@ -96,7 +120,7 @@ case "$CMD" in
     export JRE_BIN PATH="$JRE_BIN:$PATH" TMPDIR="$DISK_TMP"
     export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$DISK_TMP"
     f="$LOGDIR/$NAME.log"
-    timeout ${RUN_CAP:-3600} quint verify "$SPEC" "$@" --server-endpoint "localhost:$PORT" > "$f" 2>&1
+    timeout ${RUN_CAP:-3600} nice -n ${NICE:-10} quint verify "$SPEC" "$@" --server-endpoint "localhost:$PORT" > "$f" 2>&1
     rc=$?; echo "exit:$rc" >> "$f"
     echo "RUN $NAME rc=$rc log=$f"
     grep -E "NoError|No violation found|Found an issue|reached a deadlock|state invariant [0-9]+ holds" "$f" | tail -5

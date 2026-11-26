@@ -233,6 +233,78 @@ module inductive_proof {
   // invariant holds over every transition.
   val Round1: bool = TypeOK and KeyCoherent
 
+  // ---------- section: round 2 — ReachInv ----------
+  // The shape track's banked reachability rows (proof.qnt:156-177 in the
+  // sparse `keys()` encoding) plus the album-row co-presence fact. Each row
+  // predicate is restated over the total maps with the same sentinel
+  // translation as round 1:
+  //   not(assetByPath.keys().contains(p))  ->  assetByPath.get(p) == 0
+  //   not(assetById.keys().contains(id))   ->  assetById.get(id).kind == "absent"
+  //   metadataPayload.keys().contains(id)  ->  metadataPayload.get(id).kind != "absent"
+  //   dupeIndex.keys().contains(h)         ->  h.in(HASHES)
+  // The last one is the slice-6 dupeIndex domain form: dupeIndex is total over
+  // HASHES, so the key-membership guard is exactly hash-domain membership.
+  // The absent AssetRecord sentinel carries contentHash -1, which is what the
+  // source's `contentHash < 0` disjunct is for.
+
+  // Every path row resolves to a record whose content hash is indexed back to
+  // the path (or the row or record is absent).
+  def DupeCompleteRow(p: str): bool =
+    assetByPath.get(p) == 0 or
+    assetById.get(assetByPath.get(p)).kind == "absent" or
+    assetById.get(assetByPath.get(p)).contentHash < 0 or
+    (assetById.get(assetByPath.get(p)).contentHash.in(HASHES) and
+      dupeIndex.get(assetById.get(assetByPath.get(p)).contentHash).contains(assetByPath.get(p)))
+
+  // Every path row's record has its metadata payload row.
+  def MetadataCompleteRow(p: str): bool =
+    assetByPath.get(p) == 0 or
+    assetById.get(assetByPath.get(p)).kind == "absent" or
+    metadataPayload.get(assetByPath.get(p)).kind != "absent"
+
+  // Every path row's record names the path that points at it.
+  def PathConsistentRow(p: str): bool =
+    assetByPath.get(p) == 0 or
+    assetById.get(assetByPath.get(p)).kind == "absent" or
+    assetById.get(assetByPath.get(p)).path == p
+
+  // Every path row with both rows present has the converged flag set.
+  def ConvergedFlagSetRow(p: str): bool =
+    assetByPath.get(p) == 0 or
+    assetById.get(assetByPath.get(p)).kind == "absent" or
+    metadataPayload.get(assetByPath.get(p)).kind == "absent" or
+    metadataPayload.get(assetByPath.get(p)).converged
+
+  val DupeCompleteRowAll: bool = PATHS.forall(p => DupeCompleteRow(p))
+  val MetadataCompleteRowAll: bool = PATHS.forall(p => MetadataCompleteRow(p))
+  val PathConsistentRowAll: bool = PATHS.forall(p => PathConsistentRow(p))
+  val ConvergedFlagSetRowAll: bool = PATHS.forall(p => ConvergedFlagSetRow(p))
+
+  // Album-row co-presence (A3 disposition: total-map encoding, no model fix).
+  // The album record at id 0 and its payload are created together by init
+  // (initialAlbumAssetRecord/initialAlbumMetadataRecord) and wiped together by
+  // DbLoss; no other action touches assetById at id 0 (every record write is
+  // keyed by a non-zero id: nextFreeId starts at 1, and the path-row writers
+  // guard on assetByPath.get(p) != 0 or rows.keys().contains(p)). Every write
+  // to metadataPayload at id 0 preserves `kind: metadataPayload.get(0).kind`
+  // behind a `get(0).kind != "absent"` guard (payloadAfterRetraction:484,
+  // ApiRemove:873, WorkerRemoveApply:1147, SweepRemoveBatchApply:1790,
+  // UploadIndexed:2186, RemoveIdOnly:2344, AlbumShareEdit:2396,
+  // TrashToggle:2424), so a present payload row stays present and an absent
+  // one is never re-created. Presence therefore moves only in lockstep.
+  val AlbumRowCoherent: bool =
+    (assetById.get(0).kind != "absent") iff (metadataPayload.get(0).kind != "absent")
+
+  // Round 2's checked invariant: the round-1 group plus the banked
+  // reachability rows and the album-row co-presence fact.
+  val Round2: bool =
+    Round1 and
+    DupeCompleteRowAll and
+    MetadataCompleteRowAll and
+    PathConsistentRowAll and
+    ConvergedFlagSetRowAll and
+    AlbumRowCoherent
+
   // ---------- section: state-property init ----------
   // initI is the nondet init for the goal-implication check:
   //   quint verify utils/quint/inductive/inductive-proof.qnt --main inductive_proof \

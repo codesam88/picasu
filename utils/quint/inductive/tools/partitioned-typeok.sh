@@ -17,10 +17,14 @@
 #     transition; each partition rung is individually recorded.
 #
 # Usage:
-#   partitioned-typeok.sh [invariant] [port]
+#   partitioned-typeok.sh [invariant] [port] [workers]
 #
 # With no arguments it checks TypeOK (the 15-domain floor). Round runs
-# pass their checked invariant, e.g. Round1.
+# pass their checked invariant, e.g. Round1. WORKERS>1 splits the batch
+# list across that many servers (ports port..port+workers-1) and runs
+# them concurrently (each run is single-core, RSS ≤ ~5 GB; keep
+# MIN_FREE_GB headroom for all of them). Checker processes run at
+# `nice ${NICE:-10}` so interactive work keeps priority.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -28,44 +32,91 @@ SPEC=$HERE/../inductive-proof.qnt
 LANE_DIR=${APALACHE_LANE_DIR:-$HOME/.cache/apalache-lane}
 LOGDIR=$LANE_DIR/logs
 INV=${1:-TypeOK}
-PORT=${2:-8832}
+PORT=${2:-auto}
+WORKERS=${3:-${WORKERS:-1}}
 SERVER=$HERE/apalache-server.sh
 
-# VC batches: pairs of domain conjuncts, in the invariant's top-level
-# conjunction order (VCGen flattens nested vals — the filter indexes
-# top-level conjuncts of the checked invariant, 0-based). TypeOK
-# flattens to 15 domain conjuncts; Round1 = TypeOK and KeyCoherent
-# flattens to 19 (the four KeyCoherent conjuncts land at 15–18).
-BATCHES=("0|1" "2" "4|5" "6|7" "8|9" "10|11" "12|13" "14")
+# VC batches: in the invariant's top-level conjunction order (VCGen
+# flattens nested vals and distributes a forall over a conjunctive
+# body — the filter indexes the flattened top-level conjuncts,
+# 0-based). TypeOK flattens to 15 domain conjuncts; Round1 = TypeOK
+# and KeyCoherent flattens to 20 (MetadataKeyCoherent's two
+# implications are VCs 17 and 18, IdBudget is VC 19); Round2 = Round1
+# and the reachability rows + album coherence flattens to 25.
+# ALWAYS verify the count against the server log's "VCGen produced N"
+# and extend the batches to cover every index.
+BATCHES=("0|1" "2" "3" "4|5" "6|7" "8|9" "10|11" "12|13" "14")
 case "$INV" in
   TypeOK) ;;
-  Round1) BATCHES+=("15|16" "17|18") ;;
+  Round1) BATCHES+=("15|16" "17|18" "19") ;;
+  Round2) BATCHES+=("15|16" "17|18" "19" "20|21" "22|23" "24") ;;
   *) echo "unknown invariant '$INV': extend BATCHES to cover its top-level conjuncts"; exit 2 ;;
 esac
-# Transition partitions (each ≤362; every rung measured flat)
-P1='1->(0|[1-9][0-9]|1[0-7][0-9]|18[0-5])'
-P2='1->(18[6-9]|19[0-9]|[12][0-9][0-9]|3[0-6][0-9]|37[0-1])'
 
 SUM=$LOGDIR/partitioned-$INV-$(date +%Y%m%d-%H%M).tsv
 : > "$SUM"
 
-for bi in "${!BATCHES[@]}"; do
-  b="${BATCHES[$bi]}"
-  for pi in 1 2; do
-    if [ "$pi" = 1 ]; then TF=$P1; else TF=$P2; fi
-    CFG=$LANE_DIR/apalache-$(basename "$INV")-b${bi}-p${pi}.json
-    printf '{\n  "checker": {\n    "no-deadlock": true,\n    "tuning": {\n      "search.invariantFilter": "1->state(%s)",\n      "search.transitionFilter": "%s"\n    }\n  }\n}\n' "$b" "$TF" > "$CFG"
-    name="partitioned-$(basename "$INV")-b${bi}-vc${b//|/-}-p${pi}"
-    echo "RUN $name (VCs $b, partition $pi)"
-    "$SERVER" run "$name" "$SPEC" "$PORT" \
-      --main inductive_proof \
-      --init initCompletion --step stepCompletion \
-      --invariant "$INV" --backend apalache --inductive-invariant "$INV" \
-      --apalache-config "$CFG"
-    rc=$?
-    verdict=$(grep -oE "No violation found|Found an issue|reached a deadlock|Connection dropped|out of heap" "$LOGDIR/$name.log" | tail -1)
-    echo -e "$b\t$pi\t$rc\t$verdict" >> "$SUM"
+# Transition partitions (each ≤362; every rung measured flat)
+P1='1->(0|[1-9][0-9]|1[0-7][0-9]|18[0-5])'                    # 0..185
+P2='1->(18[6-9]|19[0-9]|[12][0-9][0-9]|3[0-6][0-9]|37[0-1])'  # 186..371
+
+run_worker() {
+  local wid=$1; shift
+  local port=$1; shift
+  local batches=("$@")
+  for b in "${batches[@]}"; do
+    for pi in 1 2; do
+      if [ "$pi" = 1 ]; then TF=$P1; else TF=$P2; fi
+      CFG=$LANE_DIR/apalache-$(basename "$INV")-w$wid-b${b//|/-}-p${pi}.json
+      printf '{\n  "checker": {\n    "no-deadlock": true,\n    "tuning": {\n      "search.invariantFilter": "1->state(%s)",\n      "search.transitionFilter": "%s"\n    }\n  }\n}\n' "$b" "$TF" > "$CFG"
+      name="partitioned-$(basename "$INV")-w$wid-vc${b//|/-}-p${pi}"
+      echo "RUN $name (VCs $b, partition $pi)"
+      "$SERVER" run "$name" "$SPEC" "$port" \
+        --main inductive_proof \
+        --init initCompletion --step stepCompletion \
+        --invariant "$INV" --backend apalache --inductive-invariant "$INV" \
+        --apalache-config "$CFG"
+      rc=$?
+      verdict=$(grep -oE "No violation found|Found an issue|reached a deadlock|Connection dropped|out of heap" "$LOGDIR/$name.log" | tail -1)
+      echo -e "$b\t$pi\t$rc\t$verdict" >> "$SUM"
+    done
   done
-done
+}
+
+if [ "$WORKERS" -le 1 ]; then
+  if [ "$PORT" = "auto" ]; then
+    PORT=$("$SERVER" find-ports 1)
+  fi
+  run_worker 0 "$PORT" "${BATCHES[@]}"
+else
+  ALLOW_CONCURRENT=1
+  export ALLOW_CONCURRENT
+  MIN_FREE_GB=12
+  # Auto-select free ports (random range, availability-probed) when the
+  # caller passes "auto"; otherwise use the given base + consecutive.
+  if [ "$PORT" = "auto" ]; then
+    read -a PORTS <<< "$("$SERVER" find-ports "$WORKERS")" || { echo "port selection failed"; exit 1; }
+  else
+    PORTS=()
+    for w in $(seq 0 $((WORKERS - 1))); do PORTS+=($((PORT + w))); done
+  fi
+  # Split the batch list across WORKERS servers.
+  declare -a pids=()
+  for w in $(seq 0 $((WORKERS - 1))); do
+    port_w=${PORTS[$w]}
+    "$SERVER" stop "$port_w" > /dev/null 2>&1
+    ALLOW_CONCURRENT=1 MIN_FREE_GB=12 "$SERVER" start "$port_w" || exit 1
+    sl=$((w * ${#BATCHES[@]} / WORKERS))
+    el=$(((w + 1) * ${#BATCHES[@]} / WORKERS))
+    slice=("${BATCHES[@]:$sl:$((el - sl))}")
+    [ ${#slice[@]} -gt 0 ] || continue
+    run_worker "$w" "$port_w" "${slice[@]}" &
+    pids+=($!)
+  done
+  for p in "${pids[@]}"; do wait "$p"; done
+  for port_w in "${PORTS[@]}"; do
+    "$SERVER" stop "$port_w" > /dev/null 2>&1
+  done
+fi
 echo "summary: $SUM"
 cat "$SUM"
