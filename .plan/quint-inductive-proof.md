@@ -697,6 +697,21 @@ campaign log (server-30146.log, "Transition #k is disabled" lines) — so
 partial assignment is NOT universal across the transition set; the
 ExternalModify/ExternalDelete block is special.
 
+**Resolution 4 (2026-11-27, evening): the 28g arrays rung also dies —
+VC 3's consecution is unbounded at this instance; per-VC census in
+flight.** M11 (arrays server, 28g heap, validated filter): check 2
+started for real (step 0 picked at RSS 10.9 GB, transition #0 enabled,
+"State 1: Checking state invariant 3" at 19:07), RSS grew to 25.4 GB in
+~8 min, then the server died (client: connection dropped). Neither
+encoding completes VC 3's consecution at the full reduced instance on
+62 GB RAM; the growth is effectively unbounded (4g OOME → 16/24/28g
+silent deaths). Branch point: Phase-1 input reduction OR a per-VC cost
+census first — M12 (VC 0) and M13 (VC 1) rungs on fresh 12g arrays
+servers test whether OTHER TypeOK VCs complete consecution at full
+instance size; if most VCs are cheap, the protocol discharges them and
+only the heavy domain conjuncts need targeted reduction or
+reformulation.
+
 **Resolution 3 (2026-11-27, evening): the wall is heap exhaustion, and
 under the arrays encoding it is a WELL-FORMED verdict.** M10 (arrays
 server, VALIDATED piped filter, VC 3, transition 0, max-steps 2):
