@@ -32,7 +32,7 @@ for vc in "$@"; do
     --max-steps 2 --apalache-config "$CFG" > "$LOGDIR/$name.out" 2>&1
   rc=$?
   wall=$(($(date +%s) - t0))
-  verdict=$(grep -oE "No violation found|Found an issue|Connection dropped|out of heap|Unknown" "$LOGDIR/$name.out" 2>/dev/null | tail -1)
+  verdict=$(grep -oE "No violation found|Found an issue|Connection dropped|out of heap|Unknown" "$LOGDIR/$name.log" 2>/dev/null | tail -1)
   [ -z "$verdict" ] && verdict=NO-VERDICT
   inv=$(grep -oE "state invariant $vc (holds|violated)" "$LOGDIR/server-$PORT.log" 2>/dev/null | tail -1)
   echo -e "$vc\t$rc\t${wall}s\t$verdict\t$inv" >> "$TSV"
