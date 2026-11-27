@@ -60,12 +60,42 @@ case "$INV" in
   *) echo "unknown invariant '$INV': extend BATCHES to cover its top-level conjuncts"; exit 2 ;;
 esac
 
+# Verdict classifier: an [ok] is only OK when the checker actually
+# explored executions. Vacuity (ExecutionsTooShort), deadlocks,
+# counterexamples and checker deaths are distinct classes — never
+# collapse them into green.
+verdict_of() { # client_log server_log
+  local f=$1 slog=$2
+  if grep -qE 'ExecutionsTooShort|All executions are shorter' "$f" "$slog" 2>/dev/null; then
+    echo VACUOUS
+  elif grep -q 'Found an issue' "$f" 2>/dev/null; then
+    echo VIOLATED
+  elif grep -qE 'Connection dropped|RST_STREAM|out of heap' "$f" 2>/dev/null; then
+    echo DIED
+  elif grep -qE 'reached a deadlock' "$f" 2>/dev/null; then
+    echo DEADLOCK
+  elif grep -q 'No violation found' "$f" 2>/dev/null; then
+    echo OK
+  else
+    echo NO-VERDICT
+  fi
+}
+
 SUM=$LOGDIR/partitioned-$INV-$(date +%Y%m%d-%H%M).tsv
 : > "$SUM"
 
-# Transition partitions (each ≤362; every rung measured flat)
-P1='1->(0|[1-9][0-9]|1[0-7][0-9]|18[0-5])'                    # 0..185
-P2='1->(18[6-9]|19[0-9]|[12][0-9][0-9]|3[0-6][0-9]|37[0-1])'  # 186..371
+# Transition partitions: GENERATED from ranges (hand-written regexes
+# missed indices 1–9 once and cost weeks). Admits step 0 (the Init
+# transition) and enumerates every transition index in the range —
+# no gaps by construction.
+gen_filter() { # start end  (inclusive; 0 = step 0)
+  local s=$1 e=$2 terms=() t
+  if [ "$s" -eq 0 ]; then terms+=("0->.*"); s=1; fi
+  for t in $(seq "$s" "$e"); do terms+=("1->$t"); done
+  echo "(${terms[*]})"
+}
+P1=$(gen_filter 0 185)    # step 0 + transitions 0..185
+P2=$(gen_filter 186 371)  # transitions 186..371
 
 run_worker() {
   local wid=$1; shift
@@ -84,16 +114,34 @@ run_worker() {
         --invariant "$INV" --backend apalache --inductive-invariant "$INV" \
         --apalache-config "$CFG"
       rc=$?
-      verdict=$(grep -oE "No violation found|Found an issue|reached a deadlock|Connection dropped|out of heap" "$LOGDIR/$name.log" | tail -1)
+      slog="$LOGDIR/server-$port.log"
+      verdict=$(verdict_of "$LOGDIR/$name.log" "$slog")
       echo -e "$b\t$pi\t$rc\t$verdict" >> "$SUM"
     done
   done
 }
 
+# Script-hash guard: tools edited while a series runs shift bash's
+# parse offset mid-execution (observed twice). Record the hashes; the
+# parent re-checks after the series.
+sha256sum "$HERE"/*.sh > "$LOGDIR/series-$INV-shas.txt"
+
+# Control rung: the protocol selftest must be green on one of the
+# series' servers before any model rung is trusted — the positive
+# negative-control (a known-false invariant that must be detected,
+# a passing shape, and the broken-filter shape classifying VACUOUS).
+if ! bash "$HERE/protocol-selftest.sh" "${PORTS[0]:-$PORT}"; then
+  echo "SERIES INVALID: protocol selftest failed — no model rung is trusted"
+  exit 1
+fi
+
 if [ "$WORKERS" -le 1 ]; then
   if [ "$PORT" = "auto" ]; then
     PORT=$("$SERVER" find-ports 1)
   fi
+  # The selftest starts/stops a dedicated server on the same port;
+  # re-verify liveness before the model rungs.
+  ALLOW_CONCURRENT=1 MIN_FREE_GB=12 "$SERVER" start "$PORT" > /dev/null 2>&1
   run_worker 0 "$PORT" "${BATCHES[@]}"
 else
   ALLOW_CONCURRENT=1
@@ -124,6 +172,10 @@ else
   for port_w in "${PORTS[@]}"; do
     "$SERVER" stop "$port_w" > /dev/null 2>&1
   done
+  # Post-series integrity: the tools must be unchanged since the start.
+  if ! sha256sum --check --quiet "$LOGDIR/series-$INV-shas.txt" 2>/dev/null; then
+    echo "WARNING: tool scripts changed during the series (concurrent edit) — re-verify affected rungs"
+  fi
 fi
 echo "summary: $SUM"
 cat "$SUM"
