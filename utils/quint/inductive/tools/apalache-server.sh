@@ -16,6 +16,8 @@ set -u
 LANE_DIR=${APALACHE_LANE_DIR:-$HOME/.cache/apalache-lane}
 LOGDIR=$LANE_DIR/logs
 DISK_TMP=$LANE_DIR/tmp
+HERE=$(cd "$(dirname "$0")" && pwd)
+export HERE
 JRE_BIN="$HOME/.quint/jre/bin"
 HEAP=${HEAP:-12g}
 MIN_FREE_GB=${MIN_FREE_GB:-10}
@@ -136,6 +138,10 @@ case "$CMD" in
     # Cheap (text processing at 0.2 Hz); always on so every run has an
     # attributable memory curve. The loop lives in its own script file —
     # inline bash -c quoting was fragile (runtime EOF in nested quotes).
+    # The monitor's MARKER lines also carry the checker's outcome
+    # ("The outcome is: ExecutionsTooShort|NoError|...") — the verdict
+    # classifier reads them, since the client log does not surface the
+    # outcome at default verbosity.
     nohup "$HERE/monitor-loop.sh" "$jpid" "$PORT" "$f" "$memf" > /dev/null 2>&1 &
     timeout ${RUN_CAP:-3600} nice -n ${NICE:-10} quint verify "$SPEC" "$@" --server-endpoint "localhost:$PORT" > "$f" 2>&1
     rc=$?; echo "exit:$rc" >> "$f"
