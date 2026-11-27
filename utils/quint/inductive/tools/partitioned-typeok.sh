@@ -120,9 +120,10 @@ done
 # index of each batch.
 for b in "${BATCHES[@]}"; do
   first=${b%%|*}; last=${b##*|}
+  inv_pat="1->state($b)"
   for i in "$first" "$last"; do
     w="1->state$i"
-    if [[ ! "$w" =~ 1->state\($b\) ]]; then
+    if [[ ! "$w" =~ $inv_pat ]]; then
       echo "SERIES INVALID: invariantFilter does not match word $w (batch $b)"
       exit 1
     fi
