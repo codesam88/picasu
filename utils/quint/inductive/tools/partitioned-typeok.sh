@@ -101,6 +101,35 @@ gen_filter() { # start end  (inclusive; 0 admits the Init transition AND transit
 P1=$(gen_filter 0 185)    # step 0 + transitions 0..185
 P2=$(gen_filter 186 371)  # transitions 186..371
 
+# Filter validation: prove every intended transition word matches the
+# filter WHOLE (java Pattern.matches semantics) before burning rung time.
+# The defect class is a syntactically plausible filter that silently
+# rejects everything (round-4 P1/P2; the space-joined gen_filter) — both
+# reproduced here as failing shapes.
+CHECKF=$HERE/check-filter.sh
+for part in "$P1:0:185" "$P2:186:371"; do
+  TF=${part%%:*}; rest=${part#*:}; s=${rest%%:*}; e=${rest##*:}
+  echo "TF[$s..$e]=$TF"
+  if ! bash "$CHECKF" "$TF" "$s" "$e"; then
+    echo "SERIES INVALID: transition filter does not cover its range"
+    exit 1
+  fi
+done
+# invariantFilter words are "$stepNo->state$no" (e.g. 1->state3); the
+# batch string is a regex over the indices — validate the first and last
+# index of each batch.
+for b in "${BATCHES[@]}"; do
+  first=${b%%|*}; last=${b##*|}
+  for i in "$first" "$last"; do
+    w="1->state$i"
+    if [[ ! "$w" =~ 1->state\($b\) ]]; then
+      echo "SERIES INVALID: invariantFilter does not match word $w (batch $b)"
+      exit 1
+    fi
+  done
+done
+echo "FILTERS VALIDATED"
+
 run_worker() {
   local wid=$1; shift
   local port=$1; shift
