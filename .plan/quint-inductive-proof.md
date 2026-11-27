@@ -708,15 +708,26 @@ server then died during check 3), VC 4 holds (full [ok], 21.4-min
 rung), VC 5 DIES (connection dropped, 16g server — second unbounded
 conjunct), VC 9 holds (21.6 min), VC 10 holds (21.5 min), VC 11 holds
 (21.6 min), VC 12 DIES (connection dropped — third unbounded
-conjunct). **Caveat discovered while assembling the table: the census
-deaths were CONFOUNDED by per-request server memory accumulation —
-VC 3's census death (request 2), VC 5's and VC 12's deaths (requests
-2 and 4 of their servers) all died during check 2's init translation,
-which is identical across rungs; only VC 3 has a fresh-server death
-(M5/M10) inside the invariant check itself.** The census tool
-therefore requires a fresh server per rung (or an inter-rung
-liveness/restart check); clean re-runs of VC 3, 5, 12 on fresh 16g
-servers are in flight. Confluent rows after the clean re-runs only. Operational lessons: a dead
+conjunct). **Clean census (fresh server per rung): 14 of 15 TypeOK
+conjuncts hold their consecution over transition 0; VC 3 is the ONLY
+unbounded one.** VC 5 (dupeIndex, the nested-powerset map) and VC 12
+(phase) both hold on fresh 16g servers (full [ok], invariant lines
+`state invariant 5/12 holds`) — their earlier census deaths were pure
+server-accumulation artifacts. VC 3 = `assetByPath.in(PATHS.
+setOfMaps(IDS))` confirmed unbounded on a fresh server (census-fresh
+rung reached `State 1: Checking state invariant 3` at 10.9 GB, died
+~4.5 min into the query). Because each census rung IS the partitioned
+preservation proof (init = full TypeOK, one step, ¬VCᵏ′ checked),
+TypeOK's preservation over transition 0 is PROVEN for 14/15
+conjuncts; only VC 3's preservation proof is missing. Next
+measurements: (a) batch scaling on a GOOD VC (VC 1 × 10 transitions,
+fresh arrays server) — the per-request init translation (~12 min
+under arrays) amortizes over the batch, and the batch size decides
+the economics of proving the 14 good conjuncts over all 372
+transitions; (b) VC 3 treatment options for the user: reformulate the
+assetByPath domain conjunct, upstream-report the specific query shape,
+or accept a partitioned proof with VC 3 handled separately
+(mini-repro or simulator-level evidence). Operational lessons: a dead
 server cascades (every subsequent rung fails in 0 s — the census loop
 needs server-liveness awareness between rungs); the 12g heap is tight
 (check 3 alone can OOM it after a big consecution) — census servers
