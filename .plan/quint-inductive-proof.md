@@ -697,7 +697,30 @@ campaign log (server-30146.log, "Transition #k is disabled" lines) — so
 partial assignment is NOT universal across the transition set; the
 ExternalModify/ExternalDelete block is special.
 
-**Resolution (2026-11-27, later still): the partial-assignment theory is
+**Resolution 2 (2026-11-27, evening): the single-transition VC-3
+consecution rung dies silently mid-solve, twice, monitor-attributed.**
+M3 (plain launch, no monitor) and M5 (run wrapper, monitor) both died
+during "State 1: Checking state invariant 3" — the VC-3 consecution SAT
+query — after: check 1 NoError (~4 min), check-2 init translation
+(~5.3 min, RSS ~10.5 GB), transition #0 enabled (49 s, confirmed in the
+run dir's detailed.log), then RSS growth 10.5 → 22.0 GB in ~8 min
+(≈16 GB JVM heap + ≈6 GB Z3 native off-heap), then silent process death
+at a 22 GB plateau (no OutOfMemoryError in the server log, no hs_err
+file, no kernel-kill trace; available memory ~21 GB at last reading —
+kernel OOM unlikely; the user cgroup's cumulative oom_kill=1 matches the
+earlier 37.8 GB Round-3 vcgen death instead). No surviving positive
+datapoint yet for a TRUE invariant's consecution at this model size;
+the two positive datapoints (checks 1/3 NoError) are non-consecution.
+Levers now in flight (quint's config schema accepts both keys, verified
+by a rejected-key diff): M6 = same rung + `smtEncoding: "arrays"`
+(the 2,601-key setOfMaps/powerset blowup is OOPSLA19-specific) +
+`timeoutSmtSeconds: 300` (turns silent deaths into a well-formed
+SmtTimeout outcome); M7 = same rung on VC 0 (the cheapest domain
+conjunct) with the default encoding + the SMT timeout — per-VC
+viability. Also: `common.debug` is REJECTED by quint's config parser at
+every level ($.checker.common and $.common both unknown) — the M4b
+attempt never ran; the DEBUG channel is the run-dir detailed.log only,
+no config needed. **Resolution (2026-11-27, later still): the partial-assignment theory is
 RETRACTED — the fork's generated filters were space-joined, so nothing
 matched.** The `cfg-real-vc3-t10.json` filter was
 `(0->.*|1->0 1->1 … 1->9)` — the enumerated terms joined by SPACES, not
