@@ -727,7 +727,24 @@ the economics of proving the 14 good conjuncts over all 372
 transitions; (b) VC 3 treatment options for the user: reformulate the
 assetByPath domain conjunct, upstream-report the specific query shape,
 or accept a partitioned proof with VC 3 handled separately
-(mini-repro or simulator-level evidence). Operational lessons: a dead
+(mini-repro or simulator-level evidence).
+**Batch amortization confirmed (M14): VC 1 × 10 transitions in ONE
+request = 25.4 min, all 10 transitions' enabledness checks + the
+invariant check verified in the run dir's detailed log (Transition #0
+through #9 enabled, `state invariant 1 holds`).** 1-transition rung =
+21.3 min; 10-transition rung = 25.4 min ⇒ marginal cost ≈ 0.46
+min/transition; extrapolated: one conjunct over all 372 transitions ≈
+3.2 h in a single request, IF per-request memory allows (the known
+single-request unbounded growth bounds the batch size — tune by
+RSS-curve, e.g. 40–60 transitions/request ⇒ ~8 batches × 14 conjuncts
+⇒ ~4 days serial, ~1.5–2 days on 2–3 servers). VC 1's batch run peaked
+at ~11.7 GB RSS (16g server). Remaining decisions for the user: VC 3's
+treatment (reformulate assetByPath's domain conjunct / upstream report
+with the repro / partitioned proof with VC 3 evidenced outside the
+checker), and the batch size. After TypeOK: Rounds 1–4 repeat the
+census+batch approach for their NEW conjuncts (Round1 +5, Round2 +5,
+Round3 +3, Round4 +7) — init-translation cost grows with the
+invariant and needs re-measurement per round. Operational lessons: a dead
 server cascades (every subsequent rung fails in 0 s — the census loop
 needs server-liveness awareness between rungs); the 12g heap is tight
 (check 3 alone can OOM it after a big consecution) — census servers
