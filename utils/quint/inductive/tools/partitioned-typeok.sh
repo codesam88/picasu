@@ -88,10 +88,14 @@ SUM=$LOGDIR/partitioned-$INV-$(date +%Y%m%d-%H%M).tsv
 # missed indices 1–9 once and cost weeks). Admits step 0 (the Init
 # transition) and enumerates every transition index in the range —
 # no gaps by construction.
-gen_filter() { # start end  (inclusive; 0 = step 0)
+gen_filter() { # start end  (inclusive; 0 admits the Init transition AND transition 0 at step 1)
   local s=$1 e=$2 terms=() t
-  if [ "$s" -eq 0 ]; then terms+=("0->.*"); s=1; fi
+  if [ "$s" -eq 0 ]; then terms+=("0->.*"); else terms+=("0->(0)"); fi
   for t in $(seq "$s" "$e"); do terms+=("1->$t"); done
+  # alternation must be '|'-joined: matches() requires the whole word to
+  # match, and a space-joined list silently rejects every word (the
+  # t10/M2b TooShort class).
+  local IFS='|'
   echo "(${terms[*]})"
 }
 P1=$(gen_filter 0 185)    # step 0 + transitions 0..185

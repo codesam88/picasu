@@ -697,6 +697,32 @@ campaign log (server-30146.log, "Transition #k is disabled" lines) — so
 partial assignment is NOT universal across the transition set; the
 ExternalModify/ExternalDelete block is special.
 
+**Resolution (2026-11-27, later still): the partial-assignment theory is
+RETRACTED — the fork's generated filters were space-joined, so nothing
+matched.** The `cfg-real-vc3-t10.json` filter was
+`(0->.*|1->0 1->1 … 1->9)` — the enumerated terms joined by SPACES, not
+`|`. `FilteredTransitionExecutor` uses `matcher.matches()` (whole-word),
+so the word `1->0` fails against the space-joined tail and EVERY step-1
+word is rejected → nothing prepared → ExecutionsTooShort in ~4 s. The
+run dir's `detailed.log` (DEBUG threshold, in `_apalache-out/server/…`)
+shows no "Step 1" lines at all — consistent with pure filter rejection,
+not partial assignment and not SMT work. This is the SAME defect class
+as round 4 (a syntactically plausible filter that silently rejects
+everything), third instance. The hand-written E-probe and M3/M4 configs
+used proper `|` alternation — M3's detailed log shows
+"Step 1: Transition #0 is enabled" and the VC-3 consecution check
+running, i.e. the corrected single-transition rung is REAL. Fixes: the
+runner's `gen_filter` now `IFS='|'`-joins and emits `0->.*` for step 0
+plus every `1->t` in range including `1->0` (transition 0 = the first
+ExternalModify belongs in P1); committed with this entry. The Apalache
+DEBUG diagnostics channel is available without any config change: run
+dirs under `_apalache-out/server/<timestamp>/detailed.log` carry
+DEBUG-level per-transition verdicts ("is enabled/disabled", invariant
+indexes) — every future rung should cite its detailed.log, not the
+client log. M2b's and t10's verdicts are vacuous-by-filter and remain
+retracted; M3/M4b (single transition, proper filter, --max-steps 2,
+fresh servers) are the first real consecution rungs — verdicts pending.
+
 **2026-11-27 (fork session): even VCGen-counting probes hit the wall.**
 Three `--step Skip` probes (Round1/2/3, full invariant sets, no filter):
 Round1 timeout at ~10 GB RSS (45-min cap), Round2 timeout at ~23 GB,
