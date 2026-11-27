@@ -702,9 +702,12 @@ ExternalModify/ExternalDelete block is special.
 cheap, VC 3 is uniquely unbounded.** Rows (verdict / invariant-check
 time): VC 0 holds (2.8 min), VC 1 holds (14 s), VC 2 holds (full [ok],
 21.6-min rung), VC 3 DIES (connection dropped at 15.2 GB RSS on a 12g
-server — fourth independent instance across 4g/12g/16g/24g/28g heaps
-and both encodings), VC 8 holds (two NoError markers = checks 1+2;
-the 12g server then died during check 3). Operational lessons: a dead
+server — fourth independent instance across 4g/12g/16g/24g/28g heaps and both
+encodings), VC 8 holds (two NoError markers = checks 1+2; the 12g
+server then died during check 3), VC 4 holds (full [ok], 21.4-min
+rung), VC 5 DIES (connection dropped, 16g server — second unbounded
+conjunct), VC 9 holds (21.6 min), VC 10 holds (21.5 min). In flight:
+VCs 6–7 (restarted server), VC 11–14 (16g server, vc11 first). Operational lessons: a dead
 server cascades (every subsequent rung fails in 0 s — the census loop
 needs server-liveness awareness between rungs); the 12g heap is tight
 (check 3 alone can OOM it after a big consecution) — census servers
