@@ -661,6 +661,42 @@ client-killed request keeps solving server-side (zombie) — M1's capped
 request was still holding the solver when M2's request arrived and the
 JVM died at check 2 (port 31149 dead, 17:04). Series discipline: fresh
 server per rung, or confirm cancellation before the next request.
+**2026-11-27 (fork session, later): ExecutionsTooShort is source-pinned —
+it means "no transition prepared at some step", not a bound artifact.**
+Apalache v0.62.4 source (BoundedCheckerPassImpl.scala, SeqModelChecker.scala,
+FilteredTransitionExecutor.scala, TransitionExecutorImpl.scala — fetched to
+/tmp/opencode/): (1) `FilteredTransitionExecutor.prepareTransition` keeps a
+transition only if the word `$stepNo->$transitionNo` matches the filter
+regex; step 0 = Init/CONSTANTS, steps ≥ 1 = Next (the doc comment states
+this explicitly). (2) The underlying `TransitionExecutorImpl.prepareTransition`
+returns false — transition "disabled" — when the translation yields a
+PARTIAL ASSIGNMENT: `assignedVars != vars`, a purely syntactic check, no
+SMT (consistent with the model rung's 10 transitions × ~0.4 s ≈ 4 s).
+(3) An SMT timeout/UNKNOWN produces `RuntimeError`/`SmtTimeout`, a
+DIFFERENT outcome — so TooShort is never a masked solver timeout.
+(4) SeqModelChecker fires `ExecutionsTooShort` exactly when
+`preparedTransitionNumbers.isEmpty` at a step; under `no-deadlock: true`
+the "All executions are shorter than the provided bound" warning is
+misleading — the real meaning is "no prepared transition at this step"
+(upstream-report candidate). (5) With `discardDisabled` (default on),
+prepared transitions get an SMT enabledness check logged at INFO
+("Transition #k is enabled/disabled") — M2b's check 2 printed NONE, so
+nothing was prepared: **all 10 filtered transitions (ExternalModify/
+ExternalDelete × p1..p5) produce partial assignments in check 2**.
+M2b additionally falsified the bound-artifact hypothesis: `--max-steps 2`
+still ended check 2 in ExecutionsTooShort, with checks 1 and 3 completing
+NoError in the same run on a fresh server. Contradiction to resolve: the
+model source shows ExternalModify+Stay assigning all 15 declared vars
+(files…leasedPaths 12 + phase, scannedRoots, faults 3) — so the partial-
+assignment verdict needs explanation (auxiliary nondet vars? a vars-list
+mismatch between quint and the model? TransitionFinder splitting?).
+M4 = single transition + `common.debug: true` on a fresh server to
+surface the DEBUG "produces partial assignment" line. NOTE: transitions
+#11, #12, #15–#17 DID reach the SMT enabledness check in an older
+campaign log (server-30146.log, "Transition #k is disabled" lines) — so
+partial assignment is NOT universal across the transition set; the
+ExternalModify/ExternalDelete block is special.
+
 **2026-11-27 (fork session): even VCGen-counting probes hit the wall.**
 Three `--step Skip` probes (Round1/2/3, full invariant sets, no filter):
 Round1 timeout at ~10 GB RSS (45-min cap), Round2 timeout at ~23 GB,
