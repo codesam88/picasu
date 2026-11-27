@@ -697,6 +697,43 @@ campaign log (server-30146.log, "Transition #k is disabled" lines) — so
 partial assignment is NOT universal across the transition set; the
 ExternalModify/ExternalDelete block is special.
 
+**Resolution 6 (2026-11-27, evening): TypeOK per-VC consecution census
+(transition 0, arrays encoding, full instance) — most conjuncts are
+cheap, VC 3 is uniquely unbounded.** Rows (verdict / invariant-check
+time): VC 0 holds (2.8 min), VC 1 holds (14 s), VC 2 holds (full [ok],
+21.6-min rung), VC 3 DIES (connection dropped at 15.2 GB RSS on a 12g
+server — fourth independent instance across 4g/12g/16g/24g/28g heaps
+and both encodings), VC 8 holds (two NoError markers = checks 1+2;
+the 12g server then died during check 3). Operational lessons: a dead
+server cascades (every subsequent rung fails in 0 s — the census loop
+needs server-liveness awareness between rungs); the 12g heap is tight
+(check 3 alone can OOM it after a big consecution) — census servers
+now at 16g. In flight: VCs 4–7 (restarted server) and VCs 9–14 (16g
+server, vc9 first). Pending the full row set: if only VC 3 (and its
+kin among Rounds 1–4) is unbounded, the treatment is targeted —
+reformulate or reduce only what VC 3 touches — instead of a blanket
+instance reduction.
+**Resolution 5 (2026-11-27, evening): FIRST GENUINE GREEN — M13 (VC 1
+target, transition 0, arrays, 12g heap) completes consecution in ~21
+min.** Detailed-log evidence (run dir 19-15-09): step 0 enabled; step 1
+transition #0 enabled (51 s SMT); `State 1: Checking state invariant 0`
+→ 2.8 min → `state invariant 0 holds.`; outcome NoError; client
+`[ok] No violation found (1276609ms)`. This is the campaign's first
+real consecution pass on the model: one TypeOK conjunct is preserved by
+transition 0, proven by Apalache at the full reduced instance, with
+every guard active (validated filter, monitor, detailed-log citation).
+Cost structure at full instance under arrays (12g): per-request
+init translation ~12 min (heavier than oopsla19's ~5 min) + per-rung
+step-1 enable ~1 min + invariant check ~3 min ⇒ ~21 min for a
+1-transition rung. Implications: (a) batching transitions per request
+amortizes the 12-min init translation — the batch-size scaling is the
+next measurement (the plan's VC-count/transition-count ladders, now
+under arrays); (b) full TypeOK at this instance (15 VCs × 372
+transitions) extrapolates to months serially — input reduction or
+batch-scaling evidence decides. OPEN: the detailed log prints the
+checked invariant's post-filter index ("state invariant 0") — the
+state(k) filter's mapping to VC k is not yet name-pinned; pin via the
+VCGen VC names before trusting the census mapping.
 **Resolution 4 (2026-11-27, evening): the 28g arrays rung also dies —
 VC 3's consecution is unbounded at this instance; per-VC census in
 flight.** M11 (arrays server, 28g heap, validated filter): check 2
