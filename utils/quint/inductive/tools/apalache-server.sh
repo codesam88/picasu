@@ -87,9 +87,19 @@ case "$CMD" in
     PORT=${1:-8832}; dur=${2:-600}; jpid=$(live_pid "$PORT")
     [ -n "$jpid" ] || { echo "no server on $PORT"; exit 1; }
     f="$LOGDIR/mem-$PORT.log"; : > "$f"
+    last_state=""
     for i in $(seq 1 $((dur / 5))); do
       r=$(ps -o rss= -p "$jpid" 2>/dev/null | tr -d ' ')
-      echo "$(date +%H:%M:%S) rss_kb=$r free_gb=$(mem_free_gb)" >> "$f"
+      # Execution-state markers: the server log's latest phase/step line,
+      # so the memory curve can be attributed to phases reliably.
+      marker=$(tail -20 "$LOGDIR/server-$PORT.log" 2>/dev/null | grep -oE "(Step [0-9]+: picking a transition out of [0-9]+|State [0-9]+: Checking [0-9]+ state invariants|State [0-9]+: state invariant [0-9]+ (holds|violated)|checking whether.*|preserves the inductive invariant.*|holds in the initial state|VCGen produced [0-9]+|The outcome is: [A-Za-z]+|BoundedChecker|TransitionFinderPass|PreprocessingPass)" | tail -1)
+      ts=$(date +%H:%M:%S)
+      if [ "$marker" != "$last_state" ]; then
+        echo "$ts rss_kb=$r free_gb=$(mem_free_gb) MARKER: $marker" >> "$f"
+        last_state="$marker"
+      else
+        echo "$ts rss_kb=$r free_gb=$(mem_free_gb)" >> "$f"
+      fi
       [ -z "$r" ] && break
       sleep 5
     done
@@ -120,9 +130,16 @@ case "$CMD" in
     export JRE_BIN PATH="$JRE_BIN:$PATH" TMPDIR="$DISK_TMP"
     export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$DISK_TMP"
     f="$LOGDIR/$NAME.log"
+    memf="$LOGDIR/mem-$NAME.log"
+    # Automatic execution monitor: RSS + free + phase markers every 5 s,
+    # correlated with the run; breaks when the run logs its exit line.
+    # Cheap (text processing at 0.2 Hz); always on so every run has an
+    # attributable memory curve. The loop lives in its own script file —
+    # inline bash -c quoting was fragile (runtime EOF in nested quotes).
+    nohup "$HERE/monitor-loop.sh" "$jpid" "$PORT" "$f" "$memf" > /dev/null 2>&1 &
     timeout ${RUN_CAP:-3600} nice -n ${NICE:-10} quint verify "$SPEC" "$@" --server-endpoint "localhost:$PORT" > "$f" 2>&1
     rc=$?; echo "exit:$rc" >> "$f"
-    echo "RUN $NAME rc=$rc log=$f"
+    echo "RUN $NAME rc=$rc log=$f mem=$memf"
     grep -E "NoError|No violation found|Found an issue|reached a deadlock|state invariant [0-9]+ holds" "$f" | tail -5
     ;;
   *) echo "usage: $0 {start|status|stop|monitor|run} ..."; exit 2 ;;
