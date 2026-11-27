@@ -697,6 +697,24 @@ campaign log (server-30146.log, "Transition #k is disabled" lines) — so
 partial assignment is NOT universal across the transition set; the
 ExternalModify/ExternalDelete block is special.
 
+**Resolution 3 (2026-11-27, evening): the wall is heap exhaustion, and
+under the arrays encoding it is a WELL-FORMED verdict.** M10 (arrays
+server, VALIDATED piped filter, VC 3, transition 0, max-steps 2):
+check 1 NoError (~8 min), check-2 init translation ~5 min (RSS ~11 GB),
+transition #0 enabled, then growth to ~11.8 GB RSS and the client
+received `Ran out of heap memory: Java heap space` — an explicit JVM
+OOME surfaced as an error verdict, server surviving. NOTE: the apalache
+server script launched via apalache-mc defaults to `-Xmx4096m`, so M10's
+OOME fired at a 4 GB heap (the 11.8 GB RSS is mostly Z3 native); the
+earlier silent deaths (M3/M5, 16g/24g heap via the wrapper script) are
+plausibly the same exhaustion crashing harder. M11 = same rung on a
+28g-heap arrays server (JVM_ARGS override). Also: M9 was invalid — its
+config reused the space-joined filter (third instance of the class);
+fixed configs are now written through check-filter.sh validation. The
+apalache-mc config-file JSON keys are kebab-case and `smt-encoding`
+is accepted; `timeoutSmtSeconds`' JSON name is unresolved (both camel
+and kebab rejected server-side); quint's whitelist rejects both keys
+regardless, so server-level defaults are the only path.
 **Resolution 2 (2026-11-27, evening): the single-transition VC-3
 consecution rung dies silently mid-solve, twice, monitor-attributed.**
 M3 (plain launch, no monitor) and M5 (run wrapper, monitor) both died
