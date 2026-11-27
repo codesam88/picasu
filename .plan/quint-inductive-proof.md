@@ -570,25 +570,63 @@ defect: `P1` misses transition indices 1–9 even after the step-0 fix.
 Corrected filters: `P1='(0->.*|1->([0-9]|[1-9][0-9]|1[0-7][0-9]|18[0-5]))'`,
 `P2='(0->.*|1->(18[6-9]|19[0-9]|[12][0-9][0-9]|3[0-6][0-9]|37[0-1]))'`.
 
-**Correction (2026-11-26/27, worker probes): the G1 attribution was
-wrong; the mechanism is the VC fan-out.** The P-A/P-B contrast was
-misattributed: P-B terminated early because the stub universe made the
-first transitions _violate_ (immediate counterexample, no fan-out cost
-accrued), while P-A had no early violation and paid the fan-out until
-the memory death. Worker isolation: single VC × 186 transitions
-passes in 9m40s (fixed-cost, transition-count independent); 15 VCs ×
-1 transition dies — the bomb is the **VC fan-out within one request**
-(Apalache's per-VC state accumulating across the invariant loop;
-`algo=offline` does not help). Corroborating probes: the proposed
-flag-map fix is itself unencodable (setOfMaps at 2,601 keys dies at
-_initiation_ — 24 min at 1,201 keys, OOM at 2,601 — while powerset
-membership is trivial there, 9 ms), so the intake re-encoding was
-abandoned and the set/powerset encoding retained. The Round-4 STOP
-record's retraction stands; the corrected viable configuration is:
-`no-deadlock` + step-0-admitting transition partitions + **VC batches
-of 1–2 per request** (the runner's existing architecture). All five
-composed series (TypeOK/Round1–4) re-run on this configuration — see
-the re-run record below.
+**Retraction (2026-11-27, independent verification): the "single VC × 186
+transitions passes in 9m40s" datapoint is INVALID — vacuous.** The probe
+used a `1->(0|…)`-only filter (no step-0 word), the same defect class as
+the Round-4 partitioned series; `ExecutionsTooShort` masked as `[ok]`.
+Consequence: the "fixed-cost, transition-count independent" conclusion is
+unsupported, and the cost mechanism is again unmeasured — per-transition
+accumulation and VC fan-out are both live candidates. The only real
+corrected-filter cost datapoints are (a) the negative control's real
+consecution (~1.5 min/transition, 15 transitions in ~24 min) and (b) the
+2026-11-27 fork probes below. The flag-map unencodability finding stands
+(setOfMaps at 2,601 keys dies at initiation; 24 min at 1,201; powerset
+trivial at 9 ms). The Round-4 STOP record's retraction stands; the
+corrected viable configuration is: `no-deadlock` + step-0-admitting
+transition partitions + **VC batches of 1–2 per request** (the runner's
+existing architecture). The composed five-invariant re-run has NOT
+happened: the tasked worker session died on a usage limit with no
+committed results — treat any pre-death output as suspect.
+
+**2026-11-27 (fork session): tooling self-tests committed and green.**
+`filtertest.qnt` + `protocol-selftest.sh` (`fe7bb8c8`): three control
+rungs through the same server+filter pipeline — detect (must report a
+violation), pass (must report none), and the broken `1->`-only shape
+(must classify VACUOUS via the server's outcome marker). Verdict
+classification uses the per-run monitor's `The outcome is:` marker — the
+client log does not surface Apalache's outcome at default verbosity, and
+`quint verify --verbosity=3` crashes with a BigInt serialization error
+(upstream-report candidate). Controls use `--max-steps 1` so
+ExecutionsTooShort fires only on genuine emptiness (the model's runs
+keep the default bound; stepCompletion's always-enabled Skip keeps
+executions at full depth). Runner hardening (`55ee7da4`): verdict
+classifier (OK requires real exploration; VACUOUS/DIED/DEADLOCK distinct),
+mandatory control rung before any model rung, `gen_filter`-generated
+transition partitions (step-0 always admitted, no index gaps), and a
+sha256 guard against concurrent tool edits during a series.
+
+**2026-11-27 (fork session): the original's `t20` probe is vacuous on
+the preservation check — the filter shape was wrong again.** Config
+`cfg-vc3-step0-t20.json` used `search.transitionFilter:
+"0->(0|[1-9]|1[0-9])"` — a step-0-ONLY shape with no `1->` words, so
+executions could not extend past the initial state. Monitor markers:
+check 1 (init) NoError at 15:09, check 2 (preservation, VC 3 ×
+transitions 0–19) → `Step 0: picking a transition out of 1` then
+`ExecutionsTooShort` at 15:18, check 3 NoError at 15:26. The client
+still printed `[ok] No violation found (1172064ms)` — the vacuity
+mechanism reproduced independently, this time in a "corrected" probe.
+The 19.5-min cost is dominated by the init/implication checks, not
+preservation; it is NOT a preservation-cost datapoint. Lesson: every
+probe needs the selftest's classifier, not just series.
+
+**2026-11-27 (fork session): even VCGen-counting probes hit the wall.**
+Three `--step Skip` probes (Round1/2/3, full invariant sets, no filter):
+Round1 timeout at ~10 GB RSS (45-min cap), Round2 timeout at ~23 GB,
+Round3 connection dropped at ~37.8 GB RSS — the death zone. Translation
+
+- initiation alone, with zero transition work, reaches the resource
+  wall at Round3 scale; single-request VCGen counting is not viable for
+  Round3+.
 
 **Retracted pending corrected-protocol re-verification:** the composed
 TypeOK/Round1/Round2/Round3 "verified" claims and the Round4 series
