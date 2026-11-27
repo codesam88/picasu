@@ -570,6 +570,26 @@ defect: `P1` misses transition indices 1–9 even after the step-0 fix.
 Corrected filters: `P1='(0->.*|1->([0-9]|[1-9][0-9]|1[0-7][0-9]|18[0-5]))'`,
 `P2='(0->.*|1->(18[6-9]|19[0-9]|[12][0-9][0-9]|3[0-6][0-9]|37[0-1]))'`.
 
+**Correction (2026-11-26/27, worker probes): the G1 attribution was
+wrong; the mechanism is the VC fan-out.** The P-A/P-B contrast was
+misattributed: P-B terminated early because the stub universe made the
+first transitions _violate_ (immediate counterexample, no fan-out cost
+accrued), while P-A had no early violation and paid the fan-out until
+the memory death. Worker isolation: single VC × 186 transitions
+passes in 9m40s (fixed-cost, transition-count independent); 15 VCs ×
+1 transition dies — the bomb is the **VC fan-out within one request**
+(Apalache's per-VC state accumulating across the invariant loop;
+`algo=offline` does not help). Corroborating probes: the proposed
+flag-map fix is itself unencodable (setOfMaps at 2,601 keys dies at
+_initiation_ — 24 min at 1,201 keys, OOM at 2,601 — while powerset
+membership is trivial there, 9 ms), so the intake re-encoding was
+abandoned and the set/powerset encoding retained. The Round-4 STOP
+record's retraction stands; the corrected viable configuration is:
+`no-deadlock` + step-0-admitting transition partitions + **VC batches
+of 1–2 per request** (the runner's existing architecture). All five
+composed series (TypeOK/Round1–4) re-run on this configuration — see
+the re-run record below.
+
 **Retracted pending corrected-protocol re-verification:** the composed
 TypeOK/Round1/Round2/Round3 "verified" claims and the Round4 series
 (50/50 vacuous green). What SURVIVES: the simulator-level evidence
