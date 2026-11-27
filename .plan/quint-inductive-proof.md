@@ -708,8 +708,15 @@ server then died during check 3), VC 4 holds (full [ok], 21.4-min
 rung), VC 5 DIES (connection dropped, 16g server — second unbounded
 conjunct), VC 9 holds (21.6 min), VC 10 holds (21.5 min), VC 11 holds
 (21.6 min), VC 12 DIES (connection dropped — third unbounded
-conjunct). In flight: VCs 6–7 (restarted server), VCs 13–14
-(restarted server). Operational lessons: a dead
+conjunct). **Caveat discovered while assembling the table: the census
+deaths were CONFOUNDED by per-request server memory accumulation —
+VC 3's census death (request 2), VC 5's and VC 12's deaths (requests
+2 and 4 of their servers) all died during check 2's init translation,
+which is identical across rungs; only VC 3 has a fresh-server death
+(M5/M10) inside the invariant check itself.** The census tool
+therefore requires a fresh server per rung (or an inter-rung
+liveness/restart check); clean re-runs of VC 3, 5, 12 on fresh 16g
+servers are in flight. Confluent rows after the clean re-runs only. Operational lessons: a dead
 server cascades (every subsequent rung fails in 0 s — the census loop
 needs server-liveness awareness between rungs); the 12g heap is tight
 (check 3 alone can OOM it after a big consecution) — census servers
