@@ -619,6 +619,48 @@ The 19.5-min cost is dominated by the init/implication checks, not
 preservation; it is NOT a preservation-cost datapoint. Lesson: every
 probe needs the selftest's classifier, not just series.
 
+**2026-11-27 (fork session): the inductive-check semantics are pinned by
+fixture probes (`filtertest2.qnt`, commit-pending).** The decisive fixture
+separates consecution from reachability: init x=0, step = (x<4 → x+2) or
+Skip, invariant x∈0..4 — all reachable executions are safe forever, but
+the unreachable invariant-state x=3 violates consecution (3+2=5 ∉ inv).
+Results: (E1) `--inductive-invariant` with no filter DETECTS the
+consecution-only violation → quint+Apalache genuinely checks consecution
+from abstract invariant-satisfying states, not just reachable ones; (E2)
+the plain check passes, as designed — the two semantics are separable;
+(E3/E4) the transitionFilter's `1->(i)` word governs WHICH transitions are
+consecuted (violation found with `1->(0)`, none with `1->(1)`=Skip);
+(E5/E6) `search.invariantFilter` does not break detection. Check 2
+(preservation) is a depth-2 search: step 0 = the invariant as the abstract
+init ("picking a transition out of 1"), step 1 = the step action filtered
+by the `1->` word; a passing fixture consecution ends NoError at depth 2.
+Also pinned: the consecution pre-state is constrained by the invariant
+ALONE — a fixture invariant that does not assign every variable fails
+translation with `x is used before it is assigned` (QNT-error in probe A;
+the model's TypeOK assigns everything, so this is fixture-only).
+
+**2026-11-27 (fork session): the model's check-2 ExecutionsTooShort under
+a filtered consecution is NOT yet classified — three hypotheses, M2b in
+flight.** The t10 rung (VC 3 × transitions 0–9, corrected filter
+`(0->.*|1->(0..9))`, invariantFilter state(3)) did 5.4 min of real SMT
+work at check-2 step 0, then TooShort 4 s later without ever printing
+`Step 1: picking a transition out of N`. Transitions 0–9 are the phase-0
+ExternalModify/ExternalDelete environment actions, guarded only by
+`p.in(PATHS)` — enabled from essentially any state, so "nothing enabled"
+is implausible as a genuine fact. Candidate explanations: (a) verdict-
+channel artifact — the default bound (10) exceeds the consecution depth
+(2), and a passing-but-truncated search reports TooShort (the selftest
+controls needed `--max-steps 1` for the same class of reason); (b) SMT
+UNKNOWN on the quantifier-heavy 2,601-key consecution query masked as
+"no enabled transition" → inconclusive, not a pass; (c) zombie-request
+interference. M2b = same config + `--max-steps 2` on a fresh server:
+NoError ⇒ (a), the t10 rung is a real green and the protocol is viable
+with a bounded verdict channel; TooShort again ⇒ (b), the rung is
+inconclusive and the wall is deeper than resource limits. Meantime: a
+client-killed request keeps solving server-side (zombie) — M1's capped
+request was still holding the solver when M2's request arrived and the
+JVM died at check 2 (port 31149 dead, 17:04). Series discipline: fresh
+server per rung, or confirm cancellation before the next request.
 **2026-11-27 (fork session): even VCGen-counting probes hit the wall.**
 Three `--step Skip` probes (Round1/2/3, full invariant sets, no filter):
 Round1 timeout at ~10 GB RSS (45-min cap), Round2 timeout at ~23 GB,

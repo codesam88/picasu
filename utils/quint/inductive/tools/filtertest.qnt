@@ -16,6 +16,12 @@ module filtertest {
 
   val inv_lt2 = x < 2
 
+  // Bounding invariant for inductive-preservation probes: assigns x (the
+  // preservation check's abstract pre-state is constrained by the
+  // invariant alone, so it must assign every variable), and is violated
+  // by the step from a satisfying state (x = 3 -> x' = 4).
+  val inv_bounded = x.in(0.to(3))
+
   action init: bool = all { x' = 0 }
 
   action step: bool = any { x' = x + 1, x' = x + 2 }
