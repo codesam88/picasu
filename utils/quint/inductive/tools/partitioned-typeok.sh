@@ -43,7 +43,10 @@ SERVER=$HERE/apalache-server.sh
 # and KeyCoherent flattens to 20 (MetadataKeyCoherent's two
 # implications are VCs 17 and 18, IdBudget is VC 19); Round2 = Round1
 # and the reachability rows + album coherence flattens to 25; Round3 =
-# Round2 and the guard-support group flattens to 28.
+# Round2 and the guard-support group flattens to 28; Round4 = Round3
+# and the seven goal-directed quiescence-gated aspects flattens to 35
+# (VCs 28..34, one per aspect; the aspect bodies are helper defs, which
+# VCGen does not distribute).
 # ALWAYS verify the count against the server log's "VCGen produced N"
 # and extend the batches to cover every index.
 BATCHES=("0|1" "2" "3" "4|5" "6|7" "8|9" "10|11" "12|13" "14")
@@ -52,6 +55,8 @@ case "$INV" in
   Round1) BATCHES+=("15|16" "17|18" "19") ;;
   Round2) BATCHES+=("15|16" "17|18" "19" "20|21" "22|23" "24") ;;
   Round3) BATCHES+=("15|16" "17|18" "19" "20|21" "22|23" "24" "25" "26" "27") ;;
+  Round4) BATCHES+=("15|16" "17|18" "19" "20|21" "22|23" "24" "25" "26" "27"
+                    "28" "29" "30" "31" "32" "33" "34") ;;
   *) echo "unknown invariant '$INV': extend BATCHES to cover its top-level conjuncts"; exit 2 ;;
 esac
 

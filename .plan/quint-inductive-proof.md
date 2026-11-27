@@ -539,7 +539,10 @@ different machines" pattern: `no-deadlock` + `search.invariantFilter`
 are independent, so partitioned green runs compose to the full
 consecution; every partition used here is individually recorded.
 
-**Result: `TypeOK` (the 15-domain invariant) is inductively verified**
+**Result: `TypeOK` (the 15-domain invariant) inductively verified
+under the DEFECTIVE protocol — RETRACTED pending re-verification**
+(the per-VC partition runs were vacuous: the transition filters
+omitted step 0 and transitions 1–9; see the Round-4 STOP record).
 on the collapsed model at the reduced instance: base case
 (`initCompletion ⇒ Domains`) proven in every run; consecution verified
 per-VC across the partitions — VC 3 via three solo runs
@@ -553,8 +556,49 @@ group per round. Upstream report candidates remain: the deadlock check
 running in inductive mode, and the single-run consecution's unbounded
 growth.
 
+**Round 4: STOP — protocol defect found; all partitioned green verdicts
+RETRACTED as vacuous.** The worker's negative-control persistence (four
+control-design iterations, then a minimal TLA+ semantics probe
+`round4/semantics/FilterTest.tla`) exposed it: Apalache's
+`search.transitionFilter` words are `step->transition` and the **step-0
+(Init) transition must be admitted**; the runner's `P1`/`P2` started at
+`1->`, so no execution started, Apalache returned `ExecutionsTooShort`,
+and quint reported `[ok] No violation found` for every rung. Decisive
+control table: with a genuinely violated invariant, every `1->…`-only
+filter yields ExecutionsTooShort; only `(0->.*|1->…)` detects. Second
+defect: `P1` misses transition indices 1–9 even after the step-0 fix.
+Corrected filters: `P1='(0->.*|1->([0-9]|[1-9][0-9]|1[0-7][0-9]|18[0-5]))'`,
+`P2='(0->.*|1->(18[6-9]|19[0-9]|[12][0-9][0-9]|3[0-6][0-9]|37[0-1]))'`.
+
+**Retracted pending corrected-protocol re-verification:** the composed
+TypeOK/Round1/Round2/Round3 "verified" claims and the Round4 series
+(50/50 vacuous green). What SURVIVES: the simulator-level evidence
+(witness falsifications, random-walk violations, the differential, the
+70-run suites) and the checker-side findings (deadlock-check bomb;
+single-run unbounded growth — both real). The recorded ~9 min/rung
+timings were vacuous; the one genuine corrected-protocol measurement
+(the negative control's real consecution: ~1.5 min/transition, 15
+transitions in ~24 min) implies ~4–5 h per rung for that heavy
+invariant — re-baselining on the actual invariants is required before
+declaring the corrected protocol infeasible. Untested lever:
+`search.invariant.mode=after` (one query per invariant instead of per
+transition). Standing protocol requirement added: **every checker
+protocol needs a positive negative-control (a known-false invariant
+that must be detected) before any green is quotable.**
+
+Round 4's definition stands (7 goal-gate conjuncts, 35 VCs, the goal's
+own content under the antecedent); the worker's static prediction:
+these conjuncts are likely NON-inductive as-is (a step can drain the
+last intake item into quiescence while other paths remain
+unconverged) — real counterexamples expected, which is the loop
+working.
+
 **Round 1 verdict (2026-11-26, on the faithful model): `Round1 =
-TypeOK and KeyCoherent` is inductively verified.** SCOPE-19 (the
+TypeOK and KeyCoherent` inductively verified under the DEFECTIVE
+protocol — RETRACTED pending corrected-protocol re-verification**
+(the composed claim covered VCs 0–18 of 20 and every partition
+omitted transitions 1–9 and step 0; see the Round-4 STOP record).
+SCOPE-19 (the
 snapshot-token collapse) was REMOVED first: its complexity
 justification was measured irrelevant (the 9× hypothesis shrink did
 not move the single-run wall), while its fidelity costs were live
@@ -579,9 +623,11 @@ next: the §3.2 item-3 group (the banked reachability rows, now in
 their faithful four-field forms) + the album-row conjunct per the A3
 resolution, same protocol.
 
-**Round 3 verdict (2026-11-26): `Round3 = Round2 and GuardSupport` is
-inductively verified.** 36/36 partitioned rungs (28 VCs × 2
-partitions, WORKERS=3, auto ports, nice 10). The round loop produced
+**Round 3 verdict (2026-11-26): `Round3 = Round2 and GuardSupport` —
+inductive verification claimed under the DEFECTIVE protocol;
+RETRACTED pending re-verification** (the conjunct derivations and
+findings stand; the composed green is vacuous per the Round-4 STOP
+record). The round loop produced
 three real findings: (1) the brief's intake-resolvability form is
 false on reachable states (rowless-path items via `ApiUpload` after
 `ApiRemove`; torn rows via `RemoveIdOnly` + `SubmitScan`) — the true
@@ -605,7 +651,10 @@ conjunct forms before any Apalache submission. Round 4 next: the
 forms).
 
 **Round 2 verdict (2026-11-26): `Round2 = Round1 and the reachability
-rows + AlbumRowCoherent` is inductively verified.** 28/28 rungs green
+rows + AlbumRowCoherent` — inductive verification claimed under the
+DEFECTIVE protocol; RETRACTED pending re-verification** (the VCGen
+forall-distribution finding stands; the composed green is vacuous
+per the Round-4 STOP record). 28/28 rungs ran
 (`partitioned-Round2-20261126-1259.tsv`; VCs 0–24). Two measurement
 corrections recorded: (1) **VCGen distributes a `forall` over a
 conjunctive body** — `MetadataKeyCoherent`'s two implications are two

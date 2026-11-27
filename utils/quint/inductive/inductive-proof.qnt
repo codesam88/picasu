@@ -383,6 +383,115 @@ module inductive_proof {
   // Round 3's checked invariant: round 2 plus the guard-support group.
   val Round3: bool = Round2 and GuardSupport
 
+  // ---------- section: round 4 — goal-directed quiescent agreement ----------
+  // Plan §3.2 preamble: the coherence list is a starting set; the final I
+  // needs goal-directed, phase-progress-aware conjuncts restated as a global
+  // invariant. This round states CompletionInvariant's antecedent as a state
+  // predicate and splits its consequent per path and aspect, so every VC
+  // names the aspect that broke.
+  //
+  // The per-aspect formulas are the core's Converged (core:354) and
+  // AspectAligned (core:1645) bodies translated to the total-map sentinel
+  // forms. Under Domains, a media record's contentHash is in HASHES and the
+  // absent sentinel's is -1, so the core's `contentHash < 0 or f(hash)` reads
+  // become explicit domain-guarded reads; that keeps every thumbPresent /
+  // dupeIndex read inside the map domain.
+  //
+  // Item 5's literal NoLostUpload (core:306) and NoPermanentStale (core:324)
+  // are not state invariants: both are settled-state (ASS-6) properties. The
+  // witnesses are ExternalModify/ForceModify before a submit, generation
+  // bumps that queue nothing (SidecarEditPartial core:1897, MoveLeaseAcquire
+  // core:1846), and ExternalDelete before the root's sweep. The core's own
+  // skipStaleTest (core:1273-1277) asserts a reachable ¬NoPermanentStale
+  // state. Their goal-relevant content is the antecedent-gated form below.
+
+  // CompletionInvariant's antecedent, as a state predicate.
+  def GoalGate: bool =
+    phase == 2 and scannedRoots == ROOTS and Quiescent
+
+  // Present file => the path has a row.
+  val GoalPresencePresent: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or not(files.get(p).present) or assetByPath.get(p) != 0
+      )
+
+  // A path row => the file is present (no ghost row). Together with the
+  // conjunct above this is Converged's `present == (row != 0)`.
+  val GoalPresenceAbsent: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or assetByPath.get(p) == 0 or not(files.get(p).present)
+      )
+
+  // The resolved record exists, names the same path, and stores the file's
+  // content hash.
+  def GoalRecordHolds(p: str): bool =
+    assetByPath.get(p) != 0 and
+    assetById.get(assetByPath.get(p)).kind != "absent" and
+    assetById.get(assetByPath.get(p)).path == p and
+    assetById.get(assetByPath.get(p)).contentHash == files.get(p).assetHash
+
+  val GoalRecord: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or not(files.get(p).present) or GoalRecordHolds(p)
+      )
+
+  // The metadata payload exists and carries the file's four-field snapshot.
+  def GoalMetadataHolds(p: str): bool =
+    metadataPayload.get(assetByPath.get(p)).kind != "absent" and
+    metadataPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and
+    metadataPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and
+    metadataPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and
+    metadataPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar
+
+  val GoalMetadata: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or not(files.get(p).present) or GoalMetadataHolds(p)
+      )
+
+  val GoalConvergedFlag: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or not(files.get(p).present) or
+        metadataPayload.get(assetByPath.get(p)).converged
+      )
+
+  def GoalThumbHolds(p: str): bool = {
+    val h = assetById.get(assetByPath.get(p)).contentHash
+    h < 0 or (h.in(HASHES) and thumbPresent.get(h))
+  }
+
+  val GoalThumb: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or not(files.get(p).present) or GoalThumbHolds(p)
+      )
+
+  def GoalDupeHolds(p: str): bool = {
+    val h = assetById.get(assetByPath.get(p)).contentHash
+    h < 0 or (h.in(HASHES) and dupeIndex.get(h).contains(assetByPath.get(p)))
+  }
+
+  val GoalDupe: bool =
+    GoalGate implies
+      PATHS.forall(p =>
+        p.in(unprocessable) or not(files.get(p).present) or GoalDupeHolds(p)
+      )
+
+  // Round 4's checked invariant: round 3 plus the goal-directed group.
+  val Round4: bool =
+    Round3 and
+    GoalPresencePresent and
+    GoalPresenceAbsent and
+    GoalRecord and
+    GoalMetadata and
+    GoalConvergedFlag and
+    GoalThumb and
+    GoalDupe
+
   // ---------- section: state-property init ----------
   // initI is the nondet init for the goal-implication check:
   //   quint verify utils/quint/inductive/inductive-proof.qnt --main inductive_proof \
