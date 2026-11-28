@@ -744,7 +744,37 @@ with the repro / partitioned proof with VC 3 evidenced outside the
 checker), and the batch size. After TypeOK: Rounds 1–4 repeat the
 census+batch approach for their NEW conjuncts (Round1 +5, Round2 +5,
 Round3 +3, Round4 +7) — init-translation cost grows with the
-invariant and needs re-measurement per round. Operational lessons: a dead
+invariant and needs re-measurement per round. **VC 3 root cause found
+by bisection (worker-deepseek, 2026-11-28): the hardness is the
+pre-state's `intake.in(INTAKE_UNIVERSE.powerset())` conjunct
+interacting with a negated setOfMaps target — assetByPath is NOT
+special.** Evidence (all with detailed-log lines, under
+/home/codesam/.cache/apalache-lane/probe/vc3/, FINDINGS.md there):
+the conjunct alone (P0) completes in 26 ms; a literal value range
+changes nothing (P1, and at model scale P6s still dies); the
+generations shape completes (P2); the real ExternalModify body is
+irrelevant (P4n dies with a no-op step); in the full pre-state the
+same ¬files target completes in 14.7 s while ¬assetByPath dies — and
+removing the **intake** conjunct from the pre-state takes that same
+rung from 576 s / 12.2 GB to 8.2 s (H2 vs H2c). In a 2-var slice
+(intake + assetByPath) ¬intake itself is the worst target (17.8 GB)
+while ¬assetByPath completes in 568 s — the interaction is symmetric
+and context-dependent. INTAKE_UNIVERSE is ~2616 record shapes (the
+SMALL³=27 snapshot-dimension factor dominates), so the subset
+constraint is a ~2616-quantifier formula in every consecution
+pre-state. Per-key reformulation of MAP conjuncts is NOT expressible
+(assignment-before-use: `assetByPath is used before it is assigned`
+in both attempted forms). Round1 context does not help (P5 dies with
+the same signature; `VCGen produced 20`). Minimal repro:
+`/home/codesam/.cache/apalache-lane/probe/vc3/model-min.qnt` (177
+lines, pruned Domains + no-op step, dies at 18 GB); secondary
+`specI.qnt` (70 lines, 568 s for a congruence-tautological UNSAT
+query). Model-level facts for the fix: `intake: Set[IntakeItem]` has
+no cardinality cap; items are added via `intake.union(Set(item))`
+(10 sites) and drained via `filter(i => not (path/gen match))` (6
+sites); the init assigns `intake' = Set()`. Follow-up probe round in
+flight: intake-domain alternatives on model-min (subset form,
+per-field forall, reduced universe). Operational lessons: a dead
 server cascades (every subsequent rung fails in 0 s — the census loop
 needs server-liveness awareness between rungs); the 12g heap is tight
 (check 3 alone can OOM it after a big consecution) — census servers
