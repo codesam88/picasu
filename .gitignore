@@ -40,3 +40,4 @@ picasu-data/
 
 # Editor swap files (tooling artifact, never commit)
 *.swp
+_apalache-out/
