@@ -795,15 +795,48 @@ intake term is the sole blocker among the 15, and the other
 conjuncts' targets are unaffected. CONSEQUENCE: the intake pre-state
 term costs EVERY rung ~10.5 GB and ~5 min of translation (the census's
 ~12-min init overhead is mostly this) — fixing the encoding collapses
-the fixed cost of the whole campaign. Recommendation (pending user
-approval — it is a model change): re-encode `intake` as a total map,
-the same pattern as files/assetByPath/metadataPayload — e.g. keyed by
-(path, generation, kind) → snapshot record (~48 keys × ~55 snapshot
-values + absent, a small setOfMaps), with the open fidelity question:
-the current SET can hold MULTIPLE items per (path, generation, kind)
-(successive watcher events with different snapshots accumulate); a
-map collapses them latest-wins, which changes which snapshot the
-drain's nondet pick can hit (the stale-snapshot restart behavior).
+the fixed cost of the whole campaign. **SUPERSEDED (2026-11-28, user
+question + source check): the map-keyed re-encoding is WRONG and the
+model's intake item was over-specified — the fix is a fidelity
+CORRECTION, not a re-encoding.** The real IntakeItem
+(backend/src/tasks/queue/intake.rs:63-76) is `{path, priority, kind,
+generation, mtime: Option, len: Option}` — NO sidecar, NO assetHash;
+the real staleness check (worker.rs:109-125, enqueued_identity/
+is_stale) compares the file's current (mtime, len) against the
+enqueued pair, and is_superseded compares the path's current
+generation against item.generation. The model's item fields sidecar
+and assetHash correspond to nothing in the queue; correcting the item
+shape to the real one cuts |INTAKE_UNIVERSE| ~4-6× (2616 → ~600 with
+optional mtime/len: remove ⇒ (absent, absent); watcher/scan ⇒
+mtime ∈ {absent} ∪ SMALL, len ∈ SMALL) and the pre-state cost with it
+(linear in |U| per the W3 scaling). The map-keyed encoding is
+rejected on fidelity grounds: the real queue is a FIFO channel that
+KEEPS multiple items per (path, generation, kind) (two watcher events
+enqueue two items; is_superseded/is_stale filter at drain time), so
+latest-wins would drop the stale-snapshot restart path; the model's
+set encoding + corrected item shape is the faithful form. In flight
+(worker round 3): model-min probe with the real shape at 28g, then
+the model edit (merged.qnt + inductive-core.qnt) gated by
+typecheck + differential + audit. **Kind-domain fidelity
+(source-verified): the real IntakeKind set is Scan{job_id} |
+WatcherIndex | WatcherRemove | ExpireCheck | InteractiveAlbum.**
+Producers: Scan = submit_index (workflow/mod.rs:147, the walk job —
+API or scheduled), WatcherIndex/WatcherRemove = the FS watcher
+(batcher/start_watcher.rs:190/209), ExpireCheck = a periodic timer
+(tasks/looper/mod.rs:37, no path), InteractiveAlbum = the POST
+create_dir_album API (router/post/create_dir_album.rs:106) with a
+vestigial no-op dispatch (worker.rs:98-105). The model's
+"remove"/"watcher"/"scan" domain faithfully covers the three
+file-indexing kinds; the omissions are documented abstractions:
+(a) ExpireCheck — periodic and drain-trivial, BUT the real queue
+never stays empty (timer items keep arriving): queue-emptiness is
+transient, benign for path-convergence unless a conjunct treats empty
+intake as stable; (b) InteractiveAlbum — vestigial API no-op; (c)
+job_id + priority/lane scheduling (4 lanes, round-robin,
+intake.rs:362-384) affect drain order and job-barrier reporting, not
+item existence or convergence — the model's nondeterministic drain
+pick is a fair abstraction. Upstream report (model-min repro) still
+offered in parallel.
 Alternatives offered alongside: upstream report first (model-min repro
 is strong) to seek a known encoding idiom for record-sets in
 inductive invariants; or keep the powerset form and route VC 3-class
