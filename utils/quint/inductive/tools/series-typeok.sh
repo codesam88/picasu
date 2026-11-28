@@ -51,8 +51,10 @@ for vc in "$@"; do
     inv=$(tail -c +"$((off + 1))" "$invlog" 2>/dev/null | grep -oE "state invariant $vc (holds|violated)" | tail -1)
     echo -e "$vc\t$s-$e\t$rc\t${wall}s\t$verdict\t$inv" >> "$TSV"
     echo "series vc=$vc t=$s-$e rc=$rc wall=${wall}s verdict=$verdict inv='$inv'"
-    # a dead server poisons every subsequent rung: detect and restart
-    "$SERVER" start "$PORT" > /dev/null 2>&1
+    # restart only if actually dead: start on an alive port spawns a
+    # doomed bind-conflict process each time
+    "$SERVER" status "$PORT" 2>/dev/null | grep -q ALIVE || \
+      "$SERVER" start "$PORT" > /dev/null 2>&1
   done
 done
 echo "TSV=$TSV"

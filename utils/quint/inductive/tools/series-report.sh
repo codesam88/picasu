@@ -33,10 +33,18 @@ for m in $(ls -t "$LOGDIR"/mem-series-*.log 2>/dev/null | head -40); do
   printf "  %-28s first=%-9s atcheck=%-9s peak=%-9s KB\n" "$rung" "$first" "$atcheck" "$peak"
 done
 
-# server liveness
-echo "== servers"
-for p in $(ss -tlnp 2>/dev/null | grep java | grep -oE ":[0-9]+ " | tr -d ': ' | sort -un); do
-  rss=$(ps -o rss= -p "$(ss -tlnp 2>/dev/null | awk -v r=":$p " '$4 ~ r {print $NF}' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)" 2>/dev/null | tr -d ' ')
-  echo "  port=$p rss_kb=${rss:-?}"
+# server liveness + swap: the box has 32 GB swap; swap-absorbed peaks
+# are acceptable temporarily, steady-state growth means the batch size
+# or server count is wrong (the user's rule). Enumerate LISTENING java
+# ports via ss (the cmdline match must be 'apalache.jar' alone:
+# config-file-launched servers have options between the jar and the
+# 'server' subcommand).
+echo "== servers + swap"
+for pid in $(pgrep -f apalache.jar); do
+  port=$(ss -tlnp 2>/dev/null | grep "pid=$pid," | grep -oE ":[0-9]+ " | head -1 | tr -d ': ')
+  [ -z "$port" ] && continue
+  rss=$(awk '/VmRSS/{print $2}' /proc/$pid/status 2>/dev/null)
+  sw=$(awk '/VmSwap/{print $2}' /proc/$pid/status 2>/dev/null)
+  echo "  pid=$pid port=$port rss=${rss:-?}kB swap=${sw:-0}kB"
 done
-free -g | sed -n 2p | awk '{print "  free/available RAM:", $7"GB"}'
+free -g | sed -n '2,3p' | awk '{print "  " $0}'
