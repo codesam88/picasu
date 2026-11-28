@@ -814,10 +814,29 @@ rejected on fidelity grounds: the real queue is a FIFO channel that
 KEEPS multiple items per (path, generation, kind) (two watcher events
 enqueue two items; is_superseded/is_stale filter at drain time), so
 latest-wins would drop the stale-snapshot restart path; the model's
-set encoding + corrected item shape is the faithful form. In flight
-(worker round 3): model-min probe with the real shape at 28g, then
-the model edit (merged.qnt + inductive-core.qnt) gated by
-typecheck + differential + audit. **Kind-domain fidelity
+set encoding + corrected item shape is the faithful form. **Round 3
+result (2026-11-28): the shape correction is confirmed as a fidelity
+fix and a large fixed-cost reduction, but it does NOT dissolve VC 3's
+check.** Probe (model-min5, real 5-field item, |U| = 456 measured, 28g
+server, twice): consecution translation 314 s → ~51 s and check-start
+RSS 10.5 GB → 1.4 GB (the 5.7× |U| cut), yet the ¬assetByPath check
+still diverges — died at 19.4 / 20.9 GB with monotonic growth, no
+plateau, no OOME (silent external kill) at ~10.7 min. Threshold
+picture: |U| = 120 completes (397 s, 15.1 GB), 312 diverges (16g), 456
+diverges (28g) — the check cost is superlinear in |U|; the corrected
+real model would be |U| = 600 (mtime ∈ {absent} ∪ SMALL, len ∈ SMALL,
+remove = (absent, absent)), harder than the probe. Task B applied
+anyway under a corrected rationale: fidelity fix (user-initiated) +
+the pre-state reduction benefits every rung of the 14 healthy
+conjuncts' proof. VC 3's remaining routes: upstream report with the
+quantified scaling repro (model-min + model-min5, |U| threshold data);
+a sound |U| reduction via the core's generation-saturation semantics
+(reachable item generations may be narrower than 8 — needs the
+coalescing analysis; marginal); or carrying VC 3 outside the checker
+on simulator/differential evidence (weakest). In flight: the gated
+model edit (merged.qnt + inductive-core.qnt + inductive-proof.qnt +
+proof.qnt witness) with the authorized audit.py g.intake_universe
+update. **Kind-domain fidelity
 (source-verified): the real IntakeKind set is Scan{job_id} |
 WatcherIndex | WatcherRemove | ExpireCheck | InteractiveAlbum.**
 Producers: Scan = submit_index (workflow/mod.rs:147, the walk job —
