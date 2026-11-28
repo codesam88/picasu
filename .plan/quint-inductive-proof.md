@@ -828,7 +828,14 @@ real model would be |U| = 600 (mtime ∈ {absent} ∪ SMALL, len ∈ SMALL,
 remove = (absent, absent)), harder than the probe. Task B applied
 anyway under a corrected rationale: fidelity fix (user-initiated) +
 the pre-state reduction benefits every rung of the 14 healthy
-conjuncts' proof. VC 3's remaining routes: upstream report with the
+conjuncts' proof. **Post-correction verification (2026-11-28, the
+model's own rungs): VC 1 = [ok] in 709 s (11.8 min, down from 21.3
+min; peak RSS ~4 GB vs ~12 GB; check-2 BoundedChecker 65 s; `state
+invariant 1 holds`); VC 3 = still diverges** — improved pre-state
+(check started at 4.1 GB vs 10.9 GB) but the ¬VC3' query killed the
+16g server ~10.6 min in, same silent signature; |U| = 600 is past the
+~120-312 threshold as round 3 predicted. Batch economics baseline
+updated (fixed overhead roughly halved). VC 3's remaining routes: upstream report with the
 quantified scaling repro (model-min + model-min5, |U| threshold data);
 a sound |U| reduction via the core's generation-saturation semantics
 (reachable item generations may be narrower than 8 — needs the
