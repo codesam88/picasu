@@ -48,6 +48,11 @@ updates:
         update-types:
           - minor
           - patch
+    # 0.2.30 calls std::fs::set_times (unstable on the pinned Dylint nightly)
+    # and deprecates set_file_mtime (fails clippy -D warnings).
+    ignore:
+      - dependency-name: "filetime"
+        versions: ["0.2.30"]
 
   - package-ecosystem: rust-toolchain
     directory: /
