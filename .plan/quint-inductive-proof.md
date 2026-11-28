@@ -772,9 +772,42 @@ lines, pruned Domains + no-op step, dies at 18 GB); secondary
 query). Model-level facts for the fix: `intake: Set[IntakeItem]` has
 no cardinality cap; items are added via `intake.union(Set(item))`
 (10 sites) and drained via `filter(i => not (path/gen match))` (6
-sites); the init assigns `intake' = Set()`. Follow-up probe round in
-flight: intake-domain alternatives on model-min (subset form,
-per-field forall, reduced universe). Operational lessons: a dead
+sites); the init assigns `intake' = Set()`. **Round 2 (intake-domain
+alternatives, 2026-11-28): NO sound conjunct replacement exists; the
+viable fix is the variable's encoding.** W1/W2 (isSubset form,
+per-field forall, exclude-form): INEXPRESSIBLE — Quint has no
+`isSubset` (QNT404), and the assignment-before-use rule binds the
+INVARIANT (the consecution pre-state), not the init: for a set-typed
+variable the pre-state admits only `intake.in(⟨set of sets⟩)` or
+`intake == ⟨expr not reading intake⟩`; every per-element formulation
+is rejected before SMT. Cost scaling (W3, powerset form kept):
+pre-state translation is essentially LINEAR in |INTAKE_UNIVERSE|
+(2616 → 312: 314 s → 47 s, 10.5 GB → ~2 GB), but the invariant CHECK
+needs a ~22× cut — |U| = 120 completes (397 s, 15.1 GB, ~0.9 GB
+headroom at 16g), |U| = 312 still diverges (18.1 GB). The 22× cut is
+UNSOUND: W3b's universe forbids reachable snapshot combinations —
+SubmitScan/SubmitWatcherIndex copy `files.get(p).{mtime,len,sidecar}`
+(each in SMALL) into the queued item (inductive-core.qnt:960-968,
+:976-984), so all 27 combos are reachable and consecution would
+counterexample immediately. `w4-noi` (intake conjunct + frame removed,
+14 VCs): `state invariant 3 holds` in **14 ms** from 0.8 GB — the
+intake term is the sole blocker among the 15, and the other
+conjuncts' targets are unaffected. CONSEQUENCE: the intake pre-state
+term costs EVERY rung ~10.5 GB and ~5 min of translation (the census's
+~12-min init overhead is mostly this) — fixing the encoding collapses
+the fixed cost of the whole campaign. Recommendation (pending user
+approval — it is a model change): re-encode `intake` as a total map,
+the same pattern as files/assetByPath/metadataPayload — e.g. keyed by
+(path, generation, kind) → snapshot record (~48 keys × ~55 snapshot
+values + absent, a small setOfMaps), with the open fidelity question:
+the current SET can hold MULTIPLE items per (path, generation, kind)
+(successive watcher events with different snapshots accumulate); a
+map collapses them latest-wins, which changes which snapshot the
+drain's nondet pick can hit (the stale-snapshot restart behavior).
+Alternatives offered alongside: upstream report first (model-min repro
+is strong) to seek a known encoding idiom for record-sets in
+inductive invariants; or keep the powerset form and route VC 3-class
+conjuncts around the checker (weakest). Operational lessons: a dead
 server cascades (every subsequent rung fails in 0 s — the census loop
 needs server-liveness awareness between rungs); the 12g heap is tight
 (check 3 alone can OOM it after a big consecution) — census servers
