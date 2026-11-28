@@ -21,7 +21,7 @@ beforeEach(() => {
 /// Real axios rejection carrying a response: the global response
 /// interceptor has already displayed it, so the store must stay silent.
 const axiosFailureWithResponse = (status: number) => {
-  const config = { headers: {} } as InternalAxiosRequestConfig
+  const config = {} as InternalAxiosRequestConfig
   const response = {
     status,
     statusText: String(status),
@@ -129,9 +129,7 @@ describe('fileUpload sequential queue', () => {
     const promise = store.fileUpload([file1], undefined, true)
 
     store.cancelUpload()
-    rejectFn(
-      new AxiosError('canceled', 'ERR_CANCELED', { headers: {} } as InternalAxiosRequestConfig)
-    )
+    rejectFn(new AxiosError('canceled', 'ERR_CANCELED', {} as InternalAxiosRequestConfig))
 
     await promise
     expect(store.status).toBe('Canceled')
@@ -155,7 +153,7 @@ describe('fileUpload failure display ownership', () => {
     const failure = new AxiosError(
       'Network Error',
       'ERR_NETWORK',
-      { headers: {} } as InternalAxiosRequestConfig,
+      {} as InternalAxiosRequestConfig,
       null
     )
     vi.spyOn(axios, 'post').mockRejectedValueOnce(failure)

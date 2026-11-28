@@ -25,7 +25,7 @@ const realAxiosFailure = (
   url = '/post/users/bootstrap',
   body: unknown = { message: 'boom' }
 ) => {
-  const config = { url, headers: {} } as InternalAxiosRequestConfig
+  const config = { url } as InternalAxiosRequestConfig
   const response = {
     status,
     statusText: String(status),
@@ -170,7 +170,7 @@ describe('submitRegistration', () => {
     const failure = new AxiosError(
       'Network Error',
       'ERR_NETWORK',
-      { headers: {} } as InternalAxiosRequestConfig,
+      {} as InternalAxiosRequestConfig,
       null
     )
     deps.create = vi.fn().mockRejectedValueOnce(failure)
