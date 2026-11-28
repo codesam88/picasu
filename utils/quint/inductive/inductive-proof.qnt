@@ -112,23 +112,21 @@ module inductive_proof {
   // Finite universe for the intake queue (a set of records, so `.in` is the
   // assignment-analysis form Apalache accepts; a forall/contains conjunct is
   // not recognised as a domain). Reachable shapes only: remove items carry
-  // zero content fields, watcher/scan items carry a file snapshot
-  // (mtime/len/sidecar in SMALL, assetHash in HASHES).
+  // zero identity (mtime/len absent), watcher/scan items carry a file snapshot
+  // with mtime absent-or-in-SMALL and len in SMALL, matching
+  // tasks/queue/intake.rs:63-76 and worker.rs enqueued_identity/is_stale.
+  // |INTAKE_UNIVERSE| = 3 * 8 * (1 + 2 * 4 * 3) = 600.
   pure val INTAKE_UNIVERSE: Set[IntakeItem] =
     PATHS.fold(Set(), (accP, path) =>
       0.to(G).fold(accP, (accG, gen) =>
         accG.union(
-          Set({ path: path, generation: gen, kind: "remove", mtime: 0, len: 0, sidecar: 0, assetHash: 0 })
+          Set({ path: path, generation: gen, kind: "remove", mtime: ABSENT, len: ABSENT })
             .union(
               Set("watcher", "scan").fold(Set(), (accK, kind) =>
-                SMALL.fold(accK, (accM, mt) =>
-                  SMALL.fold(accM, (accL, ln) =>
-                    SMALL.fold(accL, (accS, sc) =>
-                      HASHES.map(ah =>
-                        { path: path, generation: gen, kind: kind, mtime: mt, len: ln, sidecar: sc, assetHash: ah }
-                      ).union(accS)
-                    )
-                  )
+                Set(ABSENT).union(SMALL).fold(accK, (accM, mt) =>
+                  SMALL.map(ln =>
+                    { path: path, generation: gen, kind: kind, mtime: mt, len: ln }
+                  ).union(accM)
                 )
               )
             )

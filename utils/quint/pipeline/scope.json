@@ -23,7 +23,7 @@
       "id": "SCOPE-3",
       "title": "Collapsed intake lanes",
       "bound": "The five intake lanes ride one intake set; priority scheduling is not modeled (see the intake comment in utils/quint/pipeline/merged.qnt).",
-      "why_safe": "No checked property depends on lane order \u2014 guards are per-item (generation, snapshot), never positional.",
+      "why_safe": "No checked property depends on lane order — guards are per-item (generation, snapshot), never positional.",
       "lifting": "Lane-aware scheduling with fairness properties (explicitly out of scope; Apalache/TLC stay out as well).",
       "provisional": false
     },
@@ -31,7 +31,7 @@
       "id": "SCOPE-4",
       "title": "Atomic worker step",
       "bound": "Each worker action (WorkerApply*, skips, removes) applies in one step; there are no open/hash/apply micro-stages, so no modify-during-pipeline interleaving exists in the model.",
-      "why_safe": "The hash-to-skip re-stat window is the only guarded window in code; the open-to-hash window is unguarded there too \u2014 the model matches the implementation's actual guarantee, not a stronger one.",
+      "why_safe": "The hash-to-skip re-stat window is the only guarded window in code; the open-to-hash window is unguarded there too — the model matches the implementation's actual guarantee, not a stronger one.",
       "lifting": "Worker micro-stages plus FS_MODIFY_INFLIGHT (model v2).",
       "provisional": true
     },
@@ -97,6 +97,14 @@
       "bound": "Within a phase, any action classified for that phase may fire per tick: FS event, API call, fault, pipeline step, or Skip; no fairness and no ordering constraints inside a phase. The completion phases are the only sequencing: free (every environment and pipeline branch, untracked scans included, no faults), draining (work-consuming branches, at most one budgeted fault, untracked scans, then BeginScan at quiescence), scanning (one tracked CompleteScan per root, then work-consuming branches, no faults) — see stepCompletion in utils/quint/pipeline/merged.qnt. A drain fault restarts the machine in the free phase (unclean restart: requests resume and the drain is retried) and the fault budget (faults < K, K=1) bounds crash churn per attempt, so the heal cycle between faults runs uninterrupted. The phases encode the G1/G2 observation premise (changes stopped and a tracked scan completed), not pipeline inter-locking.",
       "why_safe": "The checked properties are settled-state safety properties, so scheduling nondeterminism only widens the reachable set. The request phase needs no fault branches: a crash there clears only volatile state (intake, sweep batch, path leases) that the heal scan regenerates, while durable rows and filesystem bytes survive; the one observable difference is dropped generation bumps, which moves work between queued and scan-rediscovered, and the claim already admits the scan rediscovery. The phase machine narrows the observation window deliberately: the invariant is claimed only at phase-2 quiescence, after the tracked scan of each root has drained. API calls are environment events like FS events, and the model's inter-locking is exactly the code's (generations, path leases, same-txn writes): each action models the atomicity the code provides, adds no coordination, and strips no existing lock.",
       "lifting": "Fairness-aware scheduling (alongside SCOPE-3) for liveness properties; a fault budget above one per attempt.",
+      "provisional": false
+    },
+    {
+      "id": "SCOPE-14",
+      "title": "Intake item optional-identity encoding",
+      "bound": "IntakeItem records carry {path, generation, kind, mtime, len} with mtime/len optional, encoded as ABSENT = -1; remove-kind items always carry (ABSENT, ABSENT).",
+      "why_safe": "Matches the real queue item exactly (tasks/queue/intake.rs:63-76: Option<SystemTime> mtime, Option<u64> len; WatcherRemove enqueues (None, None) at intake.rs:305-315). FileState mtime/len are non-negative (real fs stat values, and SMALL bounds the model's universe), so ABSENT = -1 never compares equal to a live snapshot: snapshotMatches (f.mtime == ii.mtime and f.len == ii.len, worker.rs enqueued_identity/is_stale) treats a removed identity as never matching a live file, which is the Rust semantics of Option vs a concrete stat. No reachable state or transition behavior depends on the sentinel value; it is unobservable outside the equality.",
+      "lifting": "None: the encoding is exact for the checked properties.",
       "provisional": false
     }
   ]

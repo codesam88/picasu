@@ -83,16 +83,44 @@ module pipeline_merged {
     generation: int,
     kind: str,
     mtime: int,
-    len: int,
-    sidecar: int,
-    assetHash: int
+    len: int
   }
+
+  // Option encoding for the queue item identity fields: ABSENT is never a
+  // FileState mtime/len (those are non-negative), so a removed/absent
+  // identity never compares equal to a live file snapshot.
+  // @scope SCOPE-14: exact encoding of the Rust Option identity fields
+  // (tasks/queue/intake.rs:63-76; WatcherRemove enqueues (None, None)).
+  pure val ABSENT = -1
 
   // files maps to the filesystem under the data roots (media bytes + sidecar bytes).
   var files: str -> FileState
   // generations maps to tasks/path_epoch.rs GENERATIONS via next_generation/current_generation.
   var generations: str -> int
-  // intake maps to the IntakeItem set in tasks/queue/intake.rs.
+  // intake maps to the IntakeItem set in tasks/queue/intake.rs:63-76. Items
+  // carry (path, generation, kind, mtime, len); mtime and len are optional as
+  // in the Rust (Option<SystemTime>/Option<u64>), with ABSENT = -1 encoding
+  // None. WatcherRemove carries no identity at all (None, None,
+  // intake.rs:305-315); watcher/scan items always carry len and may carry no
+  // mtime when the observation stat fails. The staleness check compares
+  // (mtime, len) (worker.rs enqueued_identity/is_stale); a newer submit
+  // supersedes an item when current_generation != item.generation
+  // (worker.rs is_superseded).
+  //
+  // The real kind set is Scan{job_id} | WatcherIndex | WatcherRemove |
+  // ExpireCheck | InteractiveAlbum (intake.rs:39-60). The model keeps the
+  // three file-indexing kinds: WatcherRemove -> "remove", WatcherIndex ->
+  // "watcher", Scan -> "scan" (submit_index, workflow/mod.rs:147 — API or
+  // scheduled walk). Deliberate omissions: ExpireCheck (periodic timer,
+  // looper/mod.rs:37; no path, drain-trivial — in the real system timer items
+  // keep arriving, so the queue never stays empty and emptiness is only
+  // transient), InteractiveAlbum (POST create_dir_album API,
+  // router/post/create_dir_album.rs:106, whose dispatch is a vestigial no-op:
+  // worker.rs:98-105 "Album aggregates are maintained by deltas at write time;
+  // no deferred self-update remains"), and job_id / priority-lane scheduling
+  // (4 lanes, round-robin pick, intake.rs:362-384 — affects drain order and
+  // job-barrier reporting, not which items exist or whether paths converge;
+  // the model's nondeterministic drain pick is a fair abstraction).
   var intake: Set[IntakeItem]
   // assetById maps to storage/asset_store.rs ASSET_BY_ID (aspect (d) identity).
   var assetById: int -> AssetRecord
@@ -248,12 +276,12 @@ module pipeline_merged {
   // copied files routinely preserve times. Identity comparisons rest on
   // the content hash; time and size only shortcut the comparison.
   //
-  // Snapshot match: file still has the bytes+identity the intake item
-  // recorded. Maps to is_stale's comparison (inverted).
+  // Snapshot match: the file still has the (mtime, len) identity the intake
+  // item recorded. Maps to worker.rs::is_stale's enqueued_identity comparison
+  // (inverted); the queue item carries no content hash or sidecar epoch.
   // @assumes ASS-5
   pure def snapshotMatches(f: FileState, ii: IntakeItem): bool = {
-    f.mtime == ii.mtime and f.len == ii.len and
-    f.sidecar == ii.sidecar and f.assetHash == ii.assetHash
+    f.mtime == ii.mtime and f.len == ii.len
   }
 
   // ASS-6: Correctness is quiescent-state.
@@ -522,8 +550,8 @@ module pipeline_merged {
                   .set(q, { present: true, assetHash: files.get(p).assetHash, mtime: files.get(p).mtime, len: files.get(p).len, sidecar: files.get(p).sidecar }),
       generations' = generations.set(p, generations.get(p) + 1).set(q, generations.get(q) + 1),
       intake' = intake.union(Set(
-        { path: p, generation: generations.get(p) + 1, kind: "remove", mtime: 0, len: 0, sidecar: 0, assetHash: 0 },
-        { path: q, generation: generations.get(q) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: files.get(p).sidecar, assetHash: files.get(p).assetHash }
+        { path: p, generation: generations.get(p) + 1, kind: "remove", mtime: ABSENT, len: ABSENT },
+        { path: q, generation: generations.get(q) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len }
       )),
       assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
@@ -581,7 +609,7 @@ module pipeline_merged {
       files.get(p).present,
       files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: sc }),
       generations' = generations.set(p, generations.get(p) + 1),
-      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: sc, assetHash: files.get(p).assetHash })),
+      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
       assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       nextAssetId' = nextAssetId,
@@ -600,7 +628,7 @@ module pipeline_merged {
       files.get(p).present,
       files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: sc }),
       generations' = generations.set(p, generations.get(p) + 1),
-      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: sc, assetHash: files.get(p).assetHash })),
+      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
       assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       nextAssetId' = nextAssetId,
@@ -618,7 +646,7 @@ module pipeline_merged {
       files.get(p).present,
       files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: 0 }),
       generations' = generations.set(p, generations.get(p) + 1),
-      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: 0, assetHash: files.get(p).assetHash })),
+      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
       assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       nextAssetId' = nextAssetId,
@@ -821,7 +849,7 @@ module pipeline_merged {
       p.in(PATHS),
       files' = files.set(p, { present: true, assetHash: cv, mtime: mt, len: ln, sidecar: sc }),
       generations' = generations.set(p, generations.get(p) + 1),
-      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: mt, len: ln, sidecar: sc, assetHash: cv })),
+      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: mt, len: ln })),
       assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       nextAssetId' = nextAssetId,
@@ -938,7 +966,7 @@ module pipeline_merged {
     p.in(PATHS),
     files.get(p).present,
     generations' = generations.set(p, generations.get(p) + 1),
-    intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "scan", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: files.get(p).sidecar, assetHash: files.get(p).assetHash })),
+    intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "scan", mtime: files.get(p).mtime, len: files.get(p).len })),
     files' = files,
     assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
@@ -953,7 +981,7 @@ module pipeline_merged {
     p.in(PATHS),
     files.get(p).present,
     generations' = generations.set(p, generations.get(p) + 1),
-    intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: files.get(p).sidecar, assetHash: files.get(p).assetHash })),
+    intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
     files' = files,
     assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
@@ -968,7 +996,7 @@ module pipeline_merged {
     p.in(PATHS),
     not(files.get(p).present),
     generations' = generations.set(p, generations.get(p) + 1),
-    intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "remove", mtime: 0, len: 0, sidecar: 0, assetHash: 0 })),
+    intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "remove", mtime: ABSENT, len: ABSENT })),
     files' = files,
     assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
@@ -984,7 +1012,7 @@ module pipeline_merged {
   // @assumes ASS-4
   // @scope SCOPE-4
   action WorkerApplySuccess: bool = {
-    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0 }))
     // Re-index re-resolves the row by path (flush_tree.rs::existing_id) and,
     // when the path key outlived its record (N5), reuses the id with
     // old_record = None: the carried fields are empty rather than missing. The
@@ -999,23 +1027,23 @@ module pipeline_merged {
         { assetId: if (assetByPath.keys().contains(it.path)) { assetByPath.get(it.path) } else { nextAssetId },
           kind: if (assetByPath.keys().contains(it.path) and assetById.keys().contains(assetByPath.get(it.path))) { assetById.get(assetByPath.get(it.path)).kind } else { "media" },
           path: it.path,
-          contentHash: it.assetHash,
+          contentHash: files.get(it.path).assetHash,
           albumId: if (assetByPath.keys().contains(it.path) and assetById.keys().contains(assetByPath.get(it.path))) { assetById.get(assetByPath.get(it.path)).albumId } else { 0 },
           isTrashed: if (assetByPath.keys().contains(it.path) and assetById.keys().contains(assetByPath.get(it.path))) { assetById.get(assetByPath.get(it.path)).isTrashed } else { false } }),
       assetByPath' = assetByPath.put(it.path, if (assetByPath.keys().contains(it.path)) { assetByPath.get(it.path) } else { nextAssetId }),
       metadataPayload' = metadataPayload.put(
         if (assetByPath.keys().contains(it.path)) { assetByPath.get(it.path) } else { nextAssetId },
         { kind: if (assetByPath.keys().contains(it.path) and metadataPayload.keys().contains(assetByPath.get(it.path))) { metadataPayload.get(assetByPath.get(it.path)).kind } else { "media" },
-          assetHash: it.assetHash,
+          assetHash: files.get(it.path).assetHash,
           modified: it.mtime,
           fileSize: it.len,
-          sidecar: it.sidecar,
+          sidecar: files.get(it.path).sidecar,
           converged: true,
           itemCount: if (assetByPath.keys().contains(it.path) and metadataPayload.keys().contains(assetByPath.get(it.path))) { metadataPayload.get(assetByPath.get(it.path)).itemCount } else { 0 },
           itemSize: if (assetByPath.keys().contains(it.path) and metadataPayload.keys().contains(assetByPath.get(it.path))) { metadataPayload.get(assetByPath.get(it.path)).itemSize } else { 0 },
           hasShareList: if (assetByPath.keys().contains(it.path) and metadataPayload.keys().contains(assetByPath.get(it.path))) { metadataPayload.get(assetByPath.get(it.path)).hasShareList } else { false } }),
-      dupeIndex' = (if (assetByPath.keys().contains(it.path) and metadataPayload.keys().contains(assetByPath.get(it.path)) and metadataPayload.get(assetByPath.get(it.path)).assetHash >= 0 and metadataPayload.get(assetByPath.get(it.path)).assetHash != it.assetHash and dupeIndex.keys().contains(metadataPayload.get(assetByPath.get(it.path)).assetHash)) { dupeIndex.put(metadataPayload.get(assetByPath.get(it.path)).assetHash, dupeIndex.get(metadataPayload.get(assetByPath.get(it.path)).assetHash).exclude(Set(assetByPath.get(it.path)))) } else { dupeIndex }).put(it.assetHash, (if (dupeIndex.keys().contains(it.assetHash)) { dupeIndex.get(it.assetHash) } else { Set() }).union(Set(if (assetByPath.keys().contains(it.path)) { assetByPath.get(it.path) } else { nextAssetId }))),
-      thumbPresent' = thumbPresent.put(it.assetHash, true),
+      dupeIndex' = (if (assetByPath.keys().contains(it.path) and metadataPayload.keys().contains(assetByPath.get(it.path)) and metadataPayload.get(assetByPath.get(it.path)).assetHash >= 0 and metadataPayload.get(assetByPath.get(it.path)).assetHash != files.get(it.path).assetHash and dupeIndex.keys().contains(metadataPayload.get(assetByPath.get(it.path)).assetHash)) { dupeIndex.put(metadataPayload.get(assetByPath.get(it.path)).assetHash, dupeIndex.get(metadataPayload.get(assetByPath.get(it.path)).assetHash).exclude(Set(assetByPath.get(it.path)))) } else { dupeIndex }).put(files.get(it.path).assetHash, (if (dupeIndex.keys().contains(files.get(it.path).assetHash)) { dupeIndex.get(files.get(it.path).assetHash) } else { Set() }).union(Set(if (assetByPath.keys().contains(it.path)) { assetByPath.get(it.path) } else { nextAssetId }))),
+      thumbPresent' = thumbPresent.put(files.get(it.path).assetHash, true),
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
@@ -1029,10 +1057,10 @@ module pipeline_merged {
 
   // @exempt no-backing
   action WorkerSkipSuperseded: bool = {
-    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0 }))
     all {
       intake.size() > 0,
-      it.generation < generations.get(it.path),
+      it.generation != generations.get(it.path),
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
@@ -1047,7 +1075,7 @@ module pipeline_merged {
 
   // @assumes ASS-5
   action WorkerSkipStale: bool = {
-    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0 }))
     all {
       intake.size() > 0,
       it.generation == generations.get(it.path),
@@ -1068,17 +1096,17 @@ module pipeline_merged {
   // @assumes ASS-4
   // @assumes ASS-5
   action WorkerSkipUnchanged: bool = {
-    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0 }))
     all {
       intake.size() > 0,
       it.generation == generations.get(it.path),
       files.get(it.path).present,
       snapshotMatches(files.get(it.path), it),
       rows.keys().contains(it.path),
-      rows.get(it.path).assetHash == it.assetHash,
+      rows.get(it.path).assetHash == files.get(it.path).assetHash,
       rows.get(it.path).modified == it.mtime,
       rows.get(it.path).fileSize == it.len,
-      rows.get(it.path).sidecar == it.sidecar,
+      rows.get(it.path).sidecar == files.get(it.path).sidecar,
       rows.get(it.path).converged,
       rows.get(it.path).thumb,
       // The skip is an idempotence abstraction, not a worker branch: the worker
@@ -1087,7 +1115,7 @@ module pipeline_merged {
       // apply. Skipping is sound only when applying would write nothing new,
       // which includes the identity record's content hash.
       assetById.keys().contains(assetByPath.get(it.path)),
-      assetById.get(assetByPath.get(it.path)).contentHash == it.assetHash,
+      assetById.get(assetByPath.get(it.path)).contentHash == files.get(it.path).assetHash,
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
@@ -1102,7 +1130,7 @@ module pipeline_merged {
 
   // @exempt no-backing
   action WorkerOpenFails: bool = {
-    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0 }))
     all {
       intake.size() > 0,
       it.kind != "remove",
@@ -1123,7 +1151,7 @@ module pipeline_merged {
   // @operation OP-8
   // @assumes ASS-3
   action WorkerRemoveApply: bool = {
-    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "remove", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "remove", mtime: ABSENT, len: ABSENT }))
     all {
       intake.size() > 0,
       it.kind == "remove",
@@ -1157,7 +1185,7 @@ module pipeline_merged {
     ),
     intake' = intake.union(
       PATHS.filter(p => rootOf(p) == r and files.get(p).present)
-           .map(p => { path: p, generation: generations.get(p) + 1, kind: "scan", mtime: files.get(p).mtime, len: files.get(p).len, sidecar: files.get(p).sidecar, assetHash: files.get(p).assetHash })
+           .map(p => { path: p, generation: generations.get(p) + 1, kind: "scan", mtime: files.get(p).mtime, len: files.get(p).len })
     ),
     sweepPending' = sweepPending.put(r, true),
     files' = files,
@@ -2147,7 +2175,7 @@ module pipeline_merged {
       not(files.get(p).present),
       files' = files.set(p, { present: true, assetHash: cv, mtime: mt, len: ln, sidecar: sc }),
       generations' = generations.set(p, generations.get(p) + 1),
-      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: mt, len: ln, sidecar: sc, assetHash: cv })),
+      intake' = intake.union(Set({ path: p, generation: generations.get(p) + 1, kind: "watcher", mtime: mt, len: ln })),
       assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       nextAssetId' = nextAssetId,
@@ -2164,7 +2192,7 @@ module pipeline_merged {
   // @scope SCOPE-4
   // UploadIndexed maps to tasks/queue/worker.rs intake application running workflow::process_file (index path).
   action UploadIndexed(p: str): bool = {
-    nondet it = oneOf(if (intake.exists(i => i.path == p)) intake.filter(i => i.path == p) else Set({ path: p, generation: 0, kind: "watcher", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.exists(i => i.path == p)) intake.filter(i => i.path == p) else Set({ path: p, generation: 0, kind: "watcher", mtime: 0, len: 0 }))
     // Re-index re-resolves the row by path (flush_tree.rs::existing_id) and
     // reuses the id with old_record = None when the path key outlived its
     // record (N5); the record reads test resolvability instead of raising.
@@ -2177,13 +2205,13 @@ module pipeline_merged {
       it.generation == generations.get(p),
       files.get(p).present,
       snapshotMatches(files.get(p), it),
-      assetById' = assetById.put(if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }, { assetId: if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }, kind: if (assetByPath.keys().contains(p) and assetById.keys().contains(assetByPath.get(p))) { assetById.get(assetByPath.get(p)).kind } else { "media" }, path: p, contentHash: it.assetHash, albumId: if (assetByPath.keys().contains(p) and assetById.keys().contains(assetByPath.get(p))) { assetById.get(assetByPath.get(p)).albumId } else { 0 }, isTrashed: if (assetByPath.keys().contains(p) and assetById.keys().contains(assetByPath.get(p))) { assetById.get(assetByPath.get(p)).isTrashed } else { false } }),
+      assetById' = assetById.put(if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }, { assetId: if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }, kind: if (assetByPath.keys().contains(p) and assetById.keys().contains(assetByPath.get(p))) { assetById.get(assetByPath.get(p)).kind } else { "media" }, path: p, contentHash: files.get(it.path).assetHash, albumId: if (assetByPath.keys().contains(p) and assetById.keys().contains(assetByPath.get(p))) { assetById.get(assetByPath.get(p)).albumId } else { 0 }, isTrashed: if (assetByPath.keys().contains(p) and assetById.keys().contains(assetByPath.get(p))) { assetById.get(assetByPath.get(p)).isTrashed } else { false } }),
       assetByPath' = assetByPath.put(p, if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }),
       metadataPayload' = metadataPayload
-        .put(if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }, { kind: if (assetByPath.keys().contains(p) and metadataPayload.keys().contains(assetByPath.get(p))) { metadataPayload.get(assetByPath.get(p)).kind } else { "media" }, assetHash: it.assetHash, modified: it.mtime, fileSize: it.len, sidecar: it.sidecar, converged: true, itemCount: 0, itemSize: 0, hasShareList: false })
+        .put(if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }, { kind: if (assetByPath.keys().contains(p) and metadataPayload.keys().contains(assetByPath.get(p))) { metadataPayload.get(assetByPath.get(p)).kind } else { "media" }, assetHash: files.get(it.path).assetHash, modified: it.mtime, fileSize: it.len, sidecar: files.get(it.path).sidecar, converged: true, itemCount: 0, itemSize: 0, hasShareList: false })
         .put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged, itemCount: metadataPayload.get(0).itemCount + (if (assetByPath.keys().contains(p)) { 0 } else { 1 }), itemSize: metadataPayload.get(0).itemSize + (it.len - (if (assetByPath.keys().contains(p) and metadataPayload.keys().contains(assetByPath.get(p))) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 })), hasShareList: metadataPayload.get(0).hasShareList }),
-      dupeIndex' = dupeIndex.put(it.assetHash, (if (dupeIndex.keys().contains(it.assetHash)) { dupeIndex.get(it.assetHash) } else { Set() }).union(Set(if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }))),
-      thumbPresent' = thumbPresent.put(it.assetHash, true),
+      dupeIndex' = dupeIndex.put(files.get(it.path).assetHash, (if (dupeIndex.keys().contains(files.get(it.path).assetHash)) { dupeIndex.get(files.get(it.path).assetHash) } else { Set() }).union(Set(if (assetByPath.keys().contains(p)) { assetByPath.get(p) } else { nextAssetId }))),
+      thumbPresent' = thumbPresent.put(files.get(it.path).assetHash, true),
       intake' = intake.filter(i => not (i.path == p and i.generation == it.generation)),
       files' = files,
       generations' = generations,
@@ -2201,7 +2229,7 @@ module pipeline_merged {
   // @scope SCOPE-4
   // IntakePickupFileGone maps to tasks/queue/worker.rs intake application running workflow::process_file (gone-file outcome per worker drop).
   action IntakePickupFileGone(p: str): bool = {
-    nondet it = oneOf(if (intake.exists(i => i.path == p)) intake.filter(i => i.path == p) else Set({ path: p, generation: 0, kind: "watcher", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }))
+    nondet it = oneOf(if (intake.exists(i => i.path == p)) intake.filter(i => i.path == p) else Set({ path: p, generation: 0, kind: "watcher", mtime: 0, len: 0 }))
     all {
       p.in(PATHS),
       intake.exists(i => i.path == p),

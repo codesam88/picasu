@@ -140,15 +140,18 @@ GENERATIONS_WRITE_FORMS = (
 GENERATIONS_BUMP_RE = r"generations\.get\([^()]*\)\s*\+\s*1"
 ALL_ZERO_GENERATIONS_RE = r"PATHS\.mapBy\(_\s*=>\s*0\)"
 
-# The seven fields of the §2.1 intake universe, as the proof entry must bound
-# them (whitespace is normalised before matching).
+# The five fields of the §2.1 intake universe (path, generation, kind, mtime,
+# len), as the proof entry must bound them (whitespace is normalised before
+# matching). The queue item carries no content hash or sidecar epoch
+# (tasks/queue/intake.rs:63-76), so the universe has no HASHES dimension; mtime
+# is absent-or-SMALL for watcher/scan items and (mtime, len) is absent for the
+# remove shape.
 INTAKE_UNIVERSE_BOUNDS = (
     "intake.in(INTAKE_UNIVERSE.powerset())",
     "PATHS.fold(",
     "0.to(G).fold(",
     'Set("watcher", "scan").fold(',
     "SMALL.fold(",
-    "HASHES.map(",
 )
 
 
@@ -506,10 +509,11 @@ def check_intake_universe(proof_text):
     return Check(
         name,
         True,
-        "proof entry bounds all 7 intake fields by construction: "
-        "INTAKE_UNIVERSE folds over PATHS x 0..G x {watcher,scan} + the "
-        "remove shape x SMALL^3 x HASHES; the var's domain conjunct uses "
-        "the Apalache-required powerset form",
+        "proof entry bounds the 5 intake fields by construction: "
+        "INTAKE_UNIVERSE folds over PATHS x 0..G x {watcher,scan,remove}, "
+        "with mtime absent-or-SMALL and len present for watcher/scan items "
+        "and (mtime, len) absent for the remove shape; the var's domain "
+        "conjunct uses the Apalache-required powerset form",
     )
 
 

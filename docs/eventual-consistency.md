@@ -231,6 +231,14 @@ Why safe: The checked properties are settled-state safety properties, so schedul
 
 Lifting: Fairness-aware scheduling (alongside SCOPE-3) for liveness properties; a fault budget above one per attempt.
 
+### SCOPE-14: Intake item optional-identity encoding
+
+Bound: IntakeItem records carry {path, generation, kind, mtime, len} with mtime/len optional, encoded as ABSENT = -1; remove-kind items always carry (ABSENT, ABSENT).
+
+Why safe: Matches the real queue item exactly (tasks/queue/intake.rs:63-76: Option<SystemTime> mtime, Option<u64> len; WatcherRemove enqueues (None, None) at intake.rs:305-315). FileState mtime/len are non-negative (real fs stat values, and SMALL bounds the model's universe), so ABSENT = -1 never compares equal to a live snapshot: snapshotMatches (f.mtime == ii.mtime and f.len == ii.len, worker.rs enqueued_identity/is_stale) treats a removed identity as never matching a live file, which is the Rust semantics of Option vs a concrete stat. No reachable state or transition behavior depends on the sentinel value; it is unobservable outside the equality.
+
+Lifting: None: the encoding is exact for the checked properties.
+
 ## Requirements
 
 Implementation obligations derived from committed goals: each entry carries the contract, a concise implementation summary, its gate tests, and known limits.

@@ -337,7 +337,7 @@ module proof {
   action initQueuedIntakeWitness: bool = all {
     files' = PATHS.mapBy(p => initialFile(p)),
     generations' = PATHS.mapBy(_ => 0),
-    intake' = Set({ path: "p1", generation: 0, kind: "watcher", mtime: 0, len: 0, sidecar: 0, assetHash: 0 }),
+    intake' = Set({ path: "p1", generation: 0, kind: "watcher", mtime: 0, len: 0 }),
     assetById' = PATHS.fold(Map(0 -> initialAlbumAssetRecord), (acc, p) => acc.put(initialId(p), initialAssetRecord(p))),
     assetByPath' = PATHS.mapBy(p => initialId(p)),
     dupeIndex' = HASHES.mapBy(h => PATHS.filter(p => initialFile(p).assetHash == h).map(p => initialId(p))),
@@ -641,8 +641,6 @@ module proof {
           kind: ik,
           mtime: comboFile(ip, effKind(ip, k1, k2, k3, mv, mvStale)).mtime,
           len: comboFile(ip, effKind(ip, k1, k2, k3, mv, mvStale)).len,
-          sidecar: comboFile(ip, effKind(ip, k1, k2, k3, mv, mvStale)).sidecar,
-          assetHash: comboFile(ip, effKind(ip, k1, k2, k3, mv, mvStale)).assetHash,
         })
         else Set(),
       assetById' = PATHS

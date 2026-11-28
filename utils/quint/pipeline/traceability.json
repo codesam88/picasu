@@ -395,6 +395,14 @@
         "merged.qnt:stepCompletion",
         "merged.qnt:sweepBatchAccumulationTest"
       ]
+    },
+    {
+      "id": "SCOPE-14",
+      "kind": "SCOPE",
+      "title": "Intake item optional-identity encoding",
+      "refs": [
+        "merged.qnt:ABSENT"
+      ]
     }
   ]
 }
