@@ -12,7 +12,7 @@ beforeEach(() => {
 const okResponse = (outcome: string) => ({ status: 200, data: { outcome } })
 
 const axiosFailureWithResponse = (status: number) => {
-  const config = { headers: {} } as InternalAxiosRequestConfig
+  const config = {} as InternalAxiosRequestConfig
   const response = {
     status,
     statusText: String(status),
