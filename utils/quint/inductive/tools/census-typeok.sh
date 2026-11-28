@@ -25,6 +25,11 @@ for vc in "$@"; do
   name="census-vc$vc-t0"
   CFG=$LANE_DIR/census-vc$vc.json
   printf '{\n  "checker": {\n    "no-deadlock": true,\n    "tuning": {\n      "search.invariantFilter": "1->state(%d)",\n      "search.transitionFilter": "%s"\n    }\n  }\n}\n' "$vc" "$TF" > "$CFG"
+  # byte offset of the server log at rung start: the invariant verdict
+  # is grepped from this rung's window only (the server log accumulates
+  # across requests).
+  invlog="$LOGDIR/server-$PORT.log"
+  off=$(stat -c %s "$invlog" 2>/dev/null || echo 0)
   t0=$(date +%s)
   "$SERVER" run "$name" "$SPEC" "$PORT" \
     --main inductive_proof --init initCompletion --step stepCompletion \
@@ -34,7 +39,7 @@ for vc in "$@"; do
   wall=$(($(date +%s) - t0))
   verdict=$(grep -oE "No violation found|Found an issue|Connection dropped|out of heap|Unknown" "$LOGDIR/$name.log" 2>/dev/null | tail -1)
   [ -z "$verdict" ] && verdict=NO-VERDICT
-  inv=$(grep -oE "state invariant $vc (holds|violated)" "$LOGDIR/server-$PORT.log" 2>/dev/null | tail -1)
+  inv=$(tail -c +"$((off + 1))" "$invlog" 2>/dev/null | grep -oE "state invariant $vc (holds|violated)" | tail -1)
   echo -e "$vc\t$rc\t${wall}s\t$verdict\t$inv" >> "$TSV"
   echo "census vc=$vc rc=$rc wall=${wall}s verdict=$verdict inv='$inv'"
 done
