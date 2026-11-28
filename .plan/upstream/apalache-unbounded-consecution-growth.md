@@ -1,5 +1,7 @@
 # Consecution check for one `setOfMaps` conjunct grows without bound and kills the checker JVM
 
+**Filed as: https://github.com/apalache-mc/apalache/issues/3508**
+
 ## Summary
 
 A 15-conjunct inductive invariant over 15 variables with a no-op step finishes

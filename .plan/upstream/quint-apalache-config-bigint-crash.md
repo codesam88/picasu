@@ -1,5 +1,7 @@
 # quint verify crashes with `TypeError: Do not know how to serialize a BigInt` when `--apalache-config` points at a missing file
 
+**Filed as: https://github.com/quint-co/quint/issues/2100**
+
 ## Summary
 
 `quint verify --backend apalache` with a non-existent `--apalache-config` path
