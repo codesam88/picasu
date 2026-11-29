@@ -42,7 +42,7 @@ for vc in "$@"; do
     t0=$(date +%s)
     "$SERVER" run "$name" "$SPEC" "$PORT" \
       --main inductive_proof --init initCompletion --step stepCompletion \
-      --invariant TypeOK --backend apalache --inductive-invariant TypeOK \
+      --invariant "${INV:-TypeOK}" --backend apalache --inductive-invariant "${INV:-TypeOK}" \
       --max-steps 2 --apalache-config "$CFG" > "$LOGDIR/$name.out" 2>&1
     rc=$?
     wall=$(($(date +%s) - t0))
