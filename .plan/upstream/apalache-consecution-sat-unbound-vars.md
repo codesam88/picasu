@@ -1,7 +1,5 @@
 # Consecution returns SAT with unbound transition variables for a frame-only transition under a large-invariant pre-state
 
-\n**Filed as: https://github.com/apalache-mc/apalache/issues/3509**
-
 Reproducers: https://github.com/codesam88/picasu/tree/quint/upstream-repro (the model and rung config; see Repro below)
 
 ## Summary
