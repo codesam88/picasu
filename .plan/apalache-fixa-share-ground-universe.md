@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 type: perf
 priority: high
 area: backend
@@ -361,3 +361,18 @@ Battery D (fixed-full init checks) 2026-11-29: bad-init-full →
 conjuncts through the calibrated mapping, at full dimension, on the
 tag-guard build. Agreement matrix complete except stock-small (C in
 flight).
+
+Agreement matrix COMPLETE 2026-11-29 (stock 39722 vs fixed 39721,
+same spec + same config per cell — unanimous, including violated
+invariant numbers):
+good/small: holds|holds; bad-step/small+state8: viol-8 (9 s)|viol-8;
+bad-init/small+full: viol-8@[1/3]|viol-8@[1/3]; bad-intake/small+full:
+viol-3@[1/3]|viol-3@[1/3]; bad-other/small+full: viol-10|viol-10
+(457 s stock vs 24 s fixed — memo speedup visible); tiny: holds|holds.
+Full dimension, fixed: good holds 189 s state(8) (div3, first genuine
+assetByPath consecution verification); bad-step violates "8" 88 s
+(div3b, 99-model); bad-init/intake violate [1/3] (30 s/49 s, right
+conjuncts). Stock-full init violations match (139 s/162 s); stock
+cannot run consecution (the original OOM). Fix validated end to end;
+remaining: fix/ci-tests content (strict gate + mdx spec), PR push, CI
+wiring, upstream filing — all explicitly deferred.
