@@ -1232,6 +1232,30 @@ The cost is priced in A4 (§4.0) before Phase 3; if over budget, batch or
 split the implication per conjunct group before entering rounds. Stop rule:
 30 minutes wall → go to F2.
 
+### 5.1.1 The vc=0 counterexample was a universe-modeling bug, not a strengthening need (2026-11-29)
+
+Decoded the vc=0 counterexample concretely: the post-state contained an
+ALBUM row with `sidecar = 1` — outside `METARECORDS`, whose album branch
+hard-coded `assetHash/modified/fileSize/sidecar = 0`, while `RotateFinish`
+writes the file's identity fields into the album row. The fix: widen
+`ALBUM_METARECORDS`'s album branch to vary the four identity fields like the
+media branch (|U| ≈ 2.6k record shapes). Differential: no divergence across
+2000 paired traces; audit 42/42. The three vc=0 repair rungs re-run at 28 GB
+(16 GB OOMs on the heavier metadataPayload encoding — the widened universe
+makes that setOfMaps ~5× heavier).
+
+Re-classified the rest of the red inventory with the same decode protocol:
+vc=8 and vc=10 counterexamples' decoded pre- AND post-states satisfy their
+checked conjuncts entirely (sweepBatch all in `{-1}∪0..7`; unprocessable ⊆
+PATHS) — the apalache#3509 artifact family. The Round-1 "VC 15 violated"
+cell likewise: its counterexample's pre-state had `nextAssetId = 5` outside
+IDS — a pre-state violating IdBudget, impossible under a sound pre-state
+encoding. Net: of the original red cells, only vc=0 was a real model bug
+(now fixed); vc=9 and the rest are checker artifacts (documented upstream);
+vc=3 is the divergent class (apalache#3508; the fix candidate verified to
+resolve it but with a translation regression of its own, handed to the
+other thread).
+
 ## 6. Test points per step (binary summary)
 
 | Step                         | Command                                                                                    | Pass                                                                         | Stop                                                                                                                           |
