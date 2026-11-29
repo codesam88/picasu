@@ -79,14 +79,28 @@ module inductive_proof {
   // (itemCount 0..PATHS.size(), itemSize in ITEMSIZE_VALUES) and hasShareList.
   // The itemSize lower bound 0 is the coherent range, so a domain state that
   // subtracts below it is a genuine consecution failure.
+  // ALBUM rows receive the file's identity fields on every rotate/finish
+  // write (RotateFinish copies files.get(p).{assetHash, mtime, len, sidecar}
+  // into the row while preserving the aggregates), so the universe must vary
+  // them exactly like the media branch. The fixed-zero form under-modeled the
+  // writes and produced a spurious vc=0 violation (an album row with
+  // sidecar != 0 was outside METARECORDS).
   pure val ALBUM_METARECORDS: Set[MetadataRecord] =
     0.to(PATHS.size()).fold(Set(), (accC, ic) =>
       accC.union(
         ITEMSIZE_VALUES.fold(Set(), (accS, isz) =>
-          Set(true, false).map(hs =>
-            { kind: "album", assetHash: 0, modified: 0, fileSize: 0, sidecar: 0,
-              converged: true, itemCount: ic, itemSize: isz, hasShareList: hs }
-          ).union(accS)
+          Set(true, false).fold(accS, (accB, hs) =>
+            HASHES.fold(accB, (accH, ah) =>
+              SMALL.fold(accH, (accM, md) =>
+                SMALL.fold(accM, (accL, fs) =>
+                  SMALL.map(sc =>
+                    { kind: "album", assetHash: ah, modified: md, fileSize: fs, sidecar: sc,
+                      converged: true, itemCount: ic, itemSize: isz, hasShareList: hs }
+                  ).union(accL)
+                )
+              )
+            )
+          )
         )
       )
     )
