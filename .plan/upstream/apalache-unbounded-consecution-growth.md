@@ -249,3 +249,48 @@ Instead: unbounded growth and a silent death.
 `apalache-verdict-masking-and-filter-semantics.md`,
 `apalache-server-zombie-request-jvm-death.md`,
 `quint-set-assignment-analysis-limits.md` (same event: the powerset form it forces).
+
+## Fix exploration (2026-11-29, in progress)
+
+The encoding rules behind the interaction are located in the v0.62.4
+source (`tla-bmcmt`). Both set-membership rules for `x ∈ SUBSET U`
+enumerate the left cell's element cells and build the **full
+cross-product of element equalities** against the right cell's
+elements:
+
+- arrays encoding: `SetInRuleWithArrays.powSetIn` —
+  `lazyEq.cacheEqConstraints(state, setElems.cross(powsetDomainElems))`
+  (line 47), then `isSubset = ∧_{s ∈ setElems} (¬(s ∈ intake) ∨ ⋁_{u ∈ U} (u ∈ U ∧ u = s))`.
+- oopsla19 encoding: `LazyEquality.subsetEq`, case SE-SUBSETEQ3 — the
+  same structure via `cacheEqConstraints(leftElems.cross(rightElems))`
+  (line 318, with a code comment noting a prior OOM on Paxos inductive
+  invariants).
+
+Hypothesis: the pre-state's powerset membership materializes
+|U|² structural record-equality predicates (600² ≈ 360k for the
+corrected model, each over 5 int fields) and the check then performs
+congruence-closure work over that mass with no plateau — consistent
+with the observed superlinear |U| scaling (120² = 14k completes,
+456²/600² diverge).
+
+Instrumentation status: a per-call size report was added to
+`SetInRuleWithArrays.powSetIn` (left/right element counts and the
+pair count, flushed per line to a dedicated file — buffered stdout is
+lost to the SIGKILL-class deaths). **0 hits so far**: the pre-state's
+`SUBSET` membership appears to be rewritten in preprocessing
+(`tla-pp`) before the bmcmt rules see it — the rewrite pass needs to
+be located and instrumented next. Build + run infrastructure for a
+local 0.62.4 build is working (sbt 1.12.11, JRE 21; instrumented
+package at `apalache/target/universal/current-pkg`; the repro rungs
+run against a local server identically to the released one).
+
+Fix candidates under consideration:
+1. Specialize the subset encoding when both cells range over the same
+   declared universe: enumerate the right's element cells with
+   `selectInSet(e, left)` predicates only — no cross-product, no
+   record equalities.
+2. Arena-level canonicalization of structurally-equal record cells
+   (removes the equality mass for the whole class).
+3. Pre-state slicing by target dependency for filtered invariant
+   checks (sound: a weaker hypothesis over-approximates nothing — the
+   14 ms control shows the ceiling of the gain).

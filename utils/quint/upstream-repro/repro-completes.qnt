@@ -38,7 +38,6 @@ module repro_completes {
 
   var files: str -> FileState
   var generations: str -> int
-  var intake: Set[IntakeItem]
   var assetById: int -> AssetRecord
   var assetByPath: str -> int
   var dupeIndex: int -> Set[int]
