@@ -266,7 +266,9 @@ elements:
   (line 318, with a code comment noting a prior OOM on Paxos inductive
   invariants).
 
-Hypothesis: the pre-state's powerset membership materializes
+Hypothesis (superseded 2026-11-29 by instrumented runs — see
+"Mechanism, confirmed" below): the pre-state's powerset membership
+materializes
 |U|² structural record-equality predicates (600² ≈ 360k for the
 corrected model, each over 5 int fields) and the check then performs
 congruence-closure work over that mass with no plateau — consistent
@@ -276,21 +278,69 @@ with the observed superlinear |U| scaling (120² = 14k completes,
 Instrumentation status: a per-call size report was added to
 `SetInRuleWithArrays.powSetIn` (left/right element counts and the
 pair count, flushed per line to a dedicated file — buffered stdout is
-lost to the SIGKILL-class deaths). **0 hits so far**: the pre-state's
-`SUBSET` membership appears to be rewritten in preprocessing
-(`tla-pp`) before the bmcmt rules see it — the rewrite pass needs to
-be located and instrumented next. Build + run infrastructure for a
-local 0.62.4 build is working (sbt 1.12.11, JRE 21; instrumented
-package at `apalache/target/universal/current-pkg`; the repro rungs
-run against a local server identically to the released one).
+lost to the SIGKILL-class deaths). **0 hits so far, explained 2026-11-29:**
+the pre-state's `SUBSET` membership never reaches bmcmt — `Keramelizer`
+(`tla-pp/.../Keramelizer.scala`, `A ∈ SUBSET B → ∀ a ∈ A: a ∈ B`,
+wired in `passes/.../pp/PreproPassImpl.scala:56-57` before bmcmt)
+rewrites `intake ∈ SUBSET INTAKE_UNIVERSE` into
+`∀ a ∈ intake: a ∈ INTAKE_UNIVERSE`. `SetMembershipSimplifier.beforeKeramelizer`
+does not fire (600-element record universe is not type-defining).
+Caveat: live servers checked 2026-11-29 are all the stock
+`~/.quint/apalache-dist-0.62.4` jar (`APALACHE_JAR` unset), so the 0-hits
+observation is confounded — the instrumented assembly
+(`apalache/target/scala-2.13/apalache-pkg-0.62.4-full.jar`, built Nov 28,
+contains the markers) has not yet demonstrably served a request.
+Next: (a) re-run the repro against the instrumented build to confirm
+`powSetIn` stays silent post-Keramelizer — DONE 2026-11-29: dedicated
+instrumented server on port 39717 (startup marker
+`INSTRUMENTED-APALACHE-BUILD` in `server-39717.log`), control rung
+`repro-completes.qnt` VC3 (`ctrl-vc3-completes-39717.log`): 3/3 checks
+`NoError`, **zero `SE-SUBSETEQ3`/`POWSET-IN` markers, no
+`powset-instrument.log`** — `powSetIn` never fires, Keramelizer
+explanation confirmed on the instrumented build itself. (Wall 87 s vs
+the 14 ms noted earlier — machine is shared with 4 live proof-lane
+servers; timing not investigated.)
+(b) Instrument the actual hot path — DONE 2026-11-29, mechanism confirmed.
+Dispatch probes (`QUANT-DISPATCH`/`SETIN-DISPATCH` in the two rules'
+`isApplicable`, `SKOLEM-PICK`, `PICK-POWSET`, `PICK-FUNSET`) on the
+instrumented server (port 39717) show the completes control consumes all of
+Domains as skolem-pick bounds (`∃t ∈ <domain>: (x' := t)`, 14 vars × pre/post;
+zero `FORALL-EXPAND`/`BASIC-IN`/`SETIN-DISPATCH`). The unbounded rung differs
+by exactly the intake picks plus a new phase (`div-vc3-unbounded-39717.log`,
+client `error: Ran out of heap memory: Java heap space`, exit 1 — a surfaced
+resource error, server survived):
 
-Fix candidates under consideration:
-1. Specialize the subset encoding when both cells range over the same
-   declared universe: enumerate the right's element cells with
-   `selectInSet(e, left)` predicates only — no cross-product, no
-   record equalities.
-2. Arena-level canonicalization of structurally-equal record cells
-   (removes the equality mass for the whole class).
-3. Pre-state slicing by target dependency for filtered invariant
-   checks (sound: a weaker hypothesis over-approximates nothing — the
-   14 ms control shows the ceiling of the gain).
+- `SKOLEM-PICK: t_q$1 … powset(domHas=600)` + `PICK-POWSET: baseSize=600` —
+  the pre-state intake pick over the 600-record universe (one shot, fine);
+- then `∀t_1j$1 ∈ intake: t_1j$1 ∈ ApaFoldSet(…)` (Keramelizer's forall over the
+  picked set) with `FORALL-EXPAND: cells=600` — unrolled to 600 copies of
+  `c_i ∈ <600-element universe fold>`;
+- then 37× `SETIN-DISPATCH: t_1j$1 ∈ ApaFoldSet(LET …)` and OOM — each unrolled
+  copy re-evaluates the universe-building fold from scratch (fresh arena cells
+  per rewrite, no sharing), dying at copy ~37 of 600. `basicIn` never fires:
+  death is in universe construction, not in equality constraints.
+
+Mechanism, confirmed: per-copy re-evaluation of the ground universe fold
+inside `QuantRule.expandExistsOrForall` — O(|intake| × |U|) arena growth,
+matching the superlinear scaling (120² completes, 456²/600² diverge). The old
+cross-product/`powSetIn` story is dead twice over (Keramelizer eliminates the
+`SUBSET` membership statically; the skolem path never calls `powSetIn`).
+The `∀x∈S ∀y∈f[x]` funSet-over-powerset Keramelizer case is likewise
+untriggered here (`dupeIndex` goes through `skolemExistsByPick`). Build + run
+infrastructure for a local 0.62.4 build is working (sbt 1.12.11, JRE 21;
+`APALACHE_JAR` override + `ALLOW_CONCURRENT=1` + special port 39717; startup
+marker `INSTRUMENTED-APALACHE-BUILD`; note `sbt assembly` flake: root fat jar
+sometimes not re-emitted when `tla-bmcmt` recompiles — a no-change re-run
+emits it).
+
+Fix candidates under consideration (revised 2026-11-29 for the confirmed
+fold-re-evaluation mechanism):
+1. Evaluate the ground universe subexpression once and share the cell across
+   the unrolled copies (CSE/memoization of ground rewrites, or bind the
+   universe to a cell before unrolling in `expandExistsOrForall`) — cuts
+   O(|intake| × |U|) arena growth to O(|U|). Suspected core fix.
+2. Pre-state slicing by target dependency for filtered invariant checks
+   (sound for consecution: dropping irrelevant conjuncts weakens the
+   hypothesis — the 14 ms control shows the ceiling of the gain).
+3. Arena-level canonicalization of structurally-equal record cells
+   (removes duplicate construction mass for the whole class; complementary).

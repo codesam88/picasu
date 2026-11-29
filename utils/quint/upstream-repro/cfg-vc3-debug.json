@@ -1,0 +1,10 @@
+{
+  "debug": true,
+  "checker": {
+    "no-deadlock": true,
+    "tuning": {
+      "search.invariantFilter": "1->state(3)",
+      "search.transitionFilter": "(0->.*|1->(0))"
+    }
+  }
+}
