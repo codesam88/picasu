@@ -376,3 +376,15 @@ conjuncts). Stock-full init violations match (139 s/162 s); stock
 cannot run consecution (the original OOM). Fix validated end to end;
 remaining: fix/ci-tests content (strict gate + mdx spec), PR push, CI
 wiring, upstream filing — all explicitly deferred.
+
+Unit tests, final round 2026-11-29 (committed baf5e414c): replaced the
+unproven guard tests with a differential suite (shared-vs-fresh fold
+equality both directions; shared-vs-enumSet; downstream membership on
+both cells) plus testMemoDistinguishesTypes — two ==-equal emptySet
+exprs with different tags must rewrite to correctly-typed distinct
+cells, PROVEN discriminating (tag-blind key fails all three suites
+with CellTFrom(Set(Int)) != CellTFrom(Set(Str)); tag-keyed passes).
+Full suite 1622 green. Bool-sharing restriction stays rung-verified
+(no unit-scale reproduction exists by construction). fix/ci-tests
+content + rebase + PR update + upstream filing remain parked per
+user instruction; 39721/39722 servers left running.
