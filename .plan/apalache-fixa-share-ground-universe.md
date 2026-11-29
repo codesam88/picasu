@@ -270,3 +270,94 @@ where another was expected matches the `do not unify` signature
 exactly. NOTE: report also references upstream apalache#3509 as
 filed — that filing came from the parallel thread, outside this
 lane's fork-only rule; confirm awareness, nothing to undo.
+
+Tag-guard fix verified + pushed 2026-11-29 (`35c1455c9` on
+fix/share-ground-set-constructions, PR #1 updated — CI re-running):
+real-model vc0-t100-199 translates cleanly and detects the KNOWN
+model bug (album metadata row sidecar=1/itemCount=3/itemSize=6,
+same signature as base; different witness key = solver
+nondeterminism, expected); completes control NoError (78 s);
+tla_bmcmt 1604/1604 green. Memo key is now (expression, type tag),
+mirroring ExprCache's explicit tag comparison. Residual: minimal
+quint repro still doesn't trigger the regression (parked); fix/ci-tests
+CI-test work (strict gate + mdx regression spec) still queued behind
+the rebase instruction.
+
+Unit tests committed 2026-11-29 (`454a90091`,
+TestSymbStateRewriterQuantMemo: tautology + violation + 2 guard
+tests, wired into all three TestRewriterWith* classes; 1616 green).
+Limitation recorded in the commit: guard reverts do not flip these
+unit tests (historical failures needed full-check shape); guards are
+verified at rung level instead. Differential oracle battery
+(small-stock ground truth vs fixed-full) in flight on 39721/39722;
+full-dimension bad-condition counterparts next.
+
+Differential oracle matrix (user-directed 2026-11-29): small-stock as
+ground truth, fixed-full must agree. Variants in
+utils/quint/upstream-repro/ (module repro_unbounded unless noted):
+good-small=120 (holds), bad-init/step/intake (target/intake violations),
+bad-other (step breaks dupeIndex only; full-check must fail while
+VC3-filtered must pass — filter semantics), bad-shape (missing record
+fields → client-side type error), tiny (PATHS x G = 1x0, 5 shapes,
+degenerate edge), full ports bad-init/step/intake (600-shape).
+F (tag-collision quint repro) deferred: earlier guess-shape didn't
+trigger; replacing with an instrumented tag-divergence probe on the
+fix build (log same-structure-different-tag pairs during the vc0
+rung that now translates), then deriving the minimal repro from the
+actual colliding class. Fix/ci-tests branch work queued behind the
+rebase instruction; oracle battery running on stock 39722.
+
+Oracle correction 2026-11-29: stock-small says NoError on
+bad-init AND bad-intake under cfg-vc3.json — as it must. The filter
+(`invariantFilter 1->state(3)`, `transitionFilter (0->.*|1->(0))`)
+selects step-1 consecution only: check [1/3] (init) is vacuous under
+the filter, and check [2/3]'s pre-state is the invariant itself, so
+init-ACTION mutations are invisible by construction. Bad-init/intake
+can only fail the UNFILTERED init check (cfg-full.json). Consequence
+for the matrix: every bad condition must be paired with a config whose
+check can see it — init-mutations x cfg-full ([1/3] must fail),
+step-mutations x cfg-vc3 ([2/3] must fail). bad-step still running;
+expected violation. Also confirms the task file's filter semantics
+empirically and explains why the campaign needs both rung kinds.
+Side datum: stock-small ~460 s vs fixed-small ~84 s on the same
+120-shape — the memo's speedup is visible even below the OOM cliff.
+
+Numbering correction 2026-11-29 (empirical, supersedes all "VC3 =
+file conjunct 3" language): the server/filter index is into VCGen's
+notInvs order, NOT file order. bad-step (breaks file-3 assetByPath)
+violates unfiltered as "state invariant 8" while `1->state(3)` holds —
+so file-3 ⟺ server/filter-8 for the repro family (VCGen permutation,
+stable per spec; completes' 14-conjunct Domains may map differently).
+div3-vc3-state8 (TRUE VC3: 600-shape, state(8), tag-guard build):
+**No violation found in 189 s** — assetByPath consecution genuinely
+verified for the first time (pre-state is full Domains: 189 s proves
+the intake unrolling ran, so the memo path is exercised at full
+scale). All prior state(3) "VC3" verdicts (div2 spurious, E7 322 s
+NoError, parallel-thread holds, backport check) concerned a different
+conjunct (timing + hotpath point at the intake conjunct, file-11);
+the OOM mechanism, aliasing conviction, and tag guard are unaffected
+— none depended on which conjunct the filter named. div3b (bad-step
+full + state(8), detection at scale) in flight.
+
+VCGen index mapping, repro family (empirical, fixed build 2026-11-29 —
+server/filter numbers index VCGen's notInvs, NOT file order):
+file-3 assetByPath ⟺ 8 (bad-step violates "8" unfiltered + filtered);
+file-11 intake ⟺ 3 (bad-intake breaks init, "State 0 invariant 3
+violated"); file-5 dupeIndex ⟺ 10 (bad-other breaks post, "State 1
+invariant 10 violated"). Hence every state(3)-filtered "VC3" rung in
+this investigation (div2, E7-322s, parallel-thread holds, backport
+check) actually exercised the INTAKE conjunct — the OOM mechanism,
+aliasing conviction, and tag guard are unaffected (none depended on
+which conjunct), but "assetByPath verified" claims before div3 are
+void; div3 (state(8)) is the first genuine assetByPath consecution
+verification. Filtered runs only encode the selected post-conjunct
+(8.7 s state(8) violation vs 460 s unfiltered), so the matrix stays
+cheap; pre-state is always full Domains (div3's 189 s proves the
+intake unrolling ran under the state(8) filter).
+
+Battery D (fixed-full init checks) 2026-11-29: bad-init-full →
+"State 0: invariant 8 violated" (assetByPath, file-3); bad-intake-full
+→ "State 0: invariant 3 violated" (intake, file-11). Both the right
+conjuncts through the calibrated mapping, at full dimension, on the
+tag-guard build. Agreement matrix complete except stock-small (C in
+flight).
