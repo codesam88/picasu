@@ -5,6 +5,20 @@ priority: medium
 area: testing
 ---
 
+---
+
+> PARKED 2026-12-01. This branch is the exploration record: model fidelity
+> work, the TypeOK grid campaign, the fix validation battery, and the
+> Round-2 exploratory rungs including voided/superseded verdicts. No
+> further rungs will be launched here. The clean direction continues on
+> branch `quint/inductive-proof-round2` (worktree
+> `../quint-inductive-proof-round2`), whose plan carries forward only the
+> settled base (fidelity fixes, TypeOK disposition, fix adoption, the two
+> genuine findings as open problems) plus the corrected forward protocol.
+> Shared lane state (`$HOME/.cache/apalache-lane`, `/tmp/opencode`
+> markers) belongs to whichever session holds the solo-solver token —
+> check `campaign-status.sh` before touching servers.
+
 # Inductive proof of the convergence claim
 
 ## Notes
@@ -1255,6 +1269,203 @@ encoding. Net: of the original red cells, only vc=0 was a real model bug
 vc=3 is the divergent class (apalache#3508; the fix candidate verified to
 resolve it but with a translation regression of its own, handed to the
 other thread).
+
+### 5.1.2 Final TypeOK grid disposition (2026-11-29, evening)
+
+The widened-universe vc=0 cells are checker-infeasible: 16 GB OOM, 28 GB
+silent death, 40 GB connection dropped (the METARECORDS fold expansion +
+the setOfMaps membership over ~2.6k record shapes — the same
+fold-built-universe cost term as apalache#3508/#3509; more upstream
+evidence). Disposition: **hand-evidence class**, like vc=9. The source
+argument: every `metadataPayload'` assignment constructs its record from
+in-universe fields — RotateFinish copies the file's identity fields (each
+bounded by FILESTATES) and preserves the aggregates (in-bounds by the
+pre-state); the other writes are frames or puts with in-bounds values.
+Recorded as a distinct evidence class, not a checker green.
+
+**Final TypeOK preservation state:**
+
+- 13 conjuncts: checker-green over all 372 transitions (the series).
+- vc=0: holds by source inspection under the widened (correct) universe;
+  the checker cell is infeasible at ≤40 GB (this section).
+- vc=9: holds by source inspection; the checker's t72 verdict is the
+  apalache#3509 artifact.
+- vc=3: divergent on stock (apalache#3508); the fix candidate resolves it
+  on the narrow universe (holds, 877 s) — the wide cell OOMs at 40 GB
+  (this section); the translation regression is gone and detection is
+  intact (this section).
+
+The vc=0 widening stays in the model (it is the correct invariant content;
+the differential passed). Consequence to watch: every future rung's
+pre-state carries the heavier METARECORDS expansion — the Round-2+ rungs'
+affordability must be re-measured before scheduling.
+
+### 5.1.3 Widening-cost de-confounding (2026-11-30): vc=1 t0-99 OOMs at 24 GB on both lanes
+
+Stock held vc=1 t0-99 in 29 min against the _narrow_ universe. Against the
+_widened_ universe the same rung OOMs at 24 GB after ~1 h of solving — on
+stock 0.62.4 and on the fix build alike (fix OOM 59 min, stock OOM 67 min;
+identical signatures). The heaviness is the widening's cost (~2.6k record
+shapes through the setOfMaps membership), not a fix regression: on equal
+footing both lanes die identically. Consequence: heavy cells are infeasible
+at 24 GB widened on either lane — the remaining cross-checks (vc=3's row,
+the broken-model detection rung) run solo at 40 GB, one rung per fresh
+server.
+
+**Fix-build cross-check battery (2026-11-30, new tip `baf5e414c`): ADOPTED.**
+The rebuilt fix passes every rung that can run at available resources:
+
+- fixture detect control: detects (2 s); repro-unbounded: holds (330 s) —
+  the #3508-class divergence stays fixed;
+- the fix-v1 translation regression is GONE (vc0-t100-199 translates and
+  runs; its resource death matches stock's infeasibility signature);
+- vc=3 t0 narrow universe: **holds checker-green in 877 s** — the grid's
+  last cell proven on the narrow universe;
+- detection power intact: narrow vc0-t100-199 **violates in 484 s**, and
+  the decoded counterexample is exactly the diagnosed gap (post-state
+  album row, sidecar = 1) — same shape as the base build's;
+- widened-universe heaviness de-confounded (§5.1.3): identical OOMs on
+  both lanes — not a fix cost.
+
+### 5.1.4 The 5 h shot failed: widened vc=3-t0 OOMs at 40 GB (2026-11-30)
+
+Clean heap OOM at the full 40 GiB max — the widened vc=3 cell is
+infeasible at every heap this box can give a solo solver (16/24/28/40 GB
+all die; 90-min and 5-h caps both exhausted). Final TypeOK preservation
+state:
+
+- 13 conjuncts: checker-green over all 372 transitions (the series).
+- vc=0: holds by source inspection under the widened universe;
+  checker-infeasible at ≤40 GB (§5.1.2).
+- vc=3: **holds checker-green on the narrow universe (fix lane, 877 s)**;
+  the widened cell is checker-infeasible at ≤40 GB (this section) —
+  same evidence class as vc=0. The pre-state encoding cost (fold-built
+  record universes through setOfMaps memberships) is the binding
+  constraint on both lanes alike, not the fix.
+- vc=9: holds by source inspection; the checker's t72 verdict is the
+  apalache#3509-class artifact.
+
+### 5.1.5 Round-2 run plan: widened-first, narrow fallback (2026-11-30)
+
+Order: attempt each cell on the widened universe first (it is the real
+target); on failure, retry the same cell on the narrow universe. The
+narrow retry disambiguates: narrow-holds + wide-OOM = encoding cost;
+narrow-violates = real model bug. Excluded from the wide series up front
+(known-infeasible): TypeOK vc=0 (all batches), vc=3 (all batches —
+narrow hold recorded), vc=1 t0-99/t300-371 (OOM wide, narrow greens
+carried), vc=1 t100-199/t200-299 (cap-truncated even narrow — signal
+only). The wide series owes Round 2's five new conjuncts (VCs 20–24:
+the four reachability rows + AlbumRowCoherent) over the four batches,
+plus one VC-15 retest for artifact reclassification. Calibration probe
+result (2026-11-30): AlbumRowCoherent t0-99 wide OOMs at 40 GB — the
+cheapest new conjunct is infeasible widened, so the remaining wide
+batches go straight to narrow retries rather than burning long caps.
+VCGen produced exactly 25 conditions on the Round2 run, confirming the
+flattened VC count (15+5+5) and the 20–24 index mapping for the new
+conjuncts (mapping assumption — see §5.1.6 for the ongoing verification). Narrow fallback result (2026-11-30): the same cell **holds
+checker-green narrow in 1662 s** (`state invariant 24 holds`) — narrow-holds
+
+- wide-OOM = encoding cost, not a model bug. First Round-2 cell green
+  (narrow). Narrow t0–99 column complete (2026-11-30): VCs 20–23 all hold
+  checker-green narrow, 1634–1686 s each — every new Round-2 conjunct
+  green on the first batch (ATTRIBUTION SUSPENSE — see §5.1.6).
+  Remaining: narrow batches t100–199,
+  t200–299, t300–371 for VCs 20–24, then the VC-15 artifact retest.
+
+### 5.1.6 Mapping triangulation and the id-5 escape (2026-12-01)
+
+VC 20 (assumed: DupeCompleteRowAll) violated on t100–199 and t200–299
+narrow; VCs 21–24 held both batches (21–23 also held t200–299; VC 24
+t200–299 was killed by the job cap, no verdict). Decoded t200–299
+witness: pre-state mechanically verified against ALL 25 Round-2
+conjuncts (all domain keys, row predicates, KeyCoherent, IdBudget at
+the 4-record boundary, all four rows, AlbumRow; intake's 550 items and
+all metadata rows inside the narrow universes element-wise) — a
+legitimate Round-2 state. The step is a real pipeline allocator
+(WorkerApplySuccess shape: coherent record+payload+dupe writes, intake
+consumed) firing with all four media slots occupied and the album
+absent (`nextFreeId` returns 5, outside IDS); post has id 5 everywhere.
+Only `init` creates the album row and `WorkerApplySuccess` has no album
+guard, so post-DbLoss rebuilds reach this corner — leaning model/scope
+gap (IDS quotient assumed album+3 slots suffice), not pipeline bug.
+Reachability-from-init probe and source corroboration still queued.
+Mapping triangulation on t200-299 narrow (INV=Round2): states 0, 19, 20
+violate (9/27/23 min); states 3, 4, 5 hold (genuine UNSAT completions,
+60–80 min — the SMT-timeout string is distinct, so these are real, and
+all campaign "holds" greps only match the genuine string).
+Soundness control RESOLVED: stock violates the identical state(20)
+rung in 1400 s (fix: 1404 s) — both lanes agree, so the fix is
+exonerated (no spurious SAT; the sharing change is sound on this
+class). What remains is a pure mapping/content puzzle: VCGen
+`splitInv` preserves order and Quint's compiled TLA+ keeps source
+order, yet the decoded posts satisfy the assumed conjunct. Either way,
+the escape itself is genuine: its post violates IdBudget + four
+TypeOK domains under every candidate mapping, so both lanes'
+violations stand as a real Round-2 gap. Until the mapping is resolved,
+ALL Round-2 VC 20–24 verdicts stay flagged unattributed (the narrow
+t0–99 column may re-prove already-green TypeOK domains rather than the
+new conjuncts).
+Hygiene amendment (from this episode): every new invariant gets a
+mapping rung (known-violator fingerprinted per index) before any green
+is recorded; VCGen counts are necessary but not sufficient. ITF traces
+are copied per rung immediately (shared server out-dirs overwrite).
+Superseded by §5.1.8: single-conjunct BOTH flags (`--invariant C`
+`--inductive-invariant C`) instead — the mapping problem disappears
+when each rung checks exactly one conjunct under its own assumption.
+All §5.1.5-era R2 VC 20–24 verdicts are VOID for attribution (kept as
+cost data only); the narrow t0–99 column is redone self-labeled.
+
+### 5.1.8 What `--invariant` actually governs (2026-12-01)
+
+The five "single-conjunct" redo runs (INV=C, inductive=Round2, no
+filter) all reported `state invariant 0 violated` — and the decoded
+Album post satisfies AlbumRow. The client log gives it away: step [2/3]
+says "preserves the inductive invariant 'Round2'". Quint checks
+preservation of the FULL `--inductive-invariant` in consecution no
+matter what `--invariant` says (that flag governs initiation); with no
+invariantFilter, all 25 VCs are checked and the first-found violation
+is reported. So those five runs were full-Round2 consecution checks,
+each finding a VC#0 (metadataPayload-domain) hit on t0-99 narrow — the
+decoded one is an album row with `itemCount = -1`, outside the narrow
+universe. Second genuine finding class (needs a stock twin + source
+corroboration: which t0-99 transition drives an album aggregate
+negative, and does the pipeline guard it?).
+The airtight protocol, used from here: `--invariant C`
+`--inductive-invariant C` (SAME single conjunct, no filter). Holds
+transfer soundly (C-states ⊇ Round2-states, since C is a Round2
+conjunct); violations are decode-validated (pre ⊨ Round2 ⇒ genuine,
+else spurious-discarded). Exactly one VC exists per run, so `state(0)`
+is forced — self-labeling with no mapping input at all. (Cost note:
+weaker pre-state assumption = larger search space; 40 g + caps, and
+the narrow t0–99 column, already costed, goes first.)
+Old R2 VC 20–24 verdicts: VOID (kept as cost data). Triangulation
+holds/violations: VOID for attribution EXCEPT the two decoded escapes,
+which are genuine Round2 gaps (label-free: posts violate IdBudget +
+TypeOK domains under every candidate mapping). The mapping question
+itself is retired — never answered, no longer needed.
+
+Source-code end of the mapping puzzle. VCGen `splitInv` preserves order
+and Quint's compiled TLA+ keeps source order (`((((Round1 ∧ Dupe) ∧
+Meta) ∧ Path) ∧ Conv) ∧ Album`), so VC #20 should be
+DupeCompleteRowAll — yet both decoded witness posts satisfy Dupe on all
+three rows while both lanes report violation. Exhausted alternatives:
+HASHES confirmed `{0,1}` in the compiled spec; ITF raw values confirm
+the decode; the violated SMT logs are 76-byte stubs; the pass-dump
+files are not written in server mode; VCGen counts match exactly (25).
+The residue: EITHER the Inliner (which runs before VCGen with
+`keepNullaryMono`) reorders the inlined conjunction somewhere the
+source does not show, OR the filter addresses a different slot than
+VCGen order. Deciding between these from the source is uneconomical —
+and unnecessary. New rule: every Round-2 rung uses a SINGLE-CONJUNCT
+`--invariant` (the conjunct val itself) with `--inductive-invariant
+Round2` and NO invariantFilter. One VC exists, so `state(0)` can only
+address it: verdicts are self-labeling by construction, while the
+pre-state keeps assuming full Round2 (same consecution strength as
+before; initiation of the single conjunct from initCompletion is
+concrete and cheap). Same rung count as before (one rung per conjunct
+per batch was already the shape); the narrow t0–99 column is redone
+this way, then the remaining batches. Queued behind the stock control
+(one solver at a time); launches when it resolves.
 
 ## 6. Test points per step (binary summary)
 
