@@ -11,8 +11,8 @@ area: testing
 > work, the TypeOK grid campaign, the fix validation battery, and the
 > Round-2 exploratory rungs including voided/superseded verdicts. No
 > further rungs will be launched here. The clean direction continues on
-> branch `quint/inductive-proof-clean` (worktree
-> `../quint-inductive-proof-clean`), whose plan carries forward only the
+> branch `quint/inductive-proof-round2` (worktree
+> `../quint-inductive-proof-round2`), whose plan carries forward only the
 > settled base (fidelity fixes, TypeOK disposition, fix adoption, the two
 > genuine findings as open problems) plus the corrected forward protocol.
 > Shared lane state (`$HOME/.cache/apalache-lane`, `/tmp/opencode`
