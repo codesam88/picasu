@@ -3884,13 +3884,13 @@ func main() {
 Returns one entry per album with `albumId`, `albumName`, the album's
 `shareList` share definitions, `dirPath` and `parentAlbumId`.
 
-Corner cases: `dirPath` is reported relative to the configured `imagePath` so
-clients never handle the absolute library location, falling back to the
-absolute path for albums outside that root; `parentAlbumId` names the direct
-parent directory album and is `null` for top-level dir albums and all manually
-created albums. Share entries carry `hasPassword` presence only — the stored
-password is never returned by an album read. Each album's `shareList` is
-scoped to the caller: only shares they created are listed (see
+Corner cases: `dirPath` is reported relative to the configured `imagePath` (or
+`users_home` for personal albums); albums outside both roots have a null
+`dirPath` so no host absolute path crosses the API. `parentAlbumId` names the
+direct parent directory album and is `null` for top-level dir albums and all
+manually created albums. Share entries carry `hasPassword` presence only — the
+stored password is never returned by an album read. Each album's `shareList`
+is scoped to the caller: only shares they created are listed (see
 [`crate::storage::db::share_visible_to`]).
 
 Errors: 401 missing, invalid or share-role session — 403 no enrolled users —

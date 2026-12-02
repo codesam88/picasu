@@ -87,6 +87,44 @@ repository. No operation may report success until its required filesystem
 changes are durable, and a partial operation must remain visible for repair
 rather than silently deleting user files.
 
+### Roots (shared vs. personal)
+
+- The gallery has two independent filesystem roots: `IMAGE_HOME`
+  (shared/public, visible to every logged-in user) and `USERS_HOME` (personal,
+  holding one subtree per user under `USERS_HOME/<segment>`). They must not
+  equal or nest in either direction; boot rejects a bad combination
+  (`storage::files::validate_path_roots`).
+- `USERS_HOME` itself (the `UsersRoot`) is never listed, addressable, movable,
+  shareable, or scannable; only its per-user subtrees are. Personal subtrees
+  are visible only to their owner (`visible_to`/`write_gate`); there is no
+  stored owner column, prefix derivation is the source of truth.
+- Roots are presentation-only synthetic entries: no album DB record exists for
+  `IMAGE_HOME` or `USERS_HOME/<user>` itself, and neither root directory is
+  movable or scannable. The frontend builds the two pinned nodes ("Shared" and
+  "My Albums") from the album `root`/`owner` fields plus the session user.
+  When `users_home` is unset, only "Shared" is shown.
+- All frontend-visible paths stay root-relative: relative to `IMAGE_HOME` or
+  `USERS_HOME`, or album `assetId`s. No host absolute paths cross the API; the
+  settings upload default follows the same rule.
+- Synthetic root album ids (`root:shared`, `root:personal`,
+  `root:personal:<segment>`) resolve to directories through
+  `process::dir_album::resolve_album_dir_str`; every use is then gated by
+  `visible_to`/`write_gate` on the resolved path, so a root id never bypasses
+  owner checks (admins receive no exception).
+- The configured upload default is stored as a tagged root-relative string:
+  `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash
+  (`global/`, `personal/<segment>/`) selecting the root itself. Legacy
+  untagged values are treated as relative to `IMAGE_HOME`. Resolution
+  (`storage::files::resolve_upload_folder`) runs against the current homes, so
+  a home move needs only `config.toml` plus a restart (home-move safety), and
+  `init::initialize_folder` creates the target from the tagged value.
+- Empty directories are first-class albums: `create_dir_album` inserts the
+  dir-album record at creation, the indexer records every directory at
+  `depth() > 0` including empty ones, and the stale sweep prunes only
+  directories missing from disk, never childless ones. Picker-created folders
+  are therefore never lost; externally created or moved empty dirs are picked
+  up by the watcher.
+
 #### Identity and serving invariants
 
 An `assetId` identifies one physical indexed file and is used for asset

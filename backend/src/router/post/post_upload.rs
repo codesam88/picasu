@@ -1,13 +1,11 @@
 use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::openapi_components::Unauthorized;
-use crate::process::dir_album::get_dir_path_for_album;
 use crate::process::format::{self, Detection, kind_for_extension};
 use crate::process::sanitize::{FilenameSanitize, find_unique_path, sanitize_filename};
 use crate::router::auth::GuardMutate;
 use crate::router::auth::GuardUser;
 use crate::router::put::assign_album::OnConflict;
 use crate::router::{AppResult, GuardResult};
-use crate::storage::files::get_resolved_image_home;
 use anyhow::Result;
 use arrayvec::ArrayString;
 use rocket::form::{Errors, Form};
@@ -110,21 +108,17 @@ fn resolve_filename(
 /// configured `uploadFolder` subdirectory under the resolved `imagePath`
 /// (created if missing) -- it becomes its own top-level album automatically,
 /// since album = directory.
-fn resolve_upload_target_dir(album_id: Option<ArrayString<64>>) -> Result<PathBuf, AppError> {
+fn resolve_upload_target_dir(
+    album_id: Option<ArrayString<64>>,
+    caller: &str,
+) -> Result<PathBuf, AppError> {
     if let Some(album_id) = album_id {
-        return get_dir_path_for_album(album_id)
+        return crate::process::dir_album::resolve_album_dir_str(album_id.as_str(), caller)
             .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Target album not found"));
     }
 
-    let image_root = get_resolved_image_home().ok_or_else(|| {
-        AppError::new(
-            ErrorKind::InvalidInput,
-            "No imagePath configured -- set one in Settings before uploading without a target album",
-        )
-    })?;
-
     let upload_folder = crate::model::config::with_config(|c| c.upload_folder.clone());
-    let target_dir = image_root.join(upload_folder);
+    let target_dir = crate::storage::files::resolve_upload_folder(&upload_folder)?;
 
     std::fs::create_dir_all(&target_dir).map_err(|e| {
         AppError::new(
@@ -230,7 +224,7 @@ pub async fn upload(
         None => None,
     };
 
-    let target_dir = resolve_upload_target_dir(album_id)?;
+    let target_dir = resolve_upload_target_dir(album_id, &caller)?;
 
     // Write gate: target directory must be writable by caller.
     crate::storage::files::write_gate(&caller, None, Some(&target_dir))
@@ -275,10 +269,9 @@ pub async fn upload(
     .await?
     else {
         // skip: dest already exists, nothing stored/indexed
-        let target_dir_str = target_dir.to_string_lossy().into_owned();
-        return Ok(Json(
-            serde_json::json!({"files": [], "dir": target_dir_str}),
-        ));
+        let dir_value = crate::storage::files::tagged_upload_path(&target_dir)
+            .map_or(serde_json::Value::Null, serde_json::Value::String);
+        return Ok(Json(serde_json::json!({"files": [], "dir": dir_value})));
     };
 
     // Stored, not indexed: enqueue background indexing via the watcher
@@ -288,14 +281,15 @@ pub async fn upload(
     // The response carries the stored name (sanitize/rename may have
     // changed it) and the target directory so the client can poll for
     // exactly what landed instead of scanning the whole library.
-    let target_dir_str = target_dir.to_string_lossy().into_owned();
+    let dir_value = crate::storage::files::tagged_upload_path(&target_dir)
+        .map_or(serde_json::Value::Null, serde_json::Value::String);
     submit_uploaded_path(Path::new(&final_path)).await;
 
     let stored_name = Path::new(&final_path)
         .file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned());
     Ok(Json(
-        serde_json::json!({"files": [stored_name], "dir": target_dir_str}),
+        serde_json::json!({"files": [stored_name], "dir": dir_value}),
     ))
 }
 

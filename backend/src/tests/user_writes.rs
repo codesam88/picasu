@@ -997,8 +997,10 @@ fn upload_is_stored_without_row_and_survives_sweep_until_intake_indexes() {
     assert_eq!(resp.status(), Status::Ok, "upload must succeed");
     let json: Value = resp.into_json().expect("upload response json");
     let stored_name = json["files"][0].as_str().expect("stored name").to_string();
-    let target_dir = json["dir"].as_str().expect("target dir").to_string();
-    let stored_path = std::path::PathBuf::from(&target_dir).join(&stored_name);
+    let target_dir_tag = json["dir"].as_str().expect("target dir").to_string();
+    let target_dir =
+        crate::storage::files::resolve_upload_folder(&target_dir_tag).expect("resolve target dir");
+    let stored_path = target_dir.join(&stored_name);
     assert!(stored_path.exists(), "uploaded file must be stored on disk");
 
     // Wait until a worker has dequeued the intake item and parked on the hold

@@ -192,6 +192,51 @@ A third overlay scope (`isolation-id="tempId"`) used for the move-to-album
 selection dialog. Provides a separate grid instance for browsing albums during
 item moves.
 
+### AlbumPicker (`Modal/AlbumPicker.vue`)
+
+Shared folder-picker modal used for move/assign/restore, upload target
+selection, and the config-page upload-folder browser. It is a `BaseModal`
+shell wrapping a Vuetify `v-treeview`; nested items come from `albumStore` via
+`parentAlbumId`.
+
+- **Props:** `title` (default `Move to Album`), `action` (default `Move`),
+  `conflictMode` (`shown` | `hidden`, default `shown`), `mode` (`assign` |
+  `select`, default `assign`), `modelValue`.
+- **Tabs:** the picker is split into two tabs, `Global Albums` and (when
+  personal albums are enabled) `Personal Albums`. The `Global Albums` tab is
+  rooted at `/` (`root:shared`); the `Personal Albums` tab shows one root per
+  personal segment, the caller's own first (`My Albums`, `root:personal`)
+  followed by any other visible segments. Roots are synthetic: there is no DB
+  record for `IMAGE_HOME` or `USERS_HOME/<segment>` itself, and foreign-owned
+  personal albums are filtered out. Selecting a root is allowed.
+- **Source-tab opening:** when a single source album is known (move/assign on
+  one item), the tab containing that source opens and the path to it expands;
+  with multi-selection, no source, or select mode, the `Global Albums` tab
+  opens and the tree stays fully collapsed.
+- **Collapsed by default:** apart from the single-source path above, every
+  node starts collapsed.
+- **Conflict toggle:** shown only when `conflictMode === 'shown'`; it is a
+  compact auto-rename/skip toggle with a persisted per-user default (`rename`
+  fallback).
+- **Select mode:** when `mode === 'select'` (or `action === 'Select'`), the
+  modal emits `select` with the chosen album id (or `null`) and performs no
+  move. The config page (`StorageAndSync.vue`) converts the selection into a
+  tagged upload-default string: `global/` or `personal/<segment>/` for a root
+  (trailing slash selects the root itself) and `global/<rel>` or
+  `personal/<segment>/<rel>` for a sub-album. `UploadOptionsModal.vue` uses
+  the same picker for an optional target album.
+- **Create folder:** the "new album" input and button stay visible in a fixed
+  footer below the scroll region and create under the currently selected album
+  (disabled while no album is selected).
+- **Wrapper:** `AssignAlbumModal.vue` is a thin pass-through that forwards
+  `$attrs` to `AlbumPicker`; callers set `title`/`action`/`conflictMode`
+  through `modalStore` (`assignAlbumTitle`, `assignAlbumAction`,
+  `assignAlbumConflictMode`) or directly on `AlbumPicker` (config page).
+  Typical callers: `ItemEditAlbums.vue` (`Assign Album`),
+  `ItemBatchEditAlbums.vue`, the trashed-context menus (`Restore to Album`),
+  and `StorageAndSync.vue` (`Select Album`, `conflictMode="hidden"`,
+  `mode="select"`).
+
 ---
 
 ## Data Stores (Pinia, keyed by isolationId)
@@ -207,6 +252,14 @@ item moves.
 `albumStore('mainId')` is fetched once per session and contains every album
 including sub-albums. `dataStore` only contains what the current page's
 `basicString` filter returns.
+
+`albumStore` keeps the backend's `root` (`global`/`personal`) and `owner`
+fields; foreign-owned personal albums are dropped on fetch and again in the
+picker. Its `visibleRoots` getter returns `['shared']` (or
+`['shared', 'personal']` when signed in) and drives which picker tabs are
+shown. `parentAlbumId` builds the nested tree; the synthetic tab roots
+(`root:shared`, `root:personal`, `root:personal:<segment>`) are not album
+records.
 
 Additional stores exist for configuration (`configStore`), messages
 (`messageStore`), uploads (`uploadStore`), tags (`tagStore`), and other
@@ -292,3 +345,20 @@ The grid uses a Web Worker (`toDataWorker.ts`) to fetch item batches via
 `/get/get-data` without blocking the UI. The layout calculation
 (`/get/get-rows`) runs first and determines how many rows exist; the worker
 then fills them in on demand as the user scrolls.
+
+## Theme Hygiene (tokens only)
+
+Nothing in the frontend pins a theme or hardcodes a color: components inherit
+the app theme, and styling goes through Vuetify theme tokens
+(`color="primary"`, `rgba(var(--v-theme-on-surface), 0.12)`). Two checks
+enforce it:
+
+- ESLint bans static `theme="dark"`/`theme="light"` attributes
+  (`vue/no-restricted-static-attribute` in `frontend/eslint.config.mjs`).
+- The `theme hygiene` test in
+  `frontend/src/components/designStructure.test.ts` scans `src/components/**`
+  and `src/style/**` for hex/`rgb()`/`hsl()` literals and bare `white`/`black`
+  in style positions. Literals that are fixed by design (photo scrims,
+  overlays on imagery, per-theme branches) are listed with a reason in
+  `frontend/src/components/designStructure.allowlist.json`; every entry must
+  match a current offender, so stale entries fail the test.

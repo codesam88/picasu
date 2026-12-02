@@ -1,7 +1,6 @@
 use log::error;
 use rocket::put;
 use rocket::serde::json::Json;
-use std::path::{Component, Path};
 use tokio::task::spawn_blocking;
 
 use crate::error::{AppError, ErrorKind, ResultExt};
@@ -59,8 +58,9 @@ pub async fn update_admin_config_handler(
     read_only: GuardResult<GuardMutate>,
     req: Json<PartialUpdateConfigRequest>,
 ) -> AppResult<Json<AdminConfigUpdateResponse>> {
-    let _ = auth?;
+    let GuardAdmin { claims } = auth?;
     let _ = read_only?;
+    let caller = crate::router::put::users_password::caller_identity(&claims).0;
     let req_data = req.into_inner();
 
     spawn_blocking(
@@ -75,13 +75,7 @@ pub async fn update_admin_config_handler(
                 ));
             }
             if let Some(ref folder) = req_data.upload_folder {
-                let p = Path::new(folder.as_str());
-                if p.is_absolute() || p.components().any(|c| matches!(c, Component::ParentDir)) {
-                    return Err(AppError::new(
-                        ErrorKind::InvalidInput,
-                        "upload_folder must be a relative path without '..' components",
-                    ));
-                }
+                crate::storage::files::validate_upload_folder(folder, &caller)?;
             }
 
             let mut current_config =

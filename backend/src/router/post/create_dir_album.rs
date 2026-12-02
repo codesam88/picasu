@@ -1,6 +1,6 @@
 use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::openapi_components::Unauthorized;
-use crate::process::dir_album::{get_dir_path_for_album, get_or_create_dir_album};
+use crate::process::dir_album::get_or_create_dir_album;
 use crate::router::auth::GuardMutate;
 use crate::router::auth::GuardUser;
 use crate::router::{AppResult, GuardResult};
@@ -74,8 +74,9 @@ pub async fn create_dir_album(
         return Err(AppError::new(ErrorKind::InvalidInput, "Invalid album name"));
     }
 
-    let parent_dir = get_dir_path_for_album(parent_album_id)
-        .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Parent album not found"))?;
+    let parent_dir =
+        crate::process::dir_album::resolve_album_dir_str(parent_album_id.as_str(), &caller)
+            .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Parent album not found"))?;
 
     // Write gate: parent must be writable (refuses users_root and other users).
     crate::storage::files::write_gate(&caller, None, Some(&parent_dir))

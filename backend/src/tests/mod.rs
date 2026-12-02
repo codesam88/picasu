@@ -78,3 +78,6 @@ mod r6_session_revocation;
 
 #[cfg(test)]
 mod architecture;
+
+#[cfg(test)]
+mod image_roots_backend;
