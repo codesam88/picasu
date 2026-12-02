@@ -1,0 +1,57 @@
+ITF trace: /home/codesam/.cache/apalache-lane/probe/inductive-proof-vc0-t200-299-20261202T042952Z-violation1.itf.json
+states decoded: 2
+vc column: VERIFIED source-order map (see PIPELINE.md Step 0)
+
+vc  conjunct                                             state0     state1     target  detail
+------------------------------------------------------------------------------------------------------------------------
+0   Domains.metadataPayload                              HOLDS      VIOLATED   TARGET  s1: outside METARECORDS at ids: [0]
+1   Domains.files                                        HOLDS      HOLDS      TARGET  
+2   Domains.generations                                  HOLDS      HOLDS      TARGET  
+3   Domains.assetByPath                                  HOLDS      HOLDS      TARGET  
+4   Domains.assetById                                    HOLDS      HOLDS      TARGET  
+5   Domains.dupeIndex                                    HOLDS      HOLDS      TARGET  
+6   Domains.thumbPresent                                 HOLDS      HOLDS      TARGET  
+7   Domains.sweepPending                                 HOLDS      HOLDS      TARGET  
+8   Domains.sweepBatch                                   HOLDS      HOLDS      TARGET  
+9   Domains.leasedPaths                                  HOLDS      HOLDS      TARGET  
+10  Domains.unprocessable                                HOLDS      HOLDS      TARGET  
+11  Domains.intake                                       HOLDS      HOLDS      TARGET  
+12  Domains.phase                                        HOLDS      HOLDS      TARGET  
+13  Domains.scannedRoots                                 HOLDS      HOLDS      TARGET  
+14  Domains.faults                                       HOLDS      HOLDS      TARGET  
+15  KeyCoherent.WithinBoundsCore                         HOLDS      HOLDS      TARGET  
+16  KeyCoherent.AssetIdKeyCoherentCore                   HOLDS      HOLDS      TARGET  
+17  KeyCoherent.MetadataKeyCoherent.album_key            HOLDS      HOLDS      TARGET  
+18  KeyCoherent.MetadataKeyCoherent.id0_not_media        HOLDS      HOLDS      TARGET  
+19  KeyCoherent.IdBudget                                 HOLDS      HOLDS      TARGET  
+20  DupeCompleteRowAll                                   HOLDS      HOLDS      TARGET  
+21  MetadataCompleteRowAll                               HOLDS      HOLDS      TARGET  
+22  PathConsistentRowAll                                 HOLDS      HOLDS      TARGET  
+23  ConvergedFlagSetRowAll                               HOLDS      HOLDS      TARGET  
+24  AlbumRowCoherent                                     HOLDS      HOLDS      TARGET  
+
+target Domains.metadataPayload: state0=HOLDS state1=VIOLATED
+target Domains.files: state0=HOLDS state1=HOLDS
+target Domains.generations: state0=HOLDS state1=HOLDS
+target Domains.assetByPath: state0=HOLDS state1=HOLDS
+target Domains.assetById: state0=HOLDS state1=HOLDS
+target Domains.dupeIndex: state0=HOLDS state1=HOLDS
+target Domains.thumbPresent: state0=HOLDS state1=HOLDS
+target Domains.sweepPending: state0=HOLDS state1=HOLDS
+target Domains.sweepBatch: state0=HOLDS state1=HOLDS
+target Domains.leasedPaths: state0=HOLDS state1=HOLDS
+target Domains.unprocessable: state0=HOLDS state1=HOLDS
+target Domains.intake: state0=HOLDS state1=HOLDS
+target Domains.phase: state0=HOLDS state1=HOLDS
+target Domains.scannedRoots: state0=HOLDS state1=HOLDS
+target Domains.faults: state0=HOLDS state1=HOLDS
+target KeyCoherent.WithinBoundsCore: state0=HOLDS state1=HOLDS
+target KeyCoherent.AssetIdKeyCoherentCore: state0=HOLDS state1=HOLDS
+target KeyCoherent.MetadataKeyCoherent.album_key: state0=HOLDS state1=HOLDS
+target KeyCoherent.MetadataKeyCoherent.id0_not_media: state0=HOLDS state1=HOLDS
+target KeyCoherent.IdBudget: state0=HOLDS state1=HOLDS
+target DupeCompleteRowAll: state0=HOLDS state1=HOLDS
+target MetadataCompleteRowAll: state0=HOLDS state1=HOLDS
+target PathConsistentRowAll: state0=HOLDS state1=HOLDS
+target ConvergedFlagSetRowAll: state0=HOLDS state1=HOLDS
+target AlbumRowCoherent: state0=HOLDS state1=HOLDS
