@@ -62,7 +62,19 @@ export default tseslint.config(
       ],
       'vue/attributes-order': 'error',
       'vue/require-explicit-emits': 'error',
-      'vue/require-explicit-slots': 'error'
+      'vue/require-explicit-slots': 'error',
+      // Theme hygiene: nothing pins a theme; components inherit the app
+      // setting and style through Vuetify tokens.
+      'vue/no-restricted-static-attribute': [
+        'error',
+        {
+          key: 'theme',
+          // Value patterns use the /regex/ string form (plain strings are literals).
+          value: '/^(dark|light)$/',
+          message:
+            'Do not pin theme="dark"/"light". Components inherit the app theme; style through Vuetify theme tokens instead.'
+        }
+      ]
       // Deliberately not enabled: vue/no-bare-strings-in-template (would flag
       // the whole existing copy surface; needs an i18n/copy strategy first) and
       // vue/no-restricted-block (no concrete block target identified yet).

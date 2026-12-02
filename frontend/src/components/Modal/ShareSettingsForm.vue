@@ -6,7 +6,6 @@
       placeholder="Add a description"
       variant="outlined"
       density="compact"
-      bg-color="#2a2a2a"
       color="primary"
       rows="3"
       auto-grow
@@ -23,7 +22,6 @@
       type="password"
       variant="outlined"
       density="compact"
-      bg-color="#2a2a2a"
       color="primary"
       hide-details="auto"
       single-line
@@ -43,7 +41,6 @@
       persistent-hint
       variant="outlined"
       density="compact"
-      bg-color="#2a2a2a"
       color="primary"
       hide-details="auto"
       single-line

@@ -14,8 +14,8 @@
         </v-tooltip>
 
         <template v-if="route.meta.baseName === 'album'">
-          <router-link to="/albums" class="nav-title-link d-flex">
-            <v-card-title class="page-title">Albums</v-card-title>
+          <router-link :to="albumHomeLink.to" class="nav-title-link d-flex">
+            <v-card-title class="page-title">{{ albumHomeLink.title }}</v-card-title>
           </router-link>
           <v-breadcrumbs v-if="breadcrumbs.length > 0" class="pa-0" density="compact">
             <template v-for="crumb in breadcrumbs" :key="crumb.id">
@@ -97,6 +97,7 @@ import { useFilterStore } from '@/store/filterStore'
 import { useUploadStore } from '@/store/uploadStore'
 import { useAlbumStore } from '@/store/albumStore'
 import { useModalStore } from '@/store/modalStore'
+import { useSessionStore } from '@/store/sessionStore'
 import EditBar from '@/components/NavBar/EditBar.vue'
 import GalleryBarTemplate from '@/components/NavBar/GalleryBars/GalleryBarTemplate.vue'
 import { leaveView } from '@utils/leaveView'
@@ -125,13 +126,21 @@ const breadcrumbs = computed<Breadcrumb[]>(() => {
   const albumId = route.params.albumId
   if (typeof albumId !== 'string') return []
 
+  const currentUserId = useSessionStore('mainId').profile?.userId ?? null
   const trail: Breadcrumb[] = []
   let currentId: string | null = albumId
 
   while (currentId !== null) {
     const info = albumStore.albums.get(currentId)
     if (!info) break
-    trail.unshift({ name: info.displayName, id: currentId })
+    // The caller's own personal root renders as "My Albums", matching the
+    // picker and the My Albums view, instead of the raw username.
+    const isOwnRoot =
+      info.root === 'personal' &&
+      (info.parentAlbumId ?? null) === null &&
+      info.owner !== null &&
+      info.owner === currentUserId
+    trail.unshift({ name: isOwnRoot ? 'My Albums' : info.displayName, id: currentId })
     currentId = info.parentAlbumId ?? null
   }
 
@@ -140,6 +149,21 @@ const breadcrumbs = computed<Breadcrumb[]>(() => {
   }
 
   return trail
+})
+
+// The album detail view lives under either home: lead back to the owning
+// root listing (My Albums for personal albums, Albums for global ones).
+const albumHomeLink = computed(() => {
+  const albumId = route.params.albumId
+  let id: string | null = typeof albumId === 'string' ? albumId : null
+  while (id !== null) {
+    const info = albumStore.albums.get(id)
+    if (!info) break
+    if (info.root === 'personal') return { to: '/my-albums', title: 'My Albums' }
+    if (info.root === 'global') return { to: '/albums', title: 'Albums' }
+    id = info.parentAlbumId ?? null
+  }
+  return { to: '/albums', title: 'Albums' }
 })
 
 const baseTitleMap: Record<string, string> = {

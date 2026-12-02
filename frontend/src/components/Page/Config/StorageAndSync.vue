@@ -121,32 +121,21 @@
       <!-- Upload Folder -->
       <v-list-item
         title="Upload Folder"
-        subtitle="Subfolder within the Image Library path for uploads"
+        :subtitle="displayUploadFolder"
         prepend-icon="mdi-tray-arrow-up"
         lines="two"
       >
         <template #append>
-          <div class="d-flex align-center ga-3">
-            <v-btn
-              color="primary"
-              variant="flat"
-              prepend-icon="mdi-folder-search-outline"
-              class="text-none font-weight-medium"
-              :disabled="!imagePath"
-              @click="showFolderPicker = true"
-            >
-              Browse
-            </v-btn>
-            <v-text-field
-              :model-value="uploadFolder ?? ''"
-              density="compact"
-              variant="outlined"
-              hide-details
-              placeholder="(image library root)"
-              style="min-width: 120px; max-width: 220px"
-              @update:model-value="uploadFolder = $event"
-            ></v-text-field>
-          </div>
+          <v-btn
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-folder-search-outline"
+            class="text-none font-weight-medium"
+            :disabled="!imagePath"
+            @click="showFolderPicker = true"
+          >
+            Browse
+          </v-btn>
         </template>
       </v-list-item>
 
@@ -187,10 +176,12 @@
   </v-col>
 
   <!-- Upload folder browser -->
-  <ServerFilePicker
+  <AlbumPicker
     v-model="showFolderPicker"
-    :root-path="imagePath ?? undefined"
-    :initial-path="imagePath ?? ''"
+    title="Select Album"
+    action="Select"
+    conflict-mode="hidden"
+    mode="select"
     @select="onFolderSelected"
   />
 </template>
@@ -207,8 +198,11 @@ import {
   type AlbumIndexStatus,
   type AlbumIndexState
 } from '@/api/fs'
-import ServerFilePicker from '@/components/Page/Config/ServerFilePicker.vue'
+import AlbumPicker from '@/components/Modal/AlbumPicker.vue'
 import { useCurrentUser } from '@/script/utils/currentUser'
+import { useAlbumStore } from '@/store/albumStore'
+import { useSessionStore } from '@/store/sessionStore'
+import { selectedAlbumToUploadFolder } from '@/script/utils/uploadFolder'
 
 const props = defineProps<{
   imagePath: string | null
@@ -220,14 +214,48 @@ const fsNotifyWatcher = defineModel<boolean>('fsNotifyWatcher', { required: true
 const configStore = useConfigStore('mainId')
 const isAdmin = computed(() => useCurrentUser().value?.isAdmin === true)
 const messageStore = useMessageStore('mainId')
+const albumStore = useAlbumStore('mainId')
+const currentUserId = computed(() => useSessionStore('mainId').profile?.userId ?? null)
 
 const saving = ref(false)
 const scanLoading = ref(false)
 const cancelLoading = ref(false)
 const showFolderPicker = ref(false)
 
-const onFolderSelected = (relativePath: string) => {
-  uploadFolder.value = relativePath
+// Human-readable form of the tagged upload target (global/..,
+// personal/<segment>/..): root label plus subpath, never a host path.
+const displayUploadFolder = computed(() => {
+  const raw = (uploadFolder.value ?? '').trim()
+  if (raw === '') return '(image library root)'
+  const withoutSlash = raw.endsWith('/') ? raw : `${raw}/`
+  if (withoutSlash === 'global/') return 'Images'
+  if (withoutSlash.startsWith('personal/')) {
+    const rest = withoutSlash.slice('personal/'.length).replace(/\/$/, '')
+    const slash = rest.indexOf('/')
+    const segment = slash === -1 ? rest : rest.slice(0, slash)
+    const sub = slash === -1 ? '' : rest.slice(slash + 1)
+    const rootLabel = segment === currentUserId.value ? 'My Albums' : segment
+    return sub === '' ? rootLabel : `${rootLabel} / ${sub}`
+  }
+  const sub = raw.replace(/\/$/, '')
+  return sub === '' ? 'Images' : `Images / ${sub}`
+})
+
+const onFolderSelected = async (selectedAlbumId: string | null) => {
+  const info =
+    selectedAlbumId !== null && selectedAlbumId !== ''
+      ? albumStore.albums.get(selectedAlbumId)
+      : undefined
+  const next = selectedAlbumToUploadFolder(selectedAlbumId, info, currentUserId.value)
+  uploadFolder.value = next
+  // The picker Select action applies immediately; no extra Save click needed.
+  const success = await tryWithMsg(async () => {
+    await configStore.updateConfig({ uploadFolder: next })
+    return true
+  })
+  if (success === true) {
+    messageStore.success('Upload folder updated')
+  }
 }
 const status = ref<AlbumIndexStatus>(emptyStatus())
 let pollTimer: ReturnType<typeof setInterval> | undefined

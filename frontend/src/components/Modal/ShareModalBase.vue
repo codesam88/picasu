@@ -13,7 +13,9 @@
         border
         :color="showLinkDisplay ? 'grey-darken-4' : 'transparent'"
         :style="{
-          borderColor: showLinkDisplay ? 'rgba(255,255,255,0.15)' : 'transparent !important',
+          borderColor: showLinkDisplay
+            ? 'rgba(var(--v-theme-on-surface), 0.15)'
+            : 'transparent !important',
           transition: 'none !important'
         }"
         :class="[

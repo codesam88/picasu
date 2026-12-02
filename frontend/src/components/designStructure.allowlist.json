@@ -1,0 +1,75 @@
+{
+  "$schema": "allowlist for the theme-hygiene scan in designStructure.test.ts. Each entry must match at least one current offender line (text-inclusion); stale entries fail the test.",
+  "entries": [
+    {
+      "file": "src/style/common.scss",
+      "match": "rgba(255, 255, 255, 0.18)",
+      "reason": "Hover wash for overlay buttons floating over photos (lightbox controls); fixed by design since the backdrop is imagery, not a themed surface."
+    },
+    {
+      "file": "src/style/common.scss",
+      "match": "#eeeeee",
+      "reason": "Explicit per-theme branch: thumbnail placeholder under .v-theme--light."
+    },
+    {
+      "file": "src/style/common.scss",
+      "match": "#616161",
+      "reason": "Explicit per-theme branch: thumbnail placeholder under .v-theme--dark."
+    },
+    {
+      "file": "src/components/Buffer/FunctionalComponent/HoverGradientDiv.ts",
+      "match": "rgba(0,0,0,0.5)",
+      "reason": "Photo scrim gradient over imagery; fixed black fade by design, theme-independent."
+    },
+    {
+      "file": "src/components/Buffer/BufferRowBlock.vue",
+      "match": "#fafafa",
+      "reason": "Icon color over photo content; fixed light icon by design."
+    },
+    {
+      "file": "src/components/Buffer/BufferRowBlock.vue",
+      "match": "color: white",
+      "reason": "Hover state of the photo-overlay icon above; fixed by design."
+    },
+    {
+      "file": "src/components/Buffer/BufferRowBlock.vue",
+      "match": "rgba(255, 193, 7, 0.9)",
+      "reason": "Transient locate-pulse attention ring (Material amber); intentional fixed accent, animates to transparent."
+    },
+    {
+      "file": "src/components/Modal/DropZoneModal.vue",
+      "match": "rgba(0, 0, 0, 0.4)",
+      "reason": "Modal veil dimming the page; fixed black veil is the standard in both themes."
+    },
+    {
+      "file": "src/components/Modal/DropZoneModal.vue",
+      "match": "#fff",
+      "reason": "Text on the fixed veil above; paired fixed contrast."
+    },
+    {
+      "file": "src/components/Buffer/FunctionalComponent/DurationChip.ts",
+      "match": "color: 'black'",
+      "reason": "Flat chip positioned above photo content inside the tile; fixed black by design, theme-independent."
+    },
+    {
+      "file": "src/components/Buffer/FunctionalComponent/AlbumChip.ts",
+      "match": "color: 'black'",
+      "reason": "Flat chip positioned above the album cover photo; fixed black by design, theme-independent."
+    },
+    {
+      "file": "src/components/Buffer/FunctionalComponent/FilenameChip.ts",
+      "match": "color: 'black'",
+      "reason": "Flat chip positioned above photo content inside the tile; fixed black by design, theme-independent."
+    },
+    {
+      "file": "src/components/Buffer/FunctionalComponent/DesktopSmallImage.ts",
+      "match": "8px solid white",
+      "reason": "White album-cover frame drawn inside the tile, bordering the cover imagery; fixed white by design."
+    },
+    {
+      "file": "src/components/Buffer/FunctionalComponent/MobileSmallImage.ts",
+      "match": "8px solid white",
+      "reason": "White album-cover frame drawn inside the tile, bordering the cover imagery; fixed white by design."
+    }
+  ]
+}

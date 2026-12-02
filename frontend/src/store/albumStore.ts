@@ -3,6 +3,7 @@ import { albumInfoSchema } from '@type/schemas'
 import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useSessionStore } from '@/store/sessionStore'
+import { useConfigStore } from '@/store/configStore'
 import { z } from 'zod'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 
@@ -40,6 +41,14 @@ export const useAlbumStore = (isolationId: IsolationId) =>
       clearAll() {
         this.albums.clear()
         this.fetched = false
+      }
+    },
+    getters: {
+      visibleRoots(): string[] {
+        const currentUserId = useSessionStore('mainId').profile?.userId ?? null
+        const personalEnabled = useConfigStore('mainId').config?.personalAlbumsEnabled === true
+        if (currentUserId === null || !personalEnabled) return ['shared']
+        return ['shared', 'personal']
       }
     }
   })()

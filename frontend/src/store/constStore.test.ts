@@ -22,7 +22,9 @@ vi.mock('@/db/settingsDb', () => ({
   storeShowFilenameChip: vi.fn(),
   getShowFilenameChip: vi.fn(),
   storeDisableImg: vi.fn(),
-  getDisableImg: vi.fn()
+  getDisableImg: vi.fn(),
+  storeOnConflict: vi.fn(),
+  getOnConflict: vi.fn()
 }))
 
 beforeEach(() => {
