@@ -1,8 +1,8 @@
 use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::model::abstract_data::AbstractData;
 use crate::openapi_components::Unauthorized;
-use crate::process::misc::generate_dynamic_image;
 use crate::process::misc::{generate_phash, generate_thumbhash};
+use crate::process::thumbnail::generate_image_derivatives;
 use crate::router::{AppResult, GuardResult};
 use crate::storage::asset_store;
 use crate::storage::files::write_gate;
@@ -28,24 +28,24 @@ pub struct RegenerateThumbnailForm<'r> {
     pub frame: TempFile<'r>,
 }
 
-/// Replace an asset's compressed thumbnail with an uploaded frame.
+/// Replace an asset's derivative tiers with an uploaded frame.
 ///
-/// The multipart body carries the `asset_id` and the `frame` file, and the
-/// frame is written to the asset's compressed-thumbnail path,
-/// `object/compressed/<first two characters of the asset id>/<asset_id>.jpg`,
-/// overwriting whatever was there. `thumbhash`, `phash` and `updatedAt` are
-/// recomputed and flushed.
+/// The multipart body carries the `asset_id` and the `frame` file. The frame is
+/// decoded once and rendered into both content-addressed tiers,
+/// `object/thumb/<hash[0..2]>/<hash>.jpg` and
+/// `object/preview/<hash[0..2]>/<hash>.jpg`, overwriting whatever was there.
+/// `thumbhash`, `phash` and `updatedAt` are recomputed from the frame and
+/// flushed.
 ///
-/// Corner cases: the frame is written before the record is looked up, so a
-/// request naming an unknown id still leaves the file behind. The recomputed
-/// hashes are derived from the original file on disk rather than from the
-/// frame, and the stored dimensions, EXIF and `.albuminfo.xmp` sidecar are
-/// left untouched.
+/// Corner cases: the record is looked up and write-gated before the frame is
+/// rendered, so an unknown or unwritable id leaves the derivative files
+/// untouched. The stored dimensions, EXIF and `.albuminfo.xmp` sidecar are left
+/// untouched.
 ///
 /// Errors: 400 malformed multipart body or an `asset_id` longer than 64 bytes —
 /// 401 missing or invalid credentials; share tokens are not accepted —
-/// 404 `asset_id` names no asset record — 405 read-only mode — 500 frame write,
-/// decode, or storage failure.
+/// 404 `asset_id` names no asset record — 405 read-only mode — 500 frame decode,
+/// derivative write, or storage failure.
 #[utoipa::path(
         tag = "assets",
         request_body(content_type = "multipart/form-data", content = Object),
@@ -78,7 +78,7 @@ pub async fn regenerate_thumbnail_with_frame(
     let GuardUser { claims } = auth?;
     let _ = mutation?;
     let (caller, _) = crate::router::put::users_password::caller_identity(&claims);
-    let mut inner_form = match form {
+    let inner_form = match form {
         Ok(form) => form.into_inner(),
         Err(errors) => {
             let error_msg = errors
@@ -129,26 +129,11 @@ pub async fn regenerate_thumbnail_with_frame(
     .await
     .or_raise(|| (ErrorKind::Internal, "Failed to spawn blocking task"))??;
 
-    let root = crate::storage::files::get_data_path();
-    // Use asset_id for the compressed file path
-    let file_path = root.join(format!(
-        "object/compressed/{}/{}.jpg",
-        &asset_id_str[0..2],
-        asset_id_str
-    ));
-    // The asset-addressed directory need not exist yet (nothing may have
-    // served this asset's thumbnail before): create it like the thumbnail
-    // writer does instead of failing the copy below.
-    if let Some(parent) = file_path.parent() {
-        std::fs::create_dir_all(parent)
-            .or_raise(|| (ErrorKind::IO, "Failed to create thumbnail directory"))?;
-    }
-
-    inner_form
+    let frame_path = inner_form
         .frame
-        .move_copy_to(&file_path)
-        .await
-        .or_raise(|| (ErrorKind::IO, "Failed to copy frame file"))?;
+        .path()
+        .map(std::path::Path::to_path_buf)
+        .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Frame file is missing"))?;
 
     let abstract_data = tokio::task::spawn_blocking(move || -> Result<AbstractData, AppError> {
         let abstract_data = asset_store::lookup_abstract_data_by_asset_id(&inner_form.asset_id)
@@ -157,9 +142,22 @@ pub async fn regenerate_thumbnail_with_frame(
 
         let mut abstract_data = abstract_data;
 
-        let dyn_img = generate_dynamic_image(&abstract_data)
-            .or_raise(|| (ErrorKind::Internal, "Failed to decode DynamicImage"))?;
+        let frame_bytes = std::fs::read(&frame_path).map_err(|e| {
+            AppError::new(
+                ErrorKind::IO,
+                format!("Failed to read frame {}: {e}", frame_path.display()),
+            )
+        })?;
+        let dyn_img = image::load_from_memory(&frame_bytes).map_err(|e| {
+            AppError::new(
+                ErrorKind::IO,
+                format!("Failed to decode frame {}: {e}", frame_path.display()),
+            )
+        })?;
 
+        // Both tiers and the hashes describe the replacement frame.
+        generate_image_derivatives(&abstract_data, &dyn_img)
+            .or_raise(|| (ErrorKind::Internal, "Failed to generate derivatives"))?;
         abstract_data.set_thumbhash(generate_thumbhash(&dyn_img));
         abstract_data.set_phash(generate_phash(&dyn_img));
         abstract_data.update_update_at();

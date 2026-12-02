@@ -7044,7 +7044,7 @@ To perform this operation, you must be authenticated by means of one of the foll
 cookie_jwt
 </aside>
 
-## Replace an asset's compressed thumbnail with an uploaded frame.
+## Replace an asset's derivative tiers with an uploaded frame.
 
 <a id="opIdregenerate_thumbnail_with_frame"></a>
 
@@ -7194,22 +7194,22 @@ func main() {
 
 `PUT /put/regenerate-thumbnail-with-frame`
 
-The multipart body carries the `asset_id` and the `frame` file, and the frame
-is written to the asset's compressed-thumbnail path,
-`object/compressed/<first two characters of the asset id>/<asset_id>.jpg`,
-overwriting whatever was there. `thumbhash`, `phash` and `updatedAt` are
-recomputed and flushed.
+The multipart body carries the `asset_id` and the `frame` file. The frame is
+decoded once and rendered into both content-addressed tiers,
+`object/thumb/<hash[0..2]>/<hash>.jpg` and
+`object/preview/<hash[0..2]>/<hash>.jpg`, overwriting whatever was there.
+`thumbhash`, `phash` and `updatedAt` are recomputed from the frame and
+flushed.
 
-Corner cases: the frame is written before the record is looked up, so a
-request naming an unknown id still leaves the file behind. The recomputed
-hashes are derived from the original file on disk rather than from the frame,
-and the stored dimensions, EXIF and `.albuminfo.xmp` sidecar are left
+Corner cases: the record is looked up and write-gated before the frame is
+rendered, so an unknown or unwritable id leaves the derivative files
+untouched. The stored dimensions, EXIF and `.albuminfo.xmp` sidecar are left
 untouched.
 
 Errors: 400 malformed multipart body or an `asset_id` longer than 64 bytes —
 401 missing or invalid credentials; share tokens are not accepted — 404
-`asset_id` names no asset record — 405 read-only mode — 500 frame write,
-decode, or storage failure.
+`asset_id` names no asset record — 405 read-only mode — 500 frame decode,
+derivative write, or storage failure.
 
 > Body parameter
 
@@ -7218,7 +7218,7 @@ decode, or storage failure.
 
 ```
 
-<h3 id="replace-an-asset's-compressed-thumbnail-with-an-uploaded-frame.-parameters">Parameters</h3>
+<h3 id="replace-an-asset's-derivative-tiers-with-an-uploaded-frame.-parameters">Parameters</h3>
 
 | Name | In   | Type   | Required | Description |
 | ---- | ---- | ------ | -------- | ----------- |
@@ -7236,7 +7236,7 @@ decode, or storage failure.
 }
 ```
 
-<h3 id="replace-an-asset's-compressed-thumbnail-with-an-uploaded-frame.-responses">Responses</h3>
+<h3 id="replace-an-asset's-derivative-tiers-with-an-uploaded-frame.-responses">Responses</h3>
 
 | Status | Meaning                                                                    | Description                                                                                | Schema                                      |
 | ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
@@ -7405,21 +7405,22 @@ func main() {
 
 `PUT /put/rotate-image`
 
-The compressed JPEG is loaded, rotated and written back, `width` and `height`
-are swapped, and `thumbhash` and `phash` are recomputed. The accumulated
-rotation (90°, 180°, 270°, then back to 0°) is persisted to the asset's XMP
-sidecar as `picasu:Rotation`, which is the source of truth a later reindex
-reads to reproduce this display state. Each parent album's `updatedAt` is
-bumped before the records are flushed.
+The viewer preview is loaded, rotated and re-rendered into both the thumb and
+preview tiers, `width` and `height` are swapped, and `thumbhash` and `phash`
+are recomputed from the rotated image. The accumulated rotation (90°, 180°,
+270°, then back to 0°) is persisted to the asset's XMP sidecar as
+`picasu:Rotation`, which is the source of truth a later reindex reads to
+reproduce this display state. Each parent album's `updatedAt` is bumped before
+the records are flushed.
 
-Corner cases: only the compressed JPEG is re-rendered — the original file and
+Corner cases: only the derived JPEGs are re-rendered — the original file and
 its EXIF data are left as they were — so the rotation is a display-level
 transform that accumulates across repeated calls. The original content hash is
 not recomputed.
 
 Errors: 400 an `asset_id` longer than 64 bytes, or an album or video — 401
 missing or invalid credentials; share tokens are not accepted — 404 `asset_id`
-names no asset record — 405 read-only mode — 500 decode, thumbnail write, XMP
+names no asset record — 405 read-only mode — 500 decode, derivative write, XMP
 sidecar write, or storage failure.
 
 > Body parameter

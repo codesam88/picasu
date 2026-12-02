@@ -322,8 +322,9 @@ fn validate_paths_unchanged(
 /// For each `asset_id`:
 /// 1. Compose the view from the asset's `AssetRecord` (+ stored payload).
 /// 2. Delete the asset file + sidecar from disk.
-/// 3. Remove the compressed thumbnail only if no other assets share the
-///    same content hash (checked via `DUPE_INDEX`).
+/// 3. Remove the asset's thumb/preview derivatives, legacy thumbnail, and
+///    compressed video only if no other assets share the same content hash
+///    (checked via `DUPE_INDEX`).
 /// 4. Collect affected album IDs for later self-update.
 #[quint::operation("OP-3")]
 #[allow(clippy::too_many_lines)]
@@ -453,18 +454,27 @@ fn process_deletes(
             }
         }
 
-        // Only remove thumbnail if no other assets share this content hash.
+        // Only remove derivatives if no other assets share this content hash.
         let content_hash = abstract_data.hash();
         let other_refs = match crate::storage::asset_store::get_dupe_ids(&content_hash) {
             Ok(ids) => ids.len(),
             Err(_) => 0,
         };
         if other_refs <= 1 {
-            let thumb = abstract_data.compressed_path();
-            if thumb.exists()
-                && let Err(e) = std::fs::remove_file(&thumb)
-            {
-                warn!("Failed to delete thumbnail {}: {e}", thumb.display());
+            let mut derivatives = vec![
+                abstract_data.thumb_path(),
+                abstract_data.preview_path(),
+                abstract_data.legacy_thumbnail_path(),
+            ];
+            if abstract_data.is_video() {
+                derivatives.push(abstract_data.compressed_path());
+            }
+            for derivative in derivatives {
+                if derivative.exists()
+                    && let Err(e) = std::fs::remove_file(&derivative)
+                {
+                    warn!("Failed to delete derivative {}: {e}", derivative.display());
+                }
             }
         }
 

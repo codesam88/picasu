@@ -32,5 +32,6 @@ then:
   - response.json.prefetch.locateTo: null
   # The file is gone from disk.
   - file_absent: /dup_final_delete/album/photo.jpg
-  # The thumbnail for this hash is gone.
+  # The thumbnail and preview for this hash are gone.
   - thumb_absent: $photo
+  - preview_absent: $photo

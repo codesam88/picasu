@@ -465,26 +465,36 @@ pub(crate) fn flush_tables(
     Ok(())
 }
 
-/// Best-effort thumbnail deletion helper for the remove path.
+/// Content-addressed derivative paths owned by a hash group member.
+fn derivative_paths(content_hash: &ArrayString<64>, kind: AssetKind) -> Vec<std::path::PathBuf> {
+    let base = crate::storage::files::get_data_path();
+    let prefix = &content_hash.as_str()[..2];
+    let thumb = base.join(format!("object/thumb/{prefix}/{content_hash}.jpg"));
+    let preview = base.join(format!("object/preview/{prefix}/{content_hash}.jpg"));
+    let legacy_thumb = base.join(format!("object/compressed/{prefix}/{content_hash}.jpg"));
+    match kind {
+        AssetKind::Image => vec![thumb, preview, legacy_thumb],
+        AssetKind::Video => vec![
+            thumb,
+            preview,
+            legacy_thumb,
+            base.join(format!("object/compressed/{prefix}/{content_hash}.mp4")),
+        ],
+        AssetKind::Album => Vec::new(),
+    }
+}
+
+/// Best-effort derivative deletion helper for the remove path.
 fn delete_thumbnail(content_hash: &ArrayString<64>, kind: AssetKind) {
-    let thumbnail = match kind {
-        AssetKind::Image => crate::storage::files::get_data_path().join(format!(
-            "object/compressed/{}/{}.jpg",
-            &content_hash.as_str()[..2],
-            content_hash
-        )),
-        AssetKind::Video => crate::storage::files::get_data_path().join(format!(
-            "object/compressed/{}/{}.mp4",
-            &content_hash.as_str()[..2],
-            content_hash
-        )),
-        AssetKind::Album => std::path::PathBuf::new(),
-    };
-    if !thumbnail.as_os_str().is_empty()
-        && thumbnail.exists()
-        && let Err(err) = std::fs::remove_file(&thumbnail)
-    {
-        log::warn!("Failed to delete thumbnail {}: {err}", thumbnail.display());
+    for derivative in derivative_paths(content_hash, kind) {
+        if derivative.exists()
+            && let Err(err) = std::fs::remove_file(&derivative)
+        {
+            log::warn!(
+                "Failed to delete derivative {}: {err}",
+                derivative.display()
+            );
+        }
     }
 }
 
@@ -543,25 +553,7 @@ pub(crate) fn remove_asset_record_from_tables(
         .with_context(|| format!("Failed to read DUPE_INDEX for {content_hash}"))?
         .len();
     if other_refs <= 1 {
-        let thumbnail = match kind {
-            AssetKind::Image => crate::storage::files::get_data_path().join(format!(
-                "object/compressed/{}/{}.jpg",
-                &content_hash.as_str()[..2],
-                content_hash
-            )),
-            AssetKind::Video => crate::storage::files::get_data_path().join(format!(
-                "object/compressed/{}/{}.mp4",
-                &content_hash.as_str()[..2],
-                content_hash
-            )),
-            AssetKind::Album => std::path::PathBuf::new(),
-        };
-        if !thumbnail.as_os_str().is_empty()
-            && thumbnail.exists()
-            && let Err(err) = std::fs::remove_file(&thumbnail)
-        {
-            log::warn!("Failed to delete thumbnail {}: {err}", thumbnail.display());
-        }
+        delete_thumbnail(&content_hash, kind);
     }
 
     // Capture album membership before the record is deleted (read outside txn).

@@ -2,7 +2,7 @@ use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::model::abstract_data::AbstractData;
 use crate::openapi_components::Unauthorized;
 use crate::process::misc::{apply_rotation, generate_phash, generate_thumbhash};
-use crate::process::thumbnail::generate_thumbnail_for_image;
+use crate::process::thumbnail::generate_image_derivatives;
 use crate::process::xmp::extract_xmp_data_from_file;
 use crate::process::xmp_write::write_rotation_for;
 use crate::router::{AppResult, GuardResult};
@@ -29,14 +29,15 @@ pub struct RotateImageRequest {
 
 /// Rotate an image 90° counter-clockwise and rebuild its derivatives.
 ///
-/// The compressed JPEG is loaded, rotated and written back, `width` and
-/// `height` are swapped, and `thumbhash` and `phash` are recomputed. The
-/// accumulated rotation (90°, 180°, 270°, then back to 0°) is persisted to the
-/// asset's XMP sidecar as `picasu:Rotation`, which is the source of truth a
-/// later reindex reads to reproduce this display state. Each parent album's
-/// `updatedAt` is bumped before the records are flushed.
+/// The viewer preview is loaded, rotated and re-rendered into both the thumb
+/// and preview tiers, `width` and `height` are swapped, and `thumbhash` and
+/// `phash` are recomputed from the rotated image. The accumulated rotation
+/// (90°, 180°, 270°, then back to 0°) is persisted to the asset's XMP sidecar
+/// as `picasu:Rotation`, which is the source of truth a later reindex reads to
+/// reproduce this display state. Each parent album's `updatedAt` is bumped
+/// before the records are flushed.
 ///
-/// Corner cases: only the compressed JPEG is re-rendered — the original file
+/// Corner cases: only the derived JPEGs are re-rendered — the original file
 /// and its EXIF data are left as they were — so the rotation is a display-level
 /// transform that accumulates across repeated calls. The original content hash
 /// is not recomputed.
@@ -44,7 +45,7 @@ pub struct RotateImageRequest {
 /// Errors: 400 an `asset_id` longer than 64 bytes, or an album or video — 401
 /// missing or invalid credentials; share tokens are not accepted — 404
 /// `asset_id` names no asset record — 405 read-only mode — 500 decode,
-/// thumbnail write, XMP sidecar write, or storage failure.
+/// derivative write, XMP sidecar write, or storage failure.
 #[quint::event("API_ROTATE_IMAGE")]
 #[quint::operation("OP-6")]
 #[utoipa::path(
@@ -116,14 +117,14 @@ pub async fn rotate_image(
                 extract_xmp_data_from_file(&abstract_data.source_path()).rotation;
             let next_rotation = (current_rotation + 90) % 360;
 
-            // Load the compressed image (not the original)
-            let compressed_path = abstract_data.compressed_path();
-            let dyn_img = image::open(&compressed_path).map_err(|e| {
+            // Load the viewer preview (not the original).
+            let preview_path = abstract_data.preview_path();
+            let dyn_img = image::open(&preview_path).map_err(|e| {
                 AppError::new(
                     ErrorKind::IO,
                     format!(
-                        "Failed to load compressed image: {} ({e})",
-                        compressed_path.display()
+                        "Failed to load preview image: {} ({e})",
+                        preview_path.display()
                     ),
                 )
             })?;
@@ -148,11 +149,11 @@ pub async fn rotate_image(
                 )
             })?;
 
-            // Generate and save the rotated thumbnail
-            generate_thumbnail_for_image(&mut abstract_data, &dyn_img.clone()).or_raise(|| {
+            // Re-render both derivative tiers from the rotated image.
+            generate_image_derivatives(&abstract_data, &dyn_img).or_raise(|| {
                 (
                     ErrorKind::Internal,
-                    "Failed to generate thumbnail for rotated image",
+                    "Failed to generate derivatives for rotated image",
                 )
             })?;
 

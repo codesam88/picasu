@@ -19,37 +19,8 @@ const PREVIEW_QUALITY: u8 = 80;
 /// same temporary name.
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// Generate a JPEG thumbnail for an **image** asset at the legacy
-/// `compressed_path`.
-///
-/// The rotate mutation still reads and rewrites that path; the index pipeline
-/// uses [`generate_image_derivatives`] instead.
-#[quint::operation("OP-10")]
-pub fn generate_thumbnail_for_image(
-    abstract_data: &mut AbstractData,
-    dynamic_image: &DynamicImage,
-) -> Result<()> {
-    let compressed_path = abstract_data.compressed_path();
-    write_jpeg_derivative(
-        &compressed_path,
-        dynamic_image,
-        THUMB_SHORT_SIDE,
-        THUMB_QUALITY,
-    )
-    .with_context(|| {
-        format!(
-            "failed to save JPEG thumbnail to {}",
-            compressed_path.display()
-        )
-    })
-}
-
 /// Generate the grid thumbnail and viewer preview for an **image** asset.
-///
-/// The grid tier is also written to the legacy `compressed_path` so the
-/// existing route keeps serving until the thumb route replaces it.
-// TODO(step-4): drop the legacy compressed_path write once the thumb route
-// serves object/thumb.
+#[quint::operation("OP-10")]
 pub fn generate_image_derivatives(
     abstract_data: &AbstractData,
     dynamic_image: &DynamicImage,
@@ -60,14 +31,6 @@ pub fn generate_image_derivatives(
     let thumb_path = abstract_data.thumb_path();
     write_bytes_atomically(&thumb_path, &thumbnail_bytes)
         .with_context(|| format!("failed to save JPEG thumbnail to {}", thumb_path.display()))?;
-
-    let compressed_path = abstract_data.legacy_thumbnail_path();
-    write_bytes_atomically(&compressed_path, &thumbnail_bytes).with_context(|| {
-        format!(
-            "failed to save legacy JPEG thumbnail to {}",
-            compressed_path.display()
-        )
-    })?;
 
     generate_preview_for_image(abstract_data, dynamic_image)
 }
@@ -153,10 +116,10 @@ fn encode_jpeg(image: &RgbImage, quality: u8) -> Result<Vec<u8>> {
 /// content-addressed and gets regenerated while the server is serving it: the
 /// filesystem watcher re-indexes an upload a second or two after the upload
 /// handler already indexed it, and rotating an image regenerates its thumbnail.
-/// A concurrent `GET /object/compressed/...` would then read the half-written
-/// file and answer HTTP 200 with a body that is not a complete JPEG — the
-/// browser cannot decode it, and the frontend never retries, so the tile stays
-/// blank.
+/// A concurrent `GET /object/thumb/...` or `GET /object/preview/...` would then
+/// read the half-written file and answer HTTP 200 with a body that is not a
+/// complete JPEG — the browser cannot decode it, and the frontend never
+/// retries, so the tile stays blank.
 ///
 /// Renaming within one directory is atomic, so readers only ever observe a
 /// complete file: either the previous one or the new one.

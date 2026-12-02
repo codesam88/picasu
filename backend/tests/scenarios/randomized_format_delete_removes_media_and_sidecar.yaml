@@ -11,23 +11,8 @@ name: seeded random format deletes its media and sidecar
 #                               media's extension, so this holds for every selected
 #                               format.
 #
-# What is deliberately *not* asserted: `thumb_absent`. Thumbnail cleanup on
-# delete is an image-only contract, and the randomized set has to stay
-# format-independent:
-#
-#   AbstractData::Image::compressed_path() is the thumbnail
-#     (`object/compressed/<prefix>/<hash>.jpg`), so `delete_data` removes it.
-#   AbstractData::Video::compressed_path() is the *compressed video*
-#     (`.../<hash>.mp4`), so `delete_data` removes that path and leaves the
-#     `.jpg` thumbnail `process::video::generate_thumbnail_for_video` wrote.
-#
-# Whether deleting a video should also drop its thumbnail is a product decision
-# this scenario does not make in either direction; the image-only contract is
-# pinned by `dup_final_delete_removes_state`. If that gap is closed, the
-# assertion moves here.
-#
-# The positive half (the sidecar reaches the index at all, for every format) is
-# `randomized_format_indexes_and_serves_metadata`.
+# The derived thumb and preview tiers are also removed under the
+# content-hash refcount rule, for every selected format.
 randomize:
   seeds: ci
 given:
@@ -59,3 +44,5 @@ then:
   - response.json.prefetch.locateTo: null
   - file_absent: e2e_rand_del/asset.${ext}
   - file_absent: e2e_rand_del/asset.xmp
+  - thumb_absent: $photo
+  - preview_absent: $photo

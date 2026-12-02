@@ -74,8 +74,13 @@ fn record(asset_id: &str) -> AbstractData {
         .expect("asset record present")
 }
 
-fn compressed_dimensions(data: &AbstractData) -> (u32, u32) {
-    let image = image::open(data.compressed_path()).expect("decode compressed JPEG");
+fn preview_dimensions(data: &AbstractData) -> (u32, u32) {
+    let image = image::open(data.preview_path()).expect("decode preview JPEG");
+    (image.width(), image.height())
+}
+
+fn thumb_dimensions(data: &AbstractData) -> (u32, u32) {
+    let image = image::open(data.thumb_path()).expect("decode thumb JPEG");
     (image.width(), image.height())
 }
 
@@ -100,7 +105,8 @@ fn missing_orientation_indexes_unrotated() {
         (PHOTO_WIDTH, PHOTO_HEIGHT),
         "a file with no rotation marker keeps its original display dimensions"
     );
-    assert_eq!(compressed_dimensions(&data), (PHOTO_WIDTH, PHOTO_HEIGHT));
+    assert_eq!(preview_dimensions(&data), (PHOTO_WIDTH, PHOTO_HEIGHT));
+    assert_eq!(thumb_dimensions(&data), (PHOTO_WIDTH, PHOTO_HEIGHT));
     assert_eq!(extract_xmp_data_from_file(&photo).rotation, 0);
     assert!(
         !photo.with_extension("xmp").exists(),
@@ -143,9 +149,14 @@ fn rotate_persists_to_xmp_and_reindex_preserves_display() {
         "display dimensions are swapped after a quarter turn"
     );
     assert_eq!(
-        compressed_dimensions(&rotated),
+        preview_dimensions(&rotated),
         (PHOTO_HEIGHT, PHOTO_WIDTH),
-        "the compressed JPEG is re-rendered rotated"
+        "the preview JPEG is re-rendered rotated"
+    );
+    assert_eq!(
+        thumb_dimensions(&rotated),
+        (PHOTO_HEIGHT, PHOTO_WIDTH),
+        "the thumb JPEG is re-rendered rotated"
     );
     assert_eq!(extract_xmp_data_from_file(&photo).rotation, 90);
     assert_eq!(
@@ -181,9 +192,14 @@ fn rotate_persists_to_xmp_and_reindex_preserves_display() {
         "reindex must keep the swapped display dimensions"
     );
     assert_eq!(
-        compressed_dimensions(&reindexed),
+        preview_dimensions(&reindexed),
         (PHOTO_HEIGHT, PHOTO_WIDTH),
-        "reindex must rebuild the compressed JPEG rotated"
+        "reindex must rebuild the preview JPEG rotated"
+    );
+    assert_eq!(
+        thumb_dimensions(&reindexed),
+        (PHOTO_HEIGHT, PHOTO_WIDTH),
+        "reindex must rebuild the thumb JPEG rotated"
     );
     assert_eq!(extract_xmp_data_from_file(&photo).rotation, 90);
     assert_eq!(reindexed.hash(), baseline_hash);
@@ -266,9 +282,14 @@ fn rotate_supersedes_in_flight_scan() {
         "a superseded scan must not flush pre-rotation dimensions over the rotate"
     );
     assert_eq!(
-        compressed_dimensions(&after),
+        preview_dimensions(&after),
         (PHOTO_HEIGHT, PHOTO_WIDTH),
-        "the compressed JPEG stays rotated"
+        "the preview JPEG stays rotated"
+    );
+    assert_eq!(
+        thumb_dimensions(&after),
+        (PHOTO_HEIGHT, PHOTO_WIDTH),
+        "the thumb JPEG stays rotated"
     );
     assert_eq!(
         extract_xmp_data_from_file(&photo).rotation,
@@ -304,9 +325,10 @@ fn rotate_sidecar_write_failure_leaves_thumbnail_and_db_unchanged() {
     let asset_id = discover_asset_id(&client, PHOTO_REL);
 
     let baseline = record(&asset_id);
-    let compressed_path = baseline.compressed_path();
-    let baseline_thumb_bytes =
-        std::fs::read(&compressed_path).expect("read baseline thumbnail bytes");
+    let preview_path = baseline.preview_path();
+    let thumb_path = baseline.thumb_path();
+    let baseline_preview_bytes = std::fs::read(&preview_path).expect("read baseline preview bytes");
+    let baseline_thumb_bytes = std::fs::read(&thumb_path).expect("read baseline thumb bytes");
     let baseline_width = baseline.width();
     let baseline_height = baseline.height();
     let baseline_thumbhash = baseline.thumbhash().cloned();
@@ -346,10 +368,15 @@ fn rotate_sidecar_write_failure_leaves_thumbnail_and_db_unchanged() {
     drop(restore);
 
     let after = record(&asset_id);
-    let after_thumb_bytes = std::fs::read(&compressed_path).expect("read thumbnail bytes after");
+    let after_preview_bytes = std::fs::read(&preview_path).expect("read preview bytes after");
+    let after_thumb_bytes = std::fs::read(&thumb_path).expect("read thumb bytes after");
+    assert_eq!(
+        after_preview_bytes, baseline_preview_bytes,
+        "preview bytes must be unchanged when the sidecar write fails"
+    );
     assert_eq!(
         after_thumb_bytes, baseline_thumb_bytes,
-        "thumbnail bytes must be unchanged when the sidecar write fails"
+        "thumb bytes must be unchanged when the sidecar write fails"
     );
     assert_eq!(after.width(), baseline_width, "DB width must be unchanged");
     assert_eq!(
