@@ -936,6 +936,94 @@
     }
   },
   {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "preview_file",
+    "path": "/object/preview/{file_path}",
+    "security": [
+      {
+        "album_id": [],
+        "share_id": []
+      },
+      {
+        "cookie_jwt": []
+      },
+      {
+        "bearer_token": []
+      }
+    ],
+    "tags": [
+      "serving"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session",
+        "share",
+        "asset"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardPresenter",
+        "GuardHash"
+      ],
+      "invariants": [
+        "AUTH-8",
+        "AUTH-9"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "thumb_file",
+    "path": "/object/thumb/{file_path}",
+    "security": [
+      {
+        "album_id": [],
+        "share_id": []
+      },
+      {
+        "cookie_jwt": []
+      },
+      {
+        "bearer_token": []
+      }
+    ],
+    "tags": [
+      "serving"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session",
+        "share",
+        "asset"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardPresenter",
+        "GuardHash"
+      ],
+      "invariants": [
+        "AUTH-8",
+        "AUTH-9"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
     "method": "POST",
     "modeled": true,
     "operationId": "disable_read_only_handler",

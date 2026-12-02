@@ -40,6 +40,8 @@ pub fn generate_get_routes() -> Vec<Route> {
         get_data::get_rows,
         get_data::get_scroll_bar,
         get_metadata::get_metadata,
+        get_img::thumb_file,
+        get_img::preview_file,
         get_img::compressed_file,
         get_img::imported_file,
         get_page::redirect_to_photo,

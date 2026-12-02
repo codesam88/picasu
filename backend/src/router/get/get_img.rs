@@ -34,6 +34,135 @@ impl<'r> Responder<'r, 'static> for CompressedFileResponse<'static> {
     }
 }
 
+/// Serve a derivative JPEG from a content-addressed tier directory.
+///
+/// `prefix` names the tier (`object/thumb` or `object/preview`); the request
+/// path is resolved below it. Only `.jpg` is served.
+async fn serve_derivative_jpeg(
+    prefix: &str,
+    file_path: &std::path::Path,
+) -> AppResult<CompressedFileResponse<'static>> {
+    let derivative_path = get_data_path().join(prefix).join(file_path);
+
+    match derivative_path
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some("jpg") => {
+            let named_file = NamedFile::open(&derivative_path).await.or_raise(|| {
+                (
+                    ErrorKind::IO,
+                    format!("Failed to open JPG file: {}", derivative_path.display()),
+                )
+            })?;
+            Ok(CompressedFileResponse::NamedFile(named_file))
+        }
+        Some(ext) => Err(AppError::new(
+            ErrorKind::InvalidInput,
+            format!("Unsupported file extension: {ext}"),
+        )
+        .context(format!("File path: {}", derivative_path.display()))),
+        None => Err(
+            AppError::new(ErrorKind::InvalidInput, "File has no extension")
+                .context(format!("File path: {}", derivative_path.display())),
+        ),
+    }
+}
+
+/// Serve the grid thumbnail of a hashed asset.
+///
+/// Resolves the requested path under `DATA_HOME/object/thumb` and serves the
+/// `.jpg` file in a single response.
+///
+/// Corner cases: one image-serving token authorizes exactly one file — its
+/// `hash` claim must equal the id in the last path segment. Any extension other
+/// than `.jpg`, and a path without an extension, are rejected as invalid input.
+///
+/// Errors: 400 unsupported or missing file extension — 401 no valid admin or
+/// share credentials, or no image-serving token for this file — 500 the
+/// thumbnail could not be opened.
+#[utoipa::path(
+        tag = "serving",
+        params(
+            ("file_path" = PathBuf, Path, description = "Path of the file below DATA_HOME/object/thumb; the extension must be .jpg"),
+        ),
+        security(("album_id" = [], "share_id" = []), ("cookie_jwt" = []), ("bearer_token" = [])),
+        extensions(("x-picasu-auth" = json!({
+            "guards": ["GuardPresenter", "GuardHash"],
+            "credentials": ["session", "share", "asset"],
+            "admin": "any",
+            "shareScope": "n-a",
+            "effects": ["read"],
+            "invariants": ["AUTH-8", "AUTH-9"]
+        }))),
+        responses(
+            (status = 200, description = "Grid thumbnail"),
+            (status = 400, description = "Invalid input"),
+            (status = 404, description = "Not found"),
+            (status = 422, description = "Unprocessable entity"),
+            (status = 401, response = Unauthorized),
+            (status = 500, description = "Internal error"),
+        )
+    )
+]
+#[get("/object/thumb/<file_path..>")]
+pub async fn thumb_file(
+    auth_guard: GuardResult<GuardPresenter>,
+    hash_guard: GuardResult<GuardHash>,
+    file_path: PathBuf,
+) -> AppResult<CompressedFileResponse<'static>> {
+    let _ = auth_guard?;
+    let _ = hash_guard?;
+    serve_derivative_jpeg("object/thumb", &file_path).await
+}
+
+/// Serve the viewer preview of a hashed asset.
+///
+/// Resolves the requested path under `DATA_HOME/object/preview` and serves the
+/// `.jpg` file in a single response.
+///
+/// Corner cases: one image-serving token authorizes exactly one file — its
+/// `hash` claim must equal the id in the last path segment. Any extension other
+/// than `.jpg`, and a path without an extension, are rejected as invalid input.
+///
+/// Errors: 400 unsupported or missing file extension — 401 no valid admin or
+/// share credentials, or no image-serving token for this file — 500 the
+/// preview could not be opened.
+#[utoipa::path(
+        tag = "serving",
+        params(
+            ("file_path" = PathBuf, Path, description = "Path of the file below DATA_HOME/object/preview; the extension must be .jpg"),
+        ),
+        security(("album_id" = [], "share_id" = []), ("cookie_jwt" = []), ("bearer_token" = [])),
+        extensions(("x-picasu-auth" = json!({
+            "guards": ["GuardPresenter", "GuardHash"],
+            "credentials": ["session", "share", "asset"],
+            "admin": "any",
+            "shareScope": "n-a",
+            "effects": ["read"],
+            "invariants": ["AUTH-8", "AUTH-9"]
+        }))),
+        responses(
+            (status = 200, description = "Viewer preview"),
+            (status = 400, description = "Invalid input"),
+            (status = 404, description = "Not found"),
+            (status = 422, description = "Unprocessable entity"),
+            (status = 401, response = Unauthorized),
+            (status = 500, description = "Internal error"),
+        )
+    )
+]
+#[get("/object/preview/<file_path..>")]
+pub async fn preview_file(
+    auth_guard: GuardResult<GuardPresenter>,
+    hash_guard: GuardResult<GuardHash>,
+    file_path: PathBuf,
+) -> AppResult<CompressedFileResponse<'static>> {
+    let _ = auth_guard?;
+    let _ = hash_guard?;
+    serve_derivative_jpeg("object/preview", &file_path).await
+}
+
 /// Serve the compressed thumbnail or preview of a hashed asset.
 ///
 /// Resolves the requested path under `DATA_HOME/object/compressed` and serves

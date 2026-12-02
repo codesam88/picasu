@@ -1,5 +1,6 @@
-name: "negative: hash mismatch token rejected for compressed"
-# A token whose hash does NOT match the URL path must be rejected by GuardHash.
+name: "negative: hash mismatch token rejected for derived images"
+# A token whose hash does NOT match the URL path must be rejected by GuardHash
+# on the compressed, thumb and preview routes.
 given:
   - dir_album: /e2e_mismatch/album
     id_as: $album
@@ -45,11 +46,23 @@ when:
       hash_b: response.[0].abstractData.id
     then:
       - response.status: 200
-  # Try to use asset A's token to fetch photo_b's compressed image.
+  # Try to use asset A's token to fetch photo_b's derived images.
   # GuardHash should reject because URL hash != claims.hash. The fixture
   # admin cookie satisfies GuardShare so the rejection comes from GuardHash.
   - call: "GET /object/compressed/${hash_b:0:2}/${hash_b}.jpg"
     headers:
       Authorization: "Bearer ${hash_token_a}"
-then:
-  - response.status: 401
+    then:
+      - response.status: 401
+  - call: "GET /object/thumb/${hash_b:0:2}/${hash_b}.jpg"
+    headers:
+      Authorization: "Bearer ${hash_token_a}"
+    then:
+      - response.status: 401
+  - call: "GET /object/preview/${hash_b:0:2}/${hash_b}.jpg"
+    headers:
+      Authorization: "Bearer ${hash_token_a}"
+    then:
+      - response.status: 401
+# All assertions sit in the per-call `then` blocks above.
+then: []

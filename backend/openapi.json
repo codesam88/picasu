@@ -3444,6 +3444,152 @@
         }
       }
     },
+    "/object/preview/{file_path}": {
+      "get": {
+        "description": "Resolves the requested path under `DATA_HOME/object/preview` and serves the\n`.jpg` file in a single response.\n\nCorner cases: one image-serving token authorizes exactly one file — its\n`hash` claim must equal the id in the last path segment. Any extension other\nthan `.jpg`, and a path without an extension, are rejected as invalid input.\n\nErrors: 400 unsupported or missing file extension — 401 no valid admin or\nshare credentials, or no image-serving token for this file — 500 the\npreview could not be opened.",
+        "operationId": "preview_file",
+        "parameters": [
+          {
+            "description": "Path of the file below DATA_HOME/object/preview; the extension must be .jpg",
+            "in": "path",
+            "name": "file_path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Viewer preview"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "album_id": [],
+            "share_id": []
+          },
+          {
+            "cookie_jwt": []
+          },
+          {
+            "bearer_token": []
+          }
+        ],
+        "summary": "Serve the viewer preview of a hashed asset.",
+        "tags": [
+          "serving"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session",
+            "share",
+            "asset"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardPresenter",
+            "GuardHash"
+          ],
+          "invariants": [
+            "AUTH-8",
+            "AUTH-9"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/object/thumb/{file_path}": {
+      "get": {
+        "description": "Resolves the requested path under `DATA_HOME/object/thumb` and serves the\n`.jpg` file in a single response.\n\nCorner cases: one image-serving token authorizes exactly one file — its\n`hash` claim must equal the id in the last path segment. Any extension other\nthan `.jpg`, and a path without an extension, are rejected as invalid input.\n\nErrors: 400 unsupported or missing file extension — 401 no valid admin or\nshare credentials, or no image-serving token for this file — 500 the\nthumbnail could not be opened.",
+        "operationId": "thumb_file",
+        "parameters": [
+          {
+            "description": "Path of the file below DATA_HOME/object/thumb; the extension must be .jpg",
+            "in": "path",
+            "name": "file_path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grid thumbnail"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "album_id": [],
+            "share_id": []
+          },
+          {
+            "cookie_jwt": []
+          },
+          {
+            "bearer_token": []
+          }
+        ],
+        "summary": "Serve the grid thumbnail of a hashed asset.",
+        "tags": [
+          "serving"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session",
+            "share",
+            "asset"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardPresenter",
+            "GuardHash"
+          ],
+          "invariants": [
+            "AUTH-8",
+            "AUTH-9"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
     "/post/admin/config/disable-read-only": {
       "post": {
         "description": "Clears `readOnlyMode` and persists the change. Admin-only and deliberately\nNOT gated by `GuardMutate`: lifting the kill-switch must be callable\nwhile it is on. Requires re-authentication via the `X-Picasu-Password`\nheader (403 when it is missing or wrong).\n\nErrors: 401 missing or invalid admin credentials — 403 missing or wrong\nre-authentication password — 500 config write failure.",

@@ -389,12 +389,13 @@ fn dupe_group_asset_id(client: &Client, hash: &str) -> String {
         )
 }
 
-/// Assert the app still serves the compressed thumbnail for a content hash.
+/// Assert the app serves the derived JPEGs for a content hash.
 ///
-/// "Serving" is the route the frontend fetches:
-/// `GET /object/compressed/<hash[0..2]>/<hash>.jpg`, authorized by the admin
-/// cookie (`GuardPresenter`) and by a `ClaimsAsset` bearer token whose `hash` claim
-/// has to equal the hash in the path (`GuardHash`). The harness mints that
+/// "Serving" is the routes the frontend uses:
+/// `GET /object/thumb/<hash[0..2]>/<hash>.jpg` and
+/// `GET /object/preview/<hash[0..2]>/<hash>.jpg`, authorized by the admin
+/// cookie (`GuardPresenter`) and by a `ClaimsAsset` bearer token whose `hash`
+/// claim has to equal the hash in the path (`GuardHash`). The harness mints that
 /// token instead of walking prefetch/get-data for it, because a scenario
 /// binding a bare `id_as` has a hash and no asset id to look the asset up by,
 /// and token issuance is what `token_hash_compressed_serving.yaml` covers.
@@ -429,40 +430,42 @@ fn assert_serves_image(client: &Client, photo_var: &str, vars: &HashMap<String, 
     )
     .encode();
 
-    let response = client
-        .get(format!("/object/compressed/{}/{hash}.jpg", &hash[..2]))
-        .cookie(auth_cookie(client))
-        .header(rocket::http::Header::new(
-            "Authorization",
-            format!("Bearer {token}"),
-        ))
-        .dispatch();
+    for tier in ["thumb", "preview"] {
+        let response = client
+            .get(format!("/object/{tier}/{}/{hash}.jpg", &hash[..2]))
+            .cookie(auth_cookie(client))
+            .header(rocket::http::Header::new(
+                "Authorization",
+                format!("Bearer {token}"),
+            ))
+            .dispatch();
 
-    assert_eq!(
-        response.status(),
-        Status::Ok,
-        "serve_image_ok {hash}: the compressed route must answer 200"
-    );
-    let content_type = response
-        .content_type()
-        .map_or_default(|value| value.to_string());
-    let bytes = response
-        .into_bytes()
-        .expect("serve_image_ok: response body");
-    assert!(
-        !bytes.is_empty(),
-        "serve_image_ok {hash}: the response carries no bytes"
-    );
-    assert_eq!(
-        content_type.split(';').next().unwrap_or_default().trim(),
-        "image/jpeg",
-        "serve_image_ok {hash}: expected an image/jpeg content type, got {content_type:?}"
-    );
-    assert_eq!(
-        &bytes[..2],
-        b"\xff\xd8",
-        "serve_image_ok {hash}: the served bytes are not a JPEG"
-    );
+        assert_eq!(
+            response.status(),
+            Status::Ok,
+            "serve_image_ok {hash}: the {tier} route must answer 200"
+        );
+        let content_type = response
+            .content_type()
+            .map_or_default(|value| value.to_string());
+        let bytes = response
+            .into_bytes()
+            .expect("serve_image_ok: response body");
+        assert!(
+            !bytes.is_empty(),
+            "serve_image_ok {hash}: the {tier} response carries no bytes"
+        );
+        assert_eq!(
+            content_type.split(';').next().unwrap_or_default().trim(),
+            "image/jpeg",
+            "serve_image_ok {hash}: expected an image/jpeg content type from {tier}, got {content_type:?}"
+        );
+        assert_eq!(
+            &bytes[..2],
+            b"\xff\xd8",
+            "serve_image_ok {hash}: the {tier} bytes are not a JPEG"
+        );
+    }
 }
 
 fn check_file_and_serve_assertions(
@@ -487,6 +490,8 @@ fn check_file_and_serve_assertions(
             let thumb = DATA_PATH
                 .get()
                 .expect("DATA_PATH set")
+                // Deletion currently removes the legacy compressed JPEG; the
+                // thumb tier is removed once deletion covers both tiers.
                 .join(format!("object/compressed/{prefix}/{hash}.jpg"));
             assert!(
                 !thumb.exists(),
@@ -502,7 +507,7 @@ fn check_file_and_serve_assertions(
             let thumb = DATA_PATH
                 .get()
                 .expect("DATA_PATH set")
-                .join(format!("object/compressed/{prefix}/{hash}.jpg"));
+                .join(format!("object/thumb/{prefix}/{hash}.jpg"));
             assert!(
                 thumb.exists(),
                 "thumbnail should exist: {}",

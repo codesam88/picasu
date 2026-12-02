@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-//! `generate_thumbnail_for_image` encodes into a temporary sibling and renames
-//! it into place, so a concurrent `GET /object/compressed/...` can not observe a
+//! `generate_image_derivatives` encodes into a temporary sibling and renames
+//! it into place, so a concurrent `GET /object/thumb/...` can not observe a
 //! truncated file. A direct write would truncate the existing file before
 //! writing the new bytes. Re-indexing an already-indexed file runs that pipeline
 //! again — the filesystem watcher does this ~1–2 s after an upload, which is the
@@ -11,8 +11,8 @@
 //! path, so the tile stays blank for good.
 //!
 //! Both halves are driven through HTTP: reader threads poll
-//! `/object/compressed/...` while the main thread re-indexes the album that
-//! holds the photo through `POST /post/index/album`.
+//! `/object/thumb/...` while the main thread re-indexes the album that holds
+//! the photo through `POST /post/index/album`.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -125,7 +125,7 @@ fn assert_round_rewrote_thumbnail(
 }
 
 /// Spawn the reader threads that race thumbnail regeneration: each polls the
-/// compressed endpoint until `stop` is set, recording the first torn read.
+/// thumbnail endpoint until `stop` is set, recording the first torn read.
 /// Split from
 /// [`compressed_get_never_returns_a_torn_thumbnail_while_it_is_regenerated`].
 fn spawn_torn_readers(
@@ -219,7 +219,7 @@ fn compressed_get_never_returns_a_torn_thumbnail_while_it_is_regenerated() {
         let data_path = DATA_PATH.get().expect("DATA_PATH set");
         let hash = blake3_hasher(std::fs::File::open(&photo_abs).expect("open photo"))
             .expect("hash photo");
-        data_path.join(format!("object/compressed/{}/{}.jpg", &hash[..2], hash))
+        data_path.join(format!("object/thumb/{}/{}.jpg", &hash[..2], hash))
     };
     let before_first = thumbnail_signature(&thumb_path);
     let album = photo_album();
@@ -230,7 +230,7 @@ fn compressed_get_never_returns_a_torn_thumbnail_while_it_is_regenerated() {
     let hash =
         blake3_hasher(std::fs::File::open(&photo_abs).expect("open photo")).expect("hash photo");
     let token = ClaimsAsset::new(hash, hash, 0, false, "admin".to_string(), None).encode();
-    let url = format!("/object/compressed/{}/{}.jpg", &hash[..2], hash);
+    let url = format!("/object/thumb/{}/{}.jpg", &hash[..2], hash);
 
     // ── Sanity: the endpoint must serve a complete JPEG before we race it ──
     // The fixture admin cookie satisfies GuardPresenter; the Bearer token
@@ -241,11 +241,7 @@ fn compressed_get_never_returns_a_torn_thumbnail_while_it_is_regenerated() {
         .cookie(cookie.clone())
         .header(auth_header(&token))
         .dispatch();
-    assert_eq!(
-        resp.status(),
-        Status::Ok,
-        "compressed thumbnail must be servable"
-    );
+    assert_eq!(resp.status(), Status::Ok, "thumbnail must be servable");
     let body = resp.into_bytes().expect("thumbnail body");
     assert!(
         is_complete_jpeg(&body),
