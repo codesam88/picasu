@@ -4,7 +4,7 @@
     ref="videoRef"
     controls
     :autoplay="enableWatch !== false"
-    :src="getSrc(hash, false, 'mp4', database.updateAt)"
+    :src="getSrc(hash, false, 'mp4', database.updateAt, undefined, 'compressed')"
     :style="{
       width: `${database.width}px`,
       height: `${database.height}px`,

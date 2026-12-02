@@ -135,6 +135,7 @@ describe('thumbnail refresh reuse wiring', () => {
   const keyFor = (assetId: string, width = 320) =>
     thumbnailCacheKey({
       assetId,
+      tier: 'thumb',
       width,
       height: 240,
       devicePixelRatio: 2,
@@ -149,12 +150,13 @@ describe('thumbnail refresh reuse wiring', () => {
     expect(source).not.toContain('smallImageProcessed({ index: event.index')
   })
 
-  test('the main thread keys tile URLs by asset identity and output key', () => {
+  test('the main thread keys tile URLs by asset identity, tier and output key', () => {
     const source = readFileSync(
       resolve(workerDir, '../components/Buffer/FunctionalComponent/SmallImageContainer.ts'),
       'utf8'
     )
     expect(source).toContain('thumbnailCacheKey')
+    expect(source).toContain("tier: 'thumb'")
     expect(source).toContain('getImgUrl(serving.assetId')
     expect(source).not.toContain('imgUrl.get(props.index)')
   })
@@ -170,11 +172,12 @@ describe('thumbnail refresh reuse wiring', () => {
     expect(gallery).not.toContain('imgStore.clearForResize')
   })
 
-  test('purge still drops the blob, every resized variant, and the disk entry', () => {
+  test('purge still drops the blobs, every resized variant, and both disk entries', () => {
     const source = readWorker('toImgWorker.ts')
-    expect(source).toContain('blobCache.delete(assetId)')
+    expect(source).toContain('blobCache.deleteWhere((key) => key.startsWith(`${assetId}|`))')
     expect(source).toContain('resizedBlobCache.deleteWhere((key) => key.startsWith(`${assetId}|`))')
-    expect(source).toContain('cache.delete(imgCacheKey(assetId))')
+    expect(source).toContain("cache.delete(imgCacheKey(assetId, 'thumb'))")
+    expect(source).toContain("cache.delete(imgCacheKey(assetId, 'preview'))")
   })
 
   test('a processed thumbnail round-trips into reuse by asset and key', () => {
@@ -187,13 +190,14 @@ describe('thumbnail refresh reuse wiring', () => {
 
     post.smallImageProcessed({
       assetId: 'asset_1',
+      tier: 'thumb',
       cacheKey: keyFor('asset_1'),
       albumMode: false,
       url: 'blob:thumb'
     })
 
-    expect(store.getImgUrl('asset_1', false, keyFor('asset_1'))).toBe('blob:thumb')
-    expect(store.getImgUrl('asset_1', false, keyFor('asset_1', 640))).toBeUndefined()
-    expect(store.getImgUrl('asset_2', false, keyFor('asset_2'))).toBeUndefined()
+    expect(store.getImgUrl('asset_1', 'thumb', false, keyFor('asset_1'))).toBe('blob:thumb')
+    expect(store.getImgUrl('asset_1', 'thumb', false, keyFor('asset_1', 640))).toBeUndefined()
+    expect(store.getImgUrl('asset_2', 'thumb', false, keyFor('asset_2'))).toBeUndefined()
   })
 })

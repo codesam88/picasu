@@ -9,6 +9,7 @@ import {
 
 const baseKey = {
   assetId: 'asset-1',
+  tier: 'thumb',
   width: 320,
   height: 240,
   devicePixelRatio: 2,
@@ -62,11 +63,12 @@ describe('thumbnailCacheKey', () => {
     expect(thumbnailCacheKey(baseKey)).toBe(thumbnailCacheKey({ ...baseKey }))
   })
 
-  test('dimensions, dpr, and album mode each change the key', () => {
+  test('dimensions, dpr, tier, and album mode each change the key', () => {
     const key = thumbnailCacheKey(baseKey)
     expect(thumbnailCacheKey({ ...baseKey, width: 640 })).not.toBe(key)
     expect(thumbnailCacheKey({ ...baseKey, height: 480 })).not.toBe(key)
     expect(thumbnailCacheKey({ ...baseKey, devicePixelRatio: 1 })).not.toBe(key)
+    expect(thumbnailCacheKey({ ...baseKey, tier: 'preview' })).not.toBe(key)
     expect(thumbnailCacheKey({ ...baseKey, albumMode: true })).not.toBe(key)
   })
 })

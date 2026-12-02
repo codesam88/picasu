@@ -51,14 +51,15 @@ const SmallImageContainer: FunctionalComponent<SmallImageContainerProps> = (prop
 
   const cacheKey = thumbnailCacheKey({
     assetId: serving.assetId,
+    tier: 'thumb',
     width: props.displayElement.displayWidth,
     height: props.displayElement.displayHeight,
     devicePixelRatio: window.devicePixelRatio,
     albumMode: serving.albumMode
   })
-  // Reuse the URL only when it was encoded for the same asset and output box;
-  // a settings/resize change makes the key miss and re-queues the tile.
-  const src = imgStore.getImgUrl(serving.assetId, serving.albumMode, cacheKey)
+  // Reuse the URL only when it was encoded for the same asset, tier and output
+  // box; a settings/resize change makes the key miss and re-queues the tile.
+  const src = imgStore.getImgUrl(serving.assetId, 'thumb', serving.albumMode, cacheKey)
 
   if (src === undefined) {
     if (!queueStore.img.has(props.index)) {

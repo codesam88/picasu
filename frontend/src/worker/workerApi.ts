@@ -48,6 +48,8 @@ export interface ProcessAbortPayload {
 export interface SmallImageProcessedPayload {
   /** Asset identity — the main thread keys thumbnails by it, not by index. */
   assetId: string
+  /** Source derivative tier the tile was encoded from. */
+  tier: 'thumb' | 'preview'
   /** Output-box key; the main thread only reuses a URL produced for this key. */
   cacheKey: string
   albumMode: boolean

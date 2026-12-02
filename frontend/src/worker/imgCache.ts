@@ -10,7 +10,7 @@
 /**
  * Upper bounds are entry counts, not bytes: typical grid tiles are a few
  * tens of KB after re-encode, so 500 thumbnails stay well under ~30 MB.
- * Source blobs are the server's compressed variants and are larger, hence
+ * Source blobs are the server's derivative variants and are larger, hence
  * the smaller cap. Both are LRU so a long scroll can revisit recent tiles
  * without paying the network/encode cost again.
  */
@@ -19,6 +19,7 @@ export const SOURCE_BLOB_CACHE_LIMIT = 200
 
 export interface ThumbnailCacheKeyParts {
   assetId: string
+  tier: string
   width: number
   height: number
   devicePixelRatio: number
@@ -26,15 +27,16 @@ export interface ThumbnailCacheKeyParts {
 }
 
 /**
- * The encoded output depends only on the asset and the requested box, so the
- * same (assetId, width, height, dpr, albumMode) request always maps to the
- * same bytes, independent of the tile index it is displayed at. `albumMode`
- * is included because cover-fit uses a different max-box calculation than
- * contain-fit.
+ * The encoded output depends only on the asset, the source tier and the
+ * requested box, so the same (assetId, tier, width, height, dpr, albumMode)
+ * request always maps to the same bytes, independent of the tile index it is
+ * displayed at. `tier` is part of the key because the preview and thumb source
+ * blobs differ; `albumMode` is included because cover-fit uses a different
+ * max-box calculation than contain-fit.
  */
 export function thumbnailCacheKey(parts: ThumbnailCacheKeyParts): string {
   const mode = parts.albumMode ? 'cover' : 'contain'
-  return `${parts.assetId}|${parts.width}x${parts.height}@${parts.devicePixelRatio}|${mode}`
+  return `${parts.assetId}|${parts.tier}|${parts.width}x${parts.height}@${parts.devicePixelRatio}|${mode}`
 }
 
 export class LruCache<K, V> {
