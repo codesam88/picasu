@@ -8,6 +8,7 @@ export interface AppConfig {
   readOnlyMode: boolean
   fsNotifyWatcher: boolean
   normalizeUploadFilenames?: boolean
+  autoRenameUploads: boolean
   validateUploadContent?: boolean
   useClientTimestampInfo?: boolean
   allowRegistration?: boolean
@@ -15,7 +16,7 @@ export interface AppConfig {
   // password is handled separately now
   authKey: string | null
   uploadFolder: string | null
-  maxUploadSize: string
+  maxUploadSize: number
 }
 
 export const getConfig = async (): Promise<AppConfig> => {

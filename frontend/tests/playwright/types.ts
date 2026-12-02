@@ -252,12 +252,6 @@ export const UiWhenUploadFiles = z
   })
   .strict()
 
-export const UiWhenSetAutoRename = z
-  .object({
-    'set.auto_rename': z.boolean()
-  })
-  .strict()
-
 /// Explicit UI login step. `password` is inline: the step fills the login
 /// form and requires landing on `/timeline`. Keeps credentials visible in
 /// the scenario instead of a harness password lookup.
@@ -321,7 +315,6 @@ export const UiWhenItem = z.union([
   UiWhenKeyboard,
   UiWhenBrowserBack,
   UiWhenUploadFiles,
-  UiWhenSetAutoRename,
   UiWhenLogin,
   UiWhenIndex,
   UiWhenReload,

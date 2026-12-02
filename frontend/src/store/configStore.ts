@@ -48,6 +48,9 @@ export const useConfigStore = (isolationId: IsolationId) =>
           if (newConfig.normalizeUploadFilenames !== undefined) {
             patch.normalizeUploadFilenames = newConfig.normalizeUploadFilenames
           }
+          if (newConfig.autoRenameUploads !== undefined) {
+            patch.autoRenameUploads = newConfig.autoRenameUploads
+          }
           if (newConfig.validateUploadContent !== undefined) {
             patch.validateUploadContent = newConfig.validateUploadContent
           }

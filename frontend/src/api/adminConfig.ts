@@ -14,10 +14,11 @@ export type ConfigFieldEntry = z.infer<typeof configFieldEntrySchema>
 
 export const runtimeConfigSchema = z.object({
   uploadFolder: z.string(),
-  maxUploadSize: z.string(),
+  maxUploadSize: z.number(),
   readOnlyMode: z.boolean(),
   fsNotifyWatcher: z.boolean(),
   normalizeUploadFilenames: z.boolean(),
+  autoRenameUploads: z.boolean(),
   validateUploadContent: z.boolean(),
   useClientTimestampInfo: z.boolean(),
   allowRegistration: z.boolean()

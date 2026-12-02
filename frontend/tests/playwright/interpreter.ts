@@ -208,15 +208,6 @@ export async function executeWhen(
       await clickTrigger(page, spec.trigger, ctx.vars)
       const chooser = await chooserPromise
       await chooser.setFiles(files)
-    } else if ('set.auto_rename' in step) {
-      const desired = step['set.auto_rename']
-      const dialog = page.locator('#upload-options-modal')
-      const switchInput = dialog.locator('input[type="checkbox"]')
-      await dialog.waitFor({ state: 'visible', timeout: 5000 })
-      const current = await switchInput.isChecked()
-      if (current !== desired) {
-        await page.getByTestId('upload-auto-rename').click()
-      }
     } else if ('login' in step) {
       const spec = step['login']
       await page.goto('/login', { timeout: LARGE_TIMEOUT_MS })
@@ -272,7 +263,7 @@ export async function executeWhen(
     } else {
       throw new Error(
         `Unknown when verb in step ${JSON.stringify(step)}. ` +
-          `Expected one of: navigate, click, fill, select, submit, keyboard, wait.ms, browser.back, click.text, click.icon, click.first, click.testid, click.select_first, click.select_text, upload.files, set.auto_rename, login, index, reload, capture, click.menu`
+          `Expected one of: navigate, click, fill, select, submit, keyboard, wait.ms, browser.back, click.text, click.icon, click.first, click.testid, click.select_first, click.select_text, upload.files, login, index, reload, capture, click.menu`
       )
     }
   }

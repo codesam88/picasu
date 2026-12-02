@@ -19,63 +19,6 @@
       </v-list-item>
     </v-list>
 
-    <v-divider class="my-2 border-opacity-25"></v-divider>
-
-    <v-list-item
-      v-testid="'upload-auto-rename'"
-      class="rounded-lg"
-      :title="'Auto-rename files'"
-      :subtitle="'Rename files the server considers unsafe, otherwise reject them'"
-      link
-      @click="uploadStore.autoRename = !uploadStore.autoRename"
-    >
-      <template #append>
-        <v-switch
-          :model-value="uploadStore.autoRename"
-          color="primary"
-          hide-details
-          density="compact"
-          inset
-          readonly
-          class="pointer-events-none ml-2"
-        ></v-switch>
-        <v-tooltip location="top" max-width="320">
-          <template #activator="{ props }">
-            <v-btn
-              v-bind="props"
-              icon="mdi-information-outline"
-              variant="text"
-              size="small"
-              class="ml-2"
-              @click.stop
-            />
-          </template>
-          <div>
-            When auto-rename is on, the server fixes unsafe filenames before saving. When off,
-            uploads are rejected instead. Applies:
-            <ul class="ma-0 pl-4">
-              <li>remove path separators and null bytes</li>
-              <li>remove characters invalid on Windows (&lt;&gt; : &quot; | ? *)</li>
-              <li>prefix reserved device names (CON, PRN, AUX, …)</li>
-              <li>remove zero-width and bidi-override characters</li>
-              <li>normalize to Unicode NFC when enabled</li>
-            </ul>
-          </div>
-        </v-tooltip>
-      </template>
-    </v-list-item>
-
-    <v-divider class="my-2 border-opacity-25"></v-divider>
-
-    <v-list-item
-      title="Target album"
-      subtitle="Optional: choose an album instead of the upload folder"
-    >
-      <template #append>
-        <v-btn variant="tonal" size="small" @click="showTargetPicker = true">Browse</v-btn>
-      </template>
-    </v-list-item>
-
     <AlbumPicker
       v-model="showTargetPicker"
       title="Select Album"
@@ -86,25 +29,41 @@
     />
 
     <template #actions>
-      <v-spacer />
-      <v-btn variant="text" @click="uploadStore.cancelUploadOptions()">Cancel</v-btn>
-      <v-btn
-        variant="tonal"
-        color="primary"
-        :disabled="uploadStore.pendingFiles.length === 0"
-        @click="confirmUpload"
-      >
-        Upload
-      </v-btn>
+      <div class="upload-options-footer">
+        <v-list-item
+          class="px-0"
+          density="compact"
+          title="Target album"
+          subtitle="Optional: choose an album instead of the upload folder"
+        >
+          <template #append>
+            <v-btn variant="tonal" size="small" @click="showTargetPicker = true">Browse</v-btn>
+          </template>
+        </v-list-item>
+
+        <div class="upload-options-buttons">
+          <v-spacer />
+          <v-btn variant="text" @click="uploadStore.cancelUploadOptions()">Cancel</v-btn>
+          <v-btn
+            variant="tonal"
+            color="primary"
+            :disabled="uploadStore.pendingFiles.length === 0"
+            @click="confirmUpload"
+          >
+            Upload
+          </v-btn>
+        </div>
+      </div>
     </template>
   </BaseModal>
 </template>
 
 <script setup lang="ts">
 /**
- * Pre-upload confirmation dialog: shows the picked files and lets the user
- * toggle `auto_rename` before the upload starts. Rendered by App.vue when
+ * Pre-upload confirmation dialog: shows the picked files and their target
+ * album before the upload starts. Rendered by App.vue when
  * `modalStore.showUploadOptionsModal` is set (via `uploadStore.prepareUpload`).
+ * Filename policy (auto-rename vs reject) is a global server setting now.
  */
 import BaseModal from './BaseModal.vue'
 import AlbumPicker from './AlbumPicker.vue'
@@ -127,9 +86,16 @@ async function confirmUpload(): Promise<void> {
 </script>
 
 <style scoped>
-/* Utility class to ensure the v-switch is purely visual and the interaction
-   is handled by the parent v-list-item. */
-.pointer-events-none {
-  pointer-events: none;
+/* Footer holds the settings + buttons below the scrollable file list. */
+.upload-options-footer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.upload-options-buttons {
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 </style>

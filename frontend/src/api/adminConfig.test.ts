@@ -54,10 +54,11 @@ describe('updateAdminConfig', () => {
       data: {
         config: {
           uploadFolder: 'uploads',
-          maxUploadSize: '100MiB',
+          maxUploadSize: 104857600,
           readOnlyMode: false,
           fsNotifyWatcher: true,
           normalizeUploadFilenames: true,
+          autoRenameUploads: true,
           validateUploadContent: true,
           useClientTimestampInfo: false,
           allowRegistration: true
@@ -90,10 +91,11 @@ describe('exportAdminConfig', () => {
         scope: 'server-runtime',
         config: {
           uploadFolder: 'uploads',
-          maxUploadSize: '100MiB',
+          maxUploadSize: 104857600,
           readOnlyMode: false,
           fsNotifyWatcher: true,
           normalizeUploadFilenames: true,
+          autoRenameUploads: true,
           validateUploadContent: true,
           useClientTimestampInfo: false,
           allowRegistration: false

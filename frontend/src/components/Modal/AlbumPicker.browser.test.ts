@@ -174,7 +174,8 @@ async function mountPicker(
     personalAlbumsEnabled: true,
     authKey: null,
     uploadFolder: null,
-    maxUploadSize: '100MiB'
+    maxUploadSize: 104857600,
+    autoRenameUploads: true
   }
 
   const albumStore = useAlbumStore('mainId')

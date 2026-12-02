@@ -66,7 +66,8 @@ const testConfig: AppConfig = {
   fsNotifyWatcher: false,
   authKey: null,
   uploadFolder: null,
-  maxUploadSize: '0'
+  maxUploadSize: 104857600,
+  autoRenameUploads: true
 }
 
 async function mountTemplate(ready: boolean) {

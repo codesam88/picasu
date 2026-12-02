@@ -48,6 +48,7 @@
             : 'Album-level manual scan functions enabled. Recommendation to strictly upload to designated upload folder only.'
         "
         lines="two"
+        @click="onWatcherToggle(!fsNotifyWatcher)"
       >
         <template #prepend>
           <v-icon
@@ -58,11 +59,13 @@
         </template>
         <template #append>
           <v-switch
-            v-model="fsNotifyWatcher"
+            :model-value="fsNotifyWatcher"
             hide-details
             color="primary"
             density="compact"
             aria-label="Filesystem watcher"
+            @update:model-value="onWatcherToggle"
+            @click.stop
           ></v-switch>
         </template>
       </v-list-item>
@@ -144,34 +147,53 @@
       <!-- Max Upload Size -->
       <v-list-item
         title="Max Upload Size"
-        subtitle="Maximum size for a single file upload (e.g. 500MiB, 1GiB)"
+        :subtitle="`${formatMiB(maxUploadSize)} — restart required after change`"
         prepend-icon="mdi-upload-lock-outline"
         lines="two"
       >
         <template #append>
-          <v-text-field
-            v-model="maxUploadSize"
-            density="compact"
-            variant="outlined"
-            hide-details
-            placeholder="100MiB"
-            style="min-width: 120px; max-width: 220px"
-          ></v-text-field>
+          <v-btn
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-pencil-outline"
+            class="text-none font-weight-medium"
+            @click="showSizeDialog = true"
+          >
+            Change...
+          </v-btn>
         </template>
       </v-list-item>
 
-      <template #actions>
-        <v-btn
-          color="primary"
-          variant="flat"
-          :loading="saving"
-          class="text-none"
-          aria-label="Save storage settings"
-          @click="save"
-        >
-          Save Changes
-        </v-btn>
-      </template>
+      <MaxUploadSizeModal
+        v-model="showSizeDialog"
+        :current-bytes="maxUploadSize"
+        :saving="savingMaxUploadSize"
+        :server-error="sizeServerError"
+        @confirm="saveMaxUploadSize"
+      />
+
+      <v-divider></v-divider>
+
+      <!-- Auto-rename uploads -->
+      <v-list-item
+        title="Auto-rename unsafe filenames"
+        subtitle="Sanitize unsafe names on upload, otherwise reject them"
+        prepend-icon="mdi-auto-fix"
+        lines="two"
+        @click="onAutoRenameToggle(!autoRenameUploads)"
+      >
+        <template #append>
+          <v-switch
+            :model-value="autoRenameUploads"
+            hide-details
+            color="primary"
+            density="compact"
+            aria-label="Auto-rename unsafe filenames"
+            @update:model-value="onAutoRenameToggle"
+            @click.stop
+          ></v-switch>
+        </template>
+      </v-list-item>
     </SectionCard>
   </v-col>
 
@@ -188,6 +210,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import axios from 'axios'
 import SectionCard from '@/components/Page/Config/SectionCard.vue'
 import { useConfigStore } from '@/store/configStore'
 import { useMessageStore } from '@/store/messageStore'
@@ -199,6 +222,7 @@ import {
   type AlbumIndexState
 } from '@/api/fs'
 import AlbumPicker from '@/components/Modal/AlbumPicker.vue'
+import MaxUploadSizeModal from '@/components/Modal/MaxUploadSizeModal.vue'
 import { useCurrentUser } from '@/script/utils/currentUser'
 import { useAlbumStore } from '@/store/albumStore'
 import { useSessionStore } from '@/store/sessionStore'
@@ -209,7 +233,8 @@ const props = defineProps<{
   usersHomePath?: string | null
 }>()
 const uploadFolder = defineModel<string | null>('uploadFolder', { required: true })
-const maxUploadSize = defineModel<string>('maxUploadSize', { required: true })
+const maxUploadSize = defineModel<number>('maxUploadSize', { required: true })
+const autoRenameUploads = defineModel<boolean>('autoRenameUploads', { required: true })
 const fsNotifyWatcher = defineModel<boolean>('fsNotifyWatcher', { required: true })
 const configStore = useConfigStore('mainId')
 const isAdmin = computed(() => useCurrentUser().value?.isAdmin === true)
@@ -217,9 +242,11 @@ const messageStore = useMessageStore('mainId')
 const albumStore = useAlbumStore('mainId')
 const currentUserId = computed(() => useSessionStore('mainId').profile?.userId ?? null)
 
-const saving = ref(false)
 const scanLoading = ref(false)
 const cancelLoading = ref(false)
+const savingMaxUploadSize = ref(false)
+const showSizeDialog = ref(false)
+const sizeServerError = ref<string | null>(null)
 const showFolderPicker = ref(false)
 
 // Human-readable form of the tagged upload target (global/..,
@@ -370,17 +397,89 @@ const cancelJob = async () => {
   cancelLoading.value = false
 }
 
-const save = async () => {
-  saving.value = true
-  const success = await configStore.updateConfig({
-    uploadFolder: uploadFolder.value,
-    maxUploadSize: maxUploadSize.value,
-    fsNotifyWatcher: fsNotifyWatcher.value
+/** Display bytes as whole MiB, falling back to exact bytes for legacy values. */
+function formatMiB(bytes: number): string {
+  if (bytes % (1024 * 1024) !== 0) return `${bytes} bytes`
+  return `${bytes / (1024 * 1024)} MB`
+}
+
+const saveMaxUploadSize = async (bytes: number) => {
+  sizeServerError.value = null
+  savingMaxUploadSize.value = true
+  // Call updateConfig directly (not via tryWithMsg): its global handler
+  // swallows axios errors, but the dialog needs the reason to show inline.
+  try {
+    await configStore.updateConfig({ maxUploadSize: bytes })
+    maxUploadSize.value = bytes
+    messageStore.success('Max upload size saved — restart the server to apply it')
+    showSizeDialog.value = false
+  } catch (err: unknown) {
+    sizeServerError.value = serverErrorMessage(err)
+  }
+  savingMaxUploadSize.value = false
+}
+
+/** Extract the backend's rejection reason, if it gave one. */
+function serverErrorMessage(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    const data: unknown = err.response?.data
+    if (typeof data === 'object' && data !== null && 'message' in data) {
+      const message = (data as { message?: unknown }).message
+      if (typeof message === 'string' && message.length > 0) return message
+    }
+  }
+  return 'Server rejected the value — check the format and try again'
+}
+
+/** Immediate-save boolean setting with revert on failure. */
+async function saveBooleanSetting(
+  apply: (next: boolean) => void,
+  revert: () => void,
+  value: unknown,
+  patch: () => Promise<unknown>,
+  label: string
+): Promise<void> {
+  const next = value === true
+  apply(next)
+  const success = await tryWithMsg(async () => {
+    await patch()
+    return true
   })
   if (success === true) {
-    messageStore.success('Path settings saved successfully')
+    messageStore.success(`${label} saved`)
+  } else {
+    revert()
   }
-  saving.value = false
+}
+
+const onWatcherToggle = async (value: unknown) => {
+  const previous = fsNotifyWatcher.value
+  await saveBooleanSetting(
+    (next) => {
+      fsNotifyWatcher.value = next
+    },
+    () => {
+      fsNotifyWatcher.value = previous
+    },
+    value,
+    () => configStore.updateConfig({ fsNotifyWatcher: value === true }),
+    'Filesystem watcher setting'
+  )
+}
+
+const onAutoRenameToggle = async (value: unknown) => {
+  const previous = autoRenameUploads.value
+  await saveBooleanSetting(
+    (next) => {
+      autoRenameUploads.value = next
+    },
+    () => {
+      autoRenameUploads.value = previous
+    },
+    value,
+    () => configStore.updateConfig({ autoRenameUploads: value === true }),
+    'Auto-rename setting'
+  )
 }
 
 async function tryWithMsg<T>(fn: () => Promise<T>): Promise<T | undefined> {

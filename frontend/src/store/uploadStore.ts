@@ -7,14 +7,14 @@ import { errorDisplay } from '@/script/utils/errorDisplay'
 import { refreshGalleryAfterMutation } from '@/script/hook/usePrefetch'
 import { IsolationId } from '@type/types'
 
-/** Build the upload endpoint URL with the target album (if any) and the
- * `auto_rename` choice. Kept pure for unit testing. */
-export function buildUploadUrl(albumId: string | undefined, autoRename: boolean): string {
+/** Build the upload endpoint URL with the target album (if any). The
+ * `auto_rename` policy is a global server setting now, so the client sends
+ * no per-upload choice. Kept pure for unit testing. */
+export function buildUploadUrl(albumId: string | undefined): string {
   const params: string[] = []
   if (albumId !== undefined) {
     params.push(`presigned_album_id_opt=${encodeURIComponent(albumId)}`)
   }
-  params.push(`auto_rename=${autoRename}`)
   return params.length > 0 ? `/post/upload?${params.join('&')}` : '/post/upload'
 }
 
@@ -29,7 +29,6 @@ export const useUploadStore = (isolationId: IsolationId) =>
       // Files picked but not yet confirmed via the pre-upload options dialog.
       pendingFiles: [] as File[],
       pendingAlbumId: undefined as string | undefined,
-      autoRename: true,
       // Number of files in the batch being uploaded.
       fileCount: 0,
       // Per-file progress tracking for the sequential queue.
@@ -100,10 +99,9 @@ export const useUploadStore = (isolationId: IsolationId) =>
       async confirmUpload(): Promise<void> {
         const files = [...this.pendingFiles]
         const albumId = this.pendingAlbumId
-        const autoRename = this.autoRename
         const modalStore = useModalStore('mainId')
         modalStore.showUploadOptionsModal = false
-        await this.fileUpload(files, albumId, autoRename)
+        await this.fileUpload(files, albumId)
       },
 
       /** Discard staged files and close the options dialog. */
@@ -114,18 +112,14 @@ export const useUploadStore = (isolationId: IsolationId) =>
         modalStore.showUploadOptionsModal = false
       },
 
-      async fileUpload(
-        files: File[],
-        albumId: string | undefined,
-        autoRename: boolean
-      ): Promise<void> {
+      async fileUpload(files: File[], albumId: string | undefined): Promise<void> {
         const modalStore = useModalStore('mainId')
         const messageStore = useMessageStore('mainId')
 
         this.status = 'Uploading'
         modalStore.showUploadModal = true
 
-        const uploadUrl = buildUploadUrl(albumId, autoRename)
+        const uploadUrl = buildUploadUrl(albumId)
 
         this.fileCount = files.length
         this.completedBytes = 0

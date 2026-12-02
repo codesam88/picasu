@@ -31,10 +31,11 @@ pub struct ConfigFieldEntry {
 #[allow(clippy::struct_excessive_bools)]
 pub struct RuntimeConfigDocument {
     pub upload_folder: String,
-    pub max_upload_size: String,
+    pub max_upload_size: u64,
     pub read_only_mode: bool,
     pub fs_notify_watcher: bool,
     pub normalize_upload_filenames: bool,
+    pub auto_rename_uploads: bool,
     pub validate_upload_content: bool,
     pub use_client_timestamp_info: bool,
     pub allow_registration: bool,
@@ -57,7 +58,7 @@ fn field_value(config: &crate::model::config::AppConfig, name: &str) -> serde_js
         "image_home" => serde_json::to_value(&config.image_home).unwrap_or_default(),
         "users_home" => serde_json::to_value(&config.users_home).unwrap_or_default(),
         "upload_folder" => serde_json::to_value(&config.upload_folder).unwrap_or_default(),
-        "max_upload_size" => serde_json::to_value(&config.max_upload_size).unwrap_or_default(),
+        "max_upload_size" => serde_json::to_value(config.max_upload_size).unwrap_or_default(),
         "read_only_mode" => serde_json::to_value(config.read_only_mode).unwrap_or_default(),
         "fs_notify_watcher" => serde_json::to_value(config.fs_notify_watcher).unwrap_or_default(),
         "index_backstop_interval_secs" => {
@@ -65,6 +66,9 @@ fn field_value(config: &crate::model::config::AppConfig, name: &str) -> serde_js
         }
         "normalize_upload_filenames" => {
             serde_json::to_value(config.normalize_upload_filenames).unwrap_or_default()
+        }
+        "auto_rename_uploads" => {
+            serde_json::to_value(config.auto_rename_uploads).unwrap_or_default()
         }
         "validate_upload_content" => {
             serde_json::to_value(config.validate_upload_content).unwrap_or_default()
@@ -258,10 +262,11 @@ pub fn get_admin_config_export_handler(
     let _ = auth?;
     let config = crate::model::config::with_config(|c| RuntimeConfigDocument {
         upload_folder: c.upload_folder.clone(),
-        max_upload_size: c.max_upload_size.clone(),
+        max_upload_size: c.max_upload_size,
         read_only_mode: c.read_only_mode,
         fs_notify_watcher: c.fs_notify_watcher,
         normalize_upload_filenames: c.normalize_upload_filenames,
+        auto_rename_uploads: c.auto_rename_uploads,
         validate_upload_content: c.validate_upload_content,
         use_client_timestamp_info: c.use_client_timestamp_info,
         allow_registration: c.allow_registration,
