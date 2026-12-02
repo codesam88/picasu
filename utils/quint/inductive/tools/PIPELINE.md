@@ -1,0 +1,152 @@
+# Checker-rung pipeline
+
+One rung is one Apalache check of one invariant VC (`invariantFilter
+1->state(VC)`) over one transition batch (`transitionFilter`). `run-rung.sh`
+owns the whole lifecycle: single-solver preflight, deterministic config
+generation and validation, a fresh stock server, one `quint verify`, ITF
+preservation, strict verdict classification, and one ledger row. No
+per-conjunct campaign verdict is recorded except through this runner or an
+explicitly logged equivalent (a full command line plus the same verdict
+strings in the same ledger format). Lane is pinned: the runner refuses
+to start unless `probe/cfg-server.json` declares `oopsla19`, passes
+that file as the server config, and records `smt=oopsla19` in the
+ledger server field. `arrays` evidence stays provisional — twinned
+rungs go through the same runner and the ledger distinguishes them.
+
+## Running a rung
+
+```sh
+tools/run-rung.sh <VC> <BATCH start:end> [extra quint verify args...]
+```
+
+Defaults select the Round-2 campaign model:
+
+```sh
+utils/quint/inductive/tools/run-rung.sh 20 100:199
+```
+
+For another module (fixtures, probes) set the model selection in the
+environment; the inductive-invariant defaults to the invariant:
+
+```sh
+RUNG_SPEC=$PWD/utils/quint/inductive/tools/filtertest-mapab.qnt \
+RUNG_MAIN=filtermap_ab RUNG_INIT=init RUNG_STEP=step \
+RUNG_INVARIANT=invAB \
+  utils/quint/inductive/tools/run-rung.sh 1 0:0
+```
+
+Runtime knobs: `RUNG_HEAP` (default `8g`), `RUNG_TIMEOUT` (seconds,
+default `3600`), `RUNG_PORT` (default: a free port), `RUNG_ID` (default
+`<spec>-vc<VC>-t<start>-<end>`), `RUNG_LEDGER` (default `tools/runs.tsv`).
+`RUN_RUNG_FORCE=1` bypasses only the single-solver preflight; use it only
+for an explicitly logged isolated test, never alongside a campaign run.
+
+The runner refuses to start when any `apalache.jar` process or `quint
+verify` client is already running. It starts the stock 0.62.4 server at
+`$HOME/.quint/apalache-dist-0.62.4/apalache/bin/apalache-mc`, waits for
+readiness, runs exactly one client invocation, then stops the server it
+started (the existing servers are never touched).
+
+## Verdict taxonomy (binding; first match wins)
+
+Every class is defined by an exact string in the client or server log.
+Nothing is inferred from a client success message alone.
+
+| class             | defining evidence (first match wins)                                                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TIMEOUT-ASSUMED` | server log contains exactly `=> TIMEOUT. Assuming it holds true`                                                                                                                                           |
+| `OOM`             | server or client log contains `Ran out of heap memory`, `OutOfMemoryError`, or `out of heap`                                                                                                               |
+| `VIOLATION`       | client log starts a line with `[violation]` or contains `Found an issue`, or the server log contains `State <n>: state invariant <VC> violated.`; the `violation1.itf.json` is copied to a rung-named file |
+| `EXEC-TOO-SHORT`  | client log contains `[ok] No violation found` AND (server log contains `The outcome is: ExecutionsTooShort` OR has no `Step 1: picking a transition out of <n>`, n > 0)                                    |
+| `HOLD`            | client log contains `[ok] No violation found` AND server log contains `State <n>: state invariant <VC> holds.` (the genuine string; the timeout string is a different class)                               |
+| `CONN-DROPPED`    | client or server log contains `Connection dropped`, `Connection lost`, or `UNAVAILABLE`                                                                                                                    |
+| `ERROR`           | anything else                                                                                                                                                                                              |
+
+A connection drop, a timeout (real or SMT-timeout-assumed), an OOM, or a
+missing genuine-holds line is never a hold. A timeout-assumed is never a
+hold even when the client prints `[ok]`. Exit status is 0 only for
+`HOLD`, 1 for every other verdict (including inconclusive ones — check
+the ledger row, not the exit code, to distinguish failure from
+inconclusive). Known limitation: a bare `The outcome is: SmtTimeout`
+without the `=> TIMEOUT. Assuming it holds true` string classifies as
+`ERROR`; treat it as inconclusive on review.
+
+## Ledger
+
+`tools/runs.tsv`, one row per executed rung, columns:
+
+```
+timestamp  rung_id  model  config_sha  server  client_cmd  verdict
+client_log  server_log_match  itf_path  notes
+```
+
+`model` is `<path>@blob:<git-hash>@head:<sha>@tracked|untracked`; `server`
+is `quint=<ver>;stock=<dist>;build=<hash>;heap=<heap>;port=<port>`;
+`server_log_match` is `<server log path> :: <the line that decided the
+verdict>`.
+
+## VC -> conjunct mapping (VERIFIED 2026-12-01)
+
+The mapping below is source order, verified twice independently:
+(1) the stock CLI's `04_OutInlinePass.tla` (`--write-intermediate=true`)
+shows the inlined `q_inv` body in exact source order (VCGen `splitInv`
+preserves it); (2) eight live fixture rungs on stock 0.62.4 (both
+`filtertest-mapab` and reversed `filtertest-mapba`, VC 1 and 2 each)
+follow declaration order. `state(k)` selects the k-th VCGen fragment.
+
+| VC  | conjunct                            | group        |
+| --- | ----------------------------------- | ------------ |
+| 0   | `Domains.metadataPayload`           | Domains      |
+| 1   | `Domains.files`                     | Domains      |
+| 2   | `Domains.generations`               | Domains      |
+| 3   | `Domains.assetByPath`               | Domains      |
+| 4   | `Domains.assetById`                 | Domains      |
+| 5   | `Domains.dupeIndex`                 | Domains      |
+| 6   | `Domains.thumbPresent`              | Domains      |
+| 7   | `Domains.sweepPending`              | Domains      |
+| 8   | `Domains.sweepBatch`                | Domains      |
+| 9   | `Domains.leasedPaths`               | Domains      |
+| 10  | `Domains.unprocessable`             | Domains      |
+| 11  | `Domains.intake`                    | Domains      |
+| 12  | `Domains.phase`                     | Domains      |
+| 13  | `Domains.scannedRoots`              | Domains      |
+| 14  | `Domains.faults`                    | Domains      |
+| 15  | `WithinBoundsCore`                  | KeyCoherent  |
+| 16  | `AssetIdKeyCoherentCore`            | KeyCoherent  |
+| 17  | `MetadataKeyCoherent.album_key`     | KeyCoherent  |
+| 18  | `MetadataKeyCoherent.id0_not_media` | KeyCoherent  |
+| 19  | `IdBudget`                          | KeyCoherent  |
+| 20  | `DupeCompleteRowAll`                | Reachability |
+| 21  | `MetadataCompleteRowAll`            | Reachability |
+| 22  | `PathConsistentRowAll`              | Reachability |
+| 23  | `ConvergedFlagSetRowAll`            | Reachability |
+| 24  | `AlbumRowCoherent`                  | Reachability |
+
+## Decoding a counterexample
+
+```sh
+python3 tools/decode-itf.py <trace.itf.json> <CONJUNCT-NAME>
+```
+
+Evaluates every Round-2 conjunct for states 0 and 1, prints a HOLDS /
+VIOLATED table with the expected VC index, and marks the named target.
+`<CONJUNCT-NAME>` accepts a table name or a group (`Domains`,
+`KeyCoherent`, `Reachability`, `Round2`).
+
+## Self-test
+
+`filtertest-mapab.qnt` and `filtertest-mapba.qnt` are the runner's mapping
+probes. The assignment analysis requires the binding conjunct
+`x.in(0.to(10))` to come first, so it occupies VC 0; the two probe
+conjuncts are VC 1 and VC 2. Expected ledger verdicts:
+
+| fixture            | VC  | conjunct           | expected    |
+| ------------------ | --- | ------------------ | ----------- |
+| `filtertest-mapab` | 1   | `cVio` (`x < 5`)   | `VIOLATION` |
+| `filtertest-mapab` | 2   | `cHold` (`x >= 0`) | `HOLD`      |
+| `filtertest-mapba` | 1   | `cHold` (`x >= 0`) | `HOLD`      |
+| `filtertest-mapba` | 2   | `cVio` (`x < 5`)   | `VIOLATION` |
+
+The mirror is the point: the same conjuncts in reversed declaration order
+produce reversed verdicts at the same indices, so `state(k)` follows
+source order rather than sorting.
