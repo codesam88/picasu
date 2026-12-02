@@ -17,22 +17,23 @@
 
       <v-divider></v-divider>
 
-      <v-list-item class="pt-4">
+      <v-list-item class="thumbnail-size-item pt-4">
         <v-list-item-title class="mb-2">Thumbnail size</v-list-item-title>
         <v-slider
           v-model="subRowHeightScaleValue"
-          :label="`${subRowHeightScaleValue} px`"
+          :label="`${thumbnailSizeLabel}`"
           show-ticks="always"
-          :min="250"
-          :max="450"
-          :step="10"
-          hide-details
+          :ticks="thumbnailSizeTicks"
+          tick-size="4"
+          :min="192"
+          :max="448"
+          :step="64"
           thumb-size="16"
           prepend-icon="mdi-minus"
           append-icon="mdi-plus"
           color="primary"
-          @click:prepend="onSubRowHeightScaleUpdate(-10)"
-          @click:append="onSubRowHeightScaleUpdate(10)"
+          @click:prepend="onSubRowHeightScaleUpdate(-64)"
+          @click:append="onSubRowHeightScaleUpdate(64)"
         ></v-slider>
       </v-list-item>
 
@@ -100,6 +101,11 @@ import { useConfigStore } from '@/store/configStore'
 import { getIncludePersonal, setIncludePersonal } from '@/script/utils/personalTimelineToggle'
 import { refreshGalleryAfterMutation } from '@/script/hook/usePrefetch'
 import { useTheme } from 'vuetify'
+import {
+  THUMBNAIL_HEIGHT_STEPS,
+  thumbnailSizeName,
+  snapThumbnailHeight
+} from '@/script/utils/rowHeight'
 
 const constStore = useConstStore('mainId')
 const configStore = useConfigStore('mainId')
@@ -121,12 +127,19 @@ async function onToggle(value: boolean | string | null) {
   await refreshGalleryAfterMutation('mainId', route)
 }
 
+const thumbnailSizeTicks: Record<number, string> = Object.fromEntries(
+  THUMBNAIL_HEIGHT_STEPS.map((step) => [step, thumbnailSizeName(step)])
+)
+
+const thumbnailSizeLabel = computed(
+  () => `${subRowHeightScaleValue.value} px · ${thumbnailSizeName(subRowHeightScaleValue.value)}`
+)
+
 const subRowHeightScaleValue = computed<number>({
   get: () => constStore.subRowHeightScale,
   set: (newVal: number | null) => {
-    const value = newVal ?? constStore.subRowHeightScale
-    const clamped = Math.max(250, Math.min(450, value))
-    constStore.updateSubRowHeightScale(clamped).catch((error: unknown) => {
+    const value = snapThumbnailHeight(newVal ?? constStore.subRowHeightScale)
+    constStore.updateSubRowHeightScale(value).catch((error: unknown) => {
       console.error('Failed to update subRowHeightScale (via setter):', error)
     })
   }
@@ -142,9 +155,8 @@ const showFilenameChipValue = computed<boolean>({
 })
 
 const onSubRowHeightScaleUpdate = (newValue: number | null) => {
-  const value = newValue ?? constStore.subRowHeightScale
-  const clamped = Math.max(250, Math.min(450, value))
-  constStore.updateSubRowHeightScale(clamped).catch((error: unknown) => {
+  const value = snapThumbnailHeight((newValue ?? 0) + constStore.subRowHeightScale)
+  constStore.updateSubRowHeightScale(value).catch((error: unknown) => {
     console.error('Failed to update subRowHeightScale:', error)
   })
 }
@@ -193,3 +205,10 @@ async function applyThemeUpdate(value: ThemeName): Promise<void> {
   }
 }
 </script>
+
+<style scoped>
+.thumbnail-size-item {
+  min-height: 132px;
+  align-items: flex-start;
+}
+</style>
