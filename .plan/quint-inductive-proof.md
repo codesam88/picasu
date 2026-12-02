@@ -217,6 +217,15 @@ solo. Per the stop rules this is neither stop condition (no
 violation, no completion) — P2 (t250-299) proceeds on the same
 setup; if it also OOMs, the batch is recorded infeasible-at-40g and
 Step 2 proceeds via slicing/narrowing rather than the full-row grid.
+OUTCOME 2026-12-02: P1 (t200-249) and P2 (t250-299) BOTH OOM clean
+at the full 40 GiB with zero per-transition verdicts — batch
+infeasible-at-40g for state(3) on stock/oopsla19. Neither stop
+condition met (no violation, no completion); the batch-level
+completeness question is unanswerable at this granularity. Step 2
+proceeds via slicing (pre-state minus the two universe memberships,
+sound by weakening, spurious violations decoded against full Round2)
+and narrower batches — the transition map still gets the coverage
+claim, but per-checked-set holds replace per-batch verdicts.
 
 Live mapping reruns via the runner (stock/oopsla19, narrow, t200-299,
 fresh server per rung, ITF preserved + decoded): state(0) VIOLATED
