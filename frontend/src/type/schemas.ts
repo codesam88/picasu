@@ -232,7 +232,7 @@ export const SubRowSchema = z.object({
 export const PublicConfigSchema = z.object({
   limits: z.record(z.string(), z.string()), // HashMap<String, String>
   uploadFolder: z.string(),
-  maxUploadSize: z.string(),
+  maxUploadSize: z.number(),
   readOnlyMode: z.boolean(),
   fsNotifyWatcher: z.boolean()
 })

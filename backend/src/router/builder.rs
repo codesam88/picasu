@@ -50,10 +50,7 @@ pub fn build_rocket() -> rocket::Rocket<rocket::Build> {
     build_rocket_with_config(app_config)
 }
 
-/// Build Rocket instance with injected configuration
-///
-/// # Panics
-/// Panics if `app_config.max_upload_size` is not a valid [`ByteUnit`] string.
+/// Build Rocket instance with injected configuration.
 #[must_use]
 pub fn build_rocket_with_config(mut app_config: AppConfig) -> rocket::Rocket<rocket::Build> {
     if let Ok(port_str) = std::env::var("PICASU_PORT")
@@ -65,10 +62,7 @@ pub fn build_rocket_with_config(mut app_config: AppConfig) -> rocket::Rocket<roc
         app_config.address = addr;
     }
 
-    let max_upload = app_config
-        .max_upload_size
-        .parse::<ByteUnit>()
-        .unwrap_or_else(|_| panic!("Invalid max_upload_size: '{}'", app_config.max_upload_size));
+    let max_upload = ByteUnit::Byte(app_config.max_upload_size);
 
     let limits = Limits::default()
         .limit("file", max_upload)
@@ -132,7 +126,7 @@ mod test_build_rocket_with_config {
         let mut config = create_dummy_config();
         config.port = 9999;
         config.address = "0.0.0.0".to_string();
-        config.max_upload_size = "500MiB".to_string();
+        config.max_upload_size = 500 * 1024 * 1024;
 
         let rocket = build_rocket_with_config(config);
         let figment = rocket.figment();

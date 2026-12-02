@@ -21,6 +21,7 @@
                 <StorageAndSync
                   v-model:upload-folder="localSettings.uploadFolder"
                   v-model:max-upload-size="localSettings.maxUploadSize"
+                  v-model:auto-rename-uploads="localSettings.autoRenameUploads"
                   v-model:fs-notify-watcher="localSettings.fsNotifyWatcher"
                   :image-path="imagePath"
                   :users-home-path="usersHomePath"
@@ -131,7 +132,11 @@ const localSettings = reactive<AppConfig>({
   fsNotifyWatcher: true,
   authKey: '',
   uploadFolder: 'uploads',
-  maxUploadSize: '100MiB',
+  maxUploadSize: 104857600,
+  autoRenameUploads: true,
+  normalizeUploadFilenames: true,
+  validateUploadContent: true,
+  useClientTimestampInfo: false,
 
   limits: {}
 })

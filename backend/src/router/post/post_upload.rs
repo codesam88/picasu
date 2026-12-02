@@ -165,7 +165,7 @@ fn resolve_upload_target_dir(
         params(
             ("presigned_album_id_opt" = Option<String>, Query, description = "Target album id (at most 64 bytes); without it files land in the configured upload folder"),
             ("on_conflict" = Option<String>, Query, description = "Conflict policy for an existing target file: rename (default; suffixes -001, -002, …) or skip; any other value is a 400"),
-            ("auto_rename" = Option<bool>, Query, description = "When true (the default), uploaded filenames are sanitized automatically: forbidden characters are stripped, reserved Windows names are prefixed, and Unicode NFC normalization is applied; a name that degrades to empty falls back to 'upload', yielding an 'upload-{uuid}.{ext}' final name. When false, any file whose name cannot be kept as-is is rejected with a 400 error."),
+            ("auto_rename" = Option<bool>, Query, description = "When true, uploaded filenames are sanitized automatically: forbidden characters are stripped, reserved Windows names are prefixed, and Unicode NFC normalization is applied; a name that degrades to empty falls back to 'upload', yielding an 'upload-{uuid}.{ext}' final name. When false, any file whose name cannot be kept as-is is rejected with a 400 error. Defaults to the server auto_rename_uploads setting (on)."),
         ),
         security(("cookie_jwt" = [])),
         extensions(("x-picasu-auth" = json!({
@@ -245,7 +245,7 @@ pub async fn upload(
         }
     };
 
-    let auto_rename = auto_rename.unwrap_or(true);
+    let auto_rename = auto_rename.unwrap_or(policy.auto_rename);
 
     // Validate the single file before writing: rejected name, unsupported or
     // mismatched type, or unidentifiable bytes abort the request with a 400
@@ -470,8 +470,10 @@ fn get_extension(file: &TempFile<'_>) -> Result<String, AppError> {
 }
 
 /// Upload-related config flags, read once per request.
+#[allow(clippy::struct_excessive_bools)]
 struct UploadPolicy {
     normalize_nfc: bool,
+    auto_rename: bool,
     validate_content: bool,
     use_client_timestamp: bool,
 }
@@ -479,6 +481,7 @@ struct UploadPolicy {
 fn read_upload_policy() -> UploadPolicy {
     crate::model::config::with_config(|config| UploadPolicy {
         normalize_nfc: config.normalize_upload_filenames,
+        auto_rename: config.auto_rename_uploads,
         validate_content: config.validate_upload_content,
         use_client_timestamp: config.use_client_timestamp_info,
     })

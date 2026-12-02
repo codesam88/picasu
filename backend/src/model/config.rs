@@ -27,9 +27,13 @@ fn default_upload_folder() -> String {
     "uploads".to_string()
 }
 
-fn default_max_upload_size() -> String {
-    "100MiB".to_string()
+fn default_max_upload_size() -> u64 {
+    100 * 1024 * 1024
 }
+
+/// Floor for `max_upload_size`: below 1MiB nothing useful uploads and tiny
+/// values are almost always a typo (e.g. bare `100` meaning 100MiB).
+pub(crate) const MIN_UPLOAD_SIZE: u64 = 1024 * 1024;
 
 // Login-throttle defaults, pinned to the shipped schedules in
 // `crate::auth::rate_limit` so the config cannot drift from the constants
@@ -125,7 +129,7 @@ pub struct AppConfig {
     #[serde(default = "default_upload_folder")]
     pub upload_folder: String,
     #[serde(default = "default_max_upload_size")]
-    pub max_upload_size: String,
+    pub max_upload_size: u64,
     pub read_only_mode: bool,
     #[serde(default = "default_true")]
     pub fs_notify_watcher: bool,
@@ -138,6 +142,14 @@ pub struct AppConfig {
     /// their composed form. Optional (unlike the always-on sanitization tiers).
     #[serde(default = "default_true")]
     pub normalize_upload_filenames: bool,
+    /// Sanitize unsafe uploaded filenames automatically (strip forbidden
+    /// characters, prefix reserved Windows names, fall back to
+    /// `upload-{uuid}.{ext}` when nothing survives). When false, any file
+    /// whose name cannot be kept as-is is rejected with a 400 error. Always
+    /// on by default — matches the previous `auto_rename=true` upload query
+    /// default.
+    #[serde(default = "default_true")]
+    pub auto_rename_uploads: bool,
     /// Cross-check uploaded content against the type its declared
     /// `Content-Type` implies. The declared extension yields the expected
     /// format from the supported-format table; the content is then identified
@@ -327,6 +339,11 @@ pub mod config_tier_table {
             env_var: None,
         },
         ConfigField {
+            name: "auto_rename_uploads",
+            tier: ConfigTier::Runtime,
+            env_var: None,
+        },
+        ConfigField {
             name: "validate_upload_content",
             tier: ConfigTier::Runtime,
             env_var: None,
@@ -443,6 +460,7 @@ impl Default for AppConfig {
             fs_notify_watcher: true,
             index_backstop_interval_secs: 0,
             normalize_upload_filenames: true,
+            auto_rename_uploads: true,
             validate_upload_content: true,
             use_client_timestamp_info: false,
             allow_registration: false,
@@ -486,8 +504,11 @@ pub(crate) struct TomlServer {
     pub(crate) address: String,
     #[serde(default = "default_port")]
     pub(crate) port: u16,
-    #[serde(default = "default_max_upload_size")]
-    pub(crate) max_upload_size: String,
+    #[serde(
+        default = "default_max_upload_size",
+        deserialize_with = "deserialize_upload_size"
+    )]
+    pub(crate) max_upload_size: u64,
     #[serde(default)]
     pub(crate) trust_proxy_forwarded_for: bool,
     #[serde(default = "default_login_ip_window_secs")]
@@ -546,6 +567,51 @@ fn default_port() -> u16 {
     5673
 }
 
+/// Accept both the new integer-bytes form and legacy human strings
+/// (`"100MiB"`) for `max_upload_size`, so old config files keep loading.
+fn deserialize_upload_size<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{self, Visitor};
+    use std::str::FromStr;
+
+    struct SizeVisitor;
+
+    impl Visitor<'_> for SizeVisitor {
+        type Value = u64;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a byte count or a size like 100MiB")
+        }
+
+        fn visit_u64<E>(self, value: u64) -> Result<u64, E>
+        where
+            E: de::Error,
+        {
+            Ok(value)
+        }
+
+        fn visit_i64<E>(self, value: i64) -> Result<u64, E>
+        where
+            E: de::Error,
+        {
+            u64::try_from(value).map_err(|_| de::Error::custom("max_upload_size must be positive"))
+        }
+
+        fn visit_str<E>(self, value: &str) -> Result<u64, E>
+        where
+            E: de::Error,
+        {
+            rocket::data::ByteUnit::from_str(value)
+                .map(rocket::data::ByteUnit::as_u64)
+                .map_err(|_| de::Error::custom(format!("invalid max_upload_size: {value:?}")))
+        }
+    }
+
+    deserializer.deserialize_any(SizeVisitor)
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::struct_excessive_bools)]
@@ -564,6 +630,8 @@ pub(crate) struct TomlGallery {
     pub(crate) index_backstop_interval_secs: u64,
     #[serde(default = "default_true")]
     pub(crate) normalize_upload_filenames: bool,
+    #[serde(default = "default_true")]
+    pub(crate) auto_rename_uploads: bool,
     #[serde(default = "default_true")]
     pub(crate) validate_upload_content: bool,
     #[serde(default)]
@@ -589,6 +657,7 @@ impl Default for TomlGallery {
             fs_notify_watcher: true,
             index_backstop_interval_secs: 0,
             normalize_upload_filenames: true,
+            auto_rename_uploads: true,
             validate_upload_content: true,
             use_client_timestamp_info: false,
             allow_registration: false,
@@ -622,6 +691,7 @@ impl From<TomlFile> for AppConfig {
             fs_notify_watcher: t.gallery.fs_notify_watcher,
             index_backstop_interval_secs: t.gallery.index_backstop_interval_secs,
             normalize_upload_filenames: t.gallery.normalize_upload_filenames,
+            auto_rename_uploads: t.gallery.auto_rename_uploads,
             validate_upload_content: t.gallery.validate_upload_content,
             use_client_timestamp_info: t.gallery.use_client_timestamp_info,
             allow_registration: t.gallery.allow_registration,
@@ -678,6 +748,7 @@ impl From<AppConfig> for TomlFile {
                 fs_notify_watcher: c.fs_notify_watcher,
                 index_backstop_interval_secs: c.index_backstop_interval_secs,
                 normalize_upload_filenames: c.normalize_upload_filenames,
+                auto_rename_uploads: c.auto_rename_uploads,
                 validate_upload_content: c.validate_upload_content,
                 use_client_timestamp_info: c.use_client_timestamp_info,
                 allow_registration: c.allow_registration,
@@ -1063,9 +1134,15 @@ impl AppConfig {
             }
         }
         if let Some(val) = get("PICASU_MAX_UPLOAD_SIZE") {
-            let trimmed = val.trim().to_string();
-            if !trimmed.is_empty() {
-                config.max_upload_size = trimmed;
+            let trimmed = val.trim();
+            if trimmed.is_empty() {
+                // keep current
+            } else if let Ok(bytes) = trimmed.parse::<u64>() {
+                config.max_upload_size = bytes;
+            } else if let Ok(unit) = trimmed.parse::<rocket::data::ByteUnit>() {
+                config.max_upload_size = unit.as_u64();
+            } else {
+                warn!("PICASU_MAX_UPLOAD_SIZE='{val}' is not a byte count, ignoring");
             }
         }
         if let Some(val) = get("PICASU_AUTH_KEY") {
@@ -1162,11 +1239,12 @@ mod tests {
             image_home: Some(PathBuf::from("/tmp/images")),
             users_home: Some(PathBuf::from("/tmp/users")),
             upload_folder: "test_uploads".to_string(),
-            max_upload_size: "500MiB".to_string(),
+            max_upload_size: 500 * 1024 * 1024,
             read_only_mode: true,
             fs_notify_watcher: false,
             index_backstop_interval_secs: 42,
             normalize_upload_filenames: false,
+            auto_rename_uploads: false,
             validate_upload_content: true,
             use_client_timestamp_info: false,
             allow_registration: true,
@@ -1203,7 +1281,7 @@ mod tests {
             port: 8000,
             data_home: Some(PathBuf::from("/data")),
             image_home: Some(PathBuf::from("/images")),
-            max_upload_size: "200MiB".to_string(),
+            max_upload_size: 200 * 1024 * 1024,
             auth_key: Some("jwt-secret".to_string()),
             ..AppConfig::default()
         };
@@ -1225,7 +1303,7 @@ mod tests {
         );
         assert!(toml_str.contains("address = \"10.0.0.1\""));
         assert!(toml_str.contains("port = 8000"));
-        assert!(toml_str.contains("max_upload_size = \"200MiB\""));
+        assert!(toml_str.contains("max_upload_size = 209715200"));
         assert!(toml_str.contains("data_home = \"/data\""));
         assert!(toml_str.contains("image_home = \"/images\""));
         assert!(
@@ -1238,6 +1316,18 @@ mod tests {
             !toml_str.contains("auth_key"),
             "signing key lives in the secrets file, never config.toml"
         );
+    }
+
+    #[test]
+    fn toml_legacy_human_upload_size_parses() {
+        let parsed: TomlFile = toml::from_str(
+            r#"
+[server]
+max_upload_size = "200MiB"
+"#,
+        )
+        .expect("legacy human size must parse");
+        assert_eq!(parsed.server.max_upload_size, 200 * 1024 * 1024);
     }
 
     #[test]
@@ -1399,6 +1489,7 @@ users_home = "/tmp/users"
         runtime.sort_unstable();
         let mut expected_runtime = [
             "allow_registration",
+            "auto_rename_uploads",
             "fs_notify_watcher",
             "max_upload_size",
             "normalize_upload_filenames",
@@ -1710,7 +1801,7 @@ read_only_mode = true
         assert_eq!(config.port, 9999);
         assert!(config.read_only_mode);
         assert_eq!(config.address, "0.0.0.0");
-        assert_eq!(config.max_upload_size, "100MiB");
+        assert_eq!(config.max_upload_size, 100 * 1024 * 1024);
         assert_eq!(config.upload_folder, "uploads");
         assert!(!config.allow_registration);
         assert!(!config.bootstrap_admin);

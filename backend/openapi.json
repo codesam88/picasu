@@ -202,6 +202,10 @@
               "null"
             ]
           },
+          "autoRenameUploads": {
+            "description": "Sanitize unsafe uploaded filenames automatically (strip forbidden\ncharacters, prefix reserved Windows names, fall back to\n`upload-{uuid}.{ext}` when nothing survives). When false, any file\nwhose name cannot be kept as-is is rejected with a 400 error. Always\non by default — matches the previous `auto_rename=true` upload query\ndefault.",
+            "type": "boolean"
+          },
           "bootstrapAdmin": {
             "description": "Enable the online first-admin bootstrap window. While set **and the\nuser store is empty**, unauthenticated `POST /post/users/bootstrap`\nenrolls the first admin; until then `POST /post/users/authenticate` takes\nthe unknown-user path and every guarded route refuses with\n`No administrator enrolled` (the refusal names the bootstrap\nendpoint while the window is open). Default\noff: a fresh install answers 401 everywhere until an operator opts\nin (or provisions the store via the `picasu-cmd` CLI). Enabling\nthe flag against an existing user store makes the server refuse\nto start. WARN-logged at boot whenever set.",
             "type": "boolean"
@@ -300,7 +304,9 @@
             "type": "integer"
           },
           "maxUploadSize": {
-            "type": "string"
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "normalizeUploadFilenames": {
             "description": "NFC-normalize uploaded filenames so macOS NFD names collapse onto\ntheir composed form. Optional (unlike the always-on sanitization tiers).",
@@ -458,11 +464,16 @@
       },
       "ConfigResponse": {
         "properties": {
+          "autoRenameUploads": {
+            "type": "boolean"
+          },
           "fsNotifyWatcher": {
             "type": "boolean"
           },
           "maxUploadSize": {
-            "type": "string"
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "normalizeUploadFilenames": {
             "type": "boolean"
@@ -490,6 +501,7 @@
           "readOnlyMode",
           "fsNotifyWatcher",
           "normalizeUploadFilenames",
+          "autoRenameUploads",
           "validateUploadContent",
           "useClientTimestampInfo",
           "personalAlbumsEnabled"
@@ -944,6 +956,12 @@
               "null"
             ]
           },
+          "autoRenameUploads": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "bootstrapAdmin": {
             "description": "Host-only (`--bootstrap-admin` / `PICASU_BOOTSTRAP_ADMIN` / config\n`gallery.bootstrap_admin`). Any presence in the API body is rejected\nwith 400 and changes nothing.",
             "type": [
@@ -1066,9 +1084,11 @@
             ]
           },
           "maxUploadSize": {
-            "description": "`None` = don't touch; `Some(\"\")` resets to the default (\"100MiB\").",
+            "description": "`None` = don't touch. Integer bytes, at least 1MiB.",
+            "format": "int64",
+            "minimum": 0,
             "type": [
-              "string",
+              "integer",
               "null"
             ]
           },
@@ -1314,11 +1334,16 @@
           "allowRegistration": {
             "type": "boolean"
           },
+          "autoRenameUploads": {
+            "type": "boolean"
+          },
           "fsNotifyWatcher": {
             "type": "boolean"
           },
           "maxUploadSize": {
-            "type": "string"
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "normalizeUploadFilenames": {
             "type": "boolean"
@@ -1342,6 +1367,7 @@
           "readOnlyMode",
           "fsNotifyWatcher",
           "normalizeUploadFilenames",
+          "autoRenameUploads",
           "validateUploadContent",
           "useClientTimestampInfo",
           "allowRegistration"
@@ -2160,7 +2186,7 @@
     },
     "/get/config": {
       "get": {
-        "description": "Returns the values a client needs to drive the other operations:\n`uploadFolder` (relative to the image library root), `maxUploadSize`,\n`readOnlyMode`, `fsNotifyWatcher`, `normalizeUploadFilenames`,\n`validateUploadContent`, `useClientTimestampInfo` and\n`personalAlbumsEnabled` (boolean only — whether per-user personal areas\nare enabled; the host path of the personal-users root is never served).\n\nCorner cases: the host image path is never served here — it is a\nhost-only setting (env/file) surfaced to admins through\n`GET /get/admin/config`. The signing key is never exposed in any form.\n`uploadFolder` is relative and visible to every admitted caller, so the\nresponse carries no per-tier fields at all and is identical for every\ncredential that passes the gate.\n\nErrors: 400 half-supplied share credentials or an id that is not an album —\n401 no valid admin or share credentials.",
+        "description": "Returns the values a client needs to drive the other operations:\n`uploadFolder` (relative to the image library root), `maxUploadSize`,\n`readOnlyMode`, `fsNotifyWatcher`, `normalizeUploadFilenames`,\n`autoRenameUploads`, `validateUploadContent`, `useClientTimestampInfo` and\n`personalAlbumsEnabled` (boolean only — whether per-user personal areas\nare enabled; the host path of the personal-users root is never served).\n\nCorner cases: the host image path is never served here — it is a\nhost-only setting (env/file) surfaced to admins through\n`GET /get/admin/config`. The signing key is never exposed in any form.\n`uploadFolder` is relative and visible to every admitted caller, so the\nresponse carries no per-tier fields at all and is identical for every\ncredential that passes the gate.\n\nErrors: 400 half-supplied share credentials or an id that is not an album —\n401 no valid admin or share credentials.",
         "operationId": "get_config_handler",
         "responses": {
           "200": {
@@ -4218,7 +4244,7 @@
             }
           },
           {
-            "description": "When true (the default), uploaded filenames are sanitized automatically: forbidden characters are stripped, reserved Windows names are prefixed, and Unicode NFC normalization is applied; a name that degrades to empty falls back to 'upload', yielding an 'upload-{uuid}.{ext}' final name. When false, any file whose name cannot be kept as-is is rejected with a 400 error.",
+            "description": "When true, uploaded filenames are sanitized automatically: forbidden characters are stripped, reserved Windows names are prefixed, and Unicode NFC normalization is applied; a name that degrades to empty falls back to 'upload', yielding an 'upload-{uuid}.{ext}' final name. When false, any file whose name cannot be kept as-is is rejected with a 400 error. Defaults to the server auto_rename_uploads setting (on).",
             "in": "query",
             "name": "auto_rename",
             "required": false,

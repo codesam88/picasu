@@ -39,30 +39,16 @@ const axiosFailureWithResponse = (status: number) => {
 }
 
 describe('buildUploadUrl', () => {
-  test('no album, auto_rename true', () => {
-    expect(buildUploadUrl(undefined, true)).toBe('/post/upload?auto_rename=true')
+  test('no album', () => {
+    expect(buildUploadUrl(undefined)).toBe('/post/upload')
   })
 
-  test('no album, auto_rename false', () => {
-    expect(buildUploadUrl(undefined, false)).toBe('/post/upload?auto_rename=false')
-  })
-
-  test('with album, auto_rename true', () => {
-    expect(buildUploadUrl('album-1', true)).toBe(
-      '/post/upload?presigned_album_id_opt=album-1&auto_rename=true'
-    )
-  })
-
-  test('with album, auto_rename false', () => {
-    expect(buildUploadUrl('album-1', false)).toBe(
-      '/post/upload?presigned_album_id_opt=album-1&auto_rename=false'
-    )
+  test('with album', () => {
+    expect(buildUploadUrl('album-1')).toBe('/post/upload?presigned_album_id_opt=album-1')
   })
 
   test('album id is URL-encoded', () => {
-    expect(buildUploadUrl('a b/c', true)).toBe(
-      '/post/upload?presigned_album_id_opt=a%20b%2Fc&auto_rename=true'
-    )
+    expect(buildUploadUrl('a b/c')).toBe('/post/upload?presigned_album_id_opt=a%20b%2Fc')
   })
 })
 
@@ -78,7 +64,7 @@ describe('fileUpload sequential queue', () => {
     const refresh = vi.mocked(refreshGalleryAfterMutation)
 
     const store = useUploadStore('mainId')
-    await store.fileUpload([file1, file2], 'album-1', true)
+    await store.fileUpload([file1, file2], 'album-1')
 
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const postMock = vi.mocked(axios.post)
@@ -104,7 +90,7 @@ describe('fileUpload sequential queue', () => {
       .mockRejectedValueOnce(axiosFailureWithResponse(500))
 
     const store = useUploadStore('mainId')
-    await store.fileUpload([file1, file2, file3], undefined, true)
+    await store.fileUpload([file1, file2, file3], undefined)
 
     // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(axios.post).toHaveBeenCalledTimes(2)
@@ -126,7 +112,7 @@ describe('fileUpload sequential queue', () => {
     )
 
     const store = useUploadStore('mainId')
-    const promise = store.fileUpload([file1], undefined, true)
+    const promise = store.fileUpload([file1], undefined)
 
     store.cancelUpload()
     rejectFn(new AxiosError('canceled', 'ERR_CANCELED', {} as InternalAxiosRequestConfig))
@@ -142,7 +128,7 @@ describe('fileUpload failure display ownership', () => {
     vi.spyOn(axios, 'post').mockRejectedValueOnce(axiosFailureWithResponse(500))
     const store = useUploadStore('mainId')
 
-    await store.fileUpload([file1], undefined, true)
+    await store.fileUpload([file1], undefined)
 
     expect(store.status).toBe('Canceled')
     expect(useMessageStore('mainId').queue).toHaveLength(0)
@@ -159,7 +145,7 @@ describe('fileUpload failure display ownership', () => {
     vi.spyOn(axios, 'post').mockRejectedValueOnce(failure)
     const store = useUploadStore('mainId')
 
-    await store.fileUpload([file1], undefined, true)
+    await store.fileUpload([file1], undefined)
 
     expect(store.status).toBe('Canceled')
     expect(useMessageStore('mainId').queue).toHaveLength(1)
@@ -170,7 +156,7 @@ describe('fileUpload failure display ownership', () => {
     vi.spyOn(axios, 'post').mockRejectedValueOnce(new Error('boom'))
     const store = useUploadStore('mainId')
 
-    await store.fileUpload([file1], undefined, true)
+    await store.fileUpload([file1], undefined)
 
     expect(store.status).toBe('Canceled')
     expect(useMessageStore('mainId').queue).toHaveLength(1)

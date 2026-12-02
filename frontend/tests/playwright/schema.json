@@ -288,14 +288,6 @@
       "required": ["upload.files"],
       "additionalProperties": false
     },
-    "uiWhenSetAutoRename": {
-      "type": "object",
-      "properties": {
-        "set.auto_rename": { "type": "boolean" }
-      },
-      "required": ["set.auto_rename"],
-      "additionalProperties": false
-    },
     "uiWhenReload": {
       "type": "object",
       "properties": {
@@ -367,7 +359,6 @@
         { "$ref": "#/definitions/uiWhenClickSelectText" },
         { "$ref": "#/definitions/uiWhenClickTestId" },
         { "$ref": "#/definitions/uiWhenUploadFiles" },
-        { "$ref": "#/definitions/uiWhenSetAutoRename" },
         { "$ref": "#/definitions/uiWhenLogin" },
         { "$ref": "#/definitions/uiWhenIndex" },
         { "$ref": "#/definitions/uiWhenReload" },

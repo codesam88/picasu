@@ -22,3 +22,14 @@ api path removed without deprecation in API POST /upload
 # working caller can depend on it. Single-line form matching oasdiff's
 # singleline rendering, minus the volatile spec path.)
 in API PUT /put/rotate-image added the new required request property `assetId`
+# 2026-12-03 (max_upload_size becomes integer bytes: the string form accepted
+# any text and only panicked at next boot. Frontend sends bytes converted
+# from whole-MB input; old config files with human strings still load via
+# the compat deserializer. No working caller can depend on the string form
+# since the server never validated it.)
+in API GET /get/admin/config/export the `config/maxUploadSize` response's property `type/format` changed from `string` to `integer/int64` for status `200`
+in API GET /get/config the `maxUploadSize` response's property `type/format` changed from `string` to `integer/int64` for status `200`
+in API GET /get/config/export the `maxUploadSize` response's property `type/format` changed from `string` to `integer/int64` for status `200`
+in API PUT /put/admin/config the `maxUploadSize` request property `type/format` changed from `string, null` to `integer, null/int64`
+in API PUT /put/admin/config the `config/maxUploadSize` response's property `type/format` changed from `string` to `integer/int64` for status `200`
+in API PUT /put/admin/config the `maxUploadSize` request property's min was set to `0.00`

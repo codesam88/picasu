@@ -183,7 +183,8 @@ fn api_config_precedence() {
             "PICASU_UPLOAD_FOLDER overrides"
         );
         assert_eq!(
-            cfg.max_upload_size, "300MiB",
+            cfg.max_upload_size,
+            300 * 1024 * 1024,
             "PICASU_MAX_UPLOAD_SIZE overrides"
         );
 
@@ -240,7 +241,7 @@ fn api_config_precedence() {
         );
         assert_eq!(json["readOnlyMode"].as_bool(), Some(false));
         assert_eq!(json["uploadFolder"].as_str(), Some("env_folder"));
-        assert_eq!(json["maxUploadSize"].as_str(), Some("300MiB"));
+        assert_eq!(json["maxUploadSize"].as_u64(), Some(300 * 1024 * 1024));
     }
 
     // ── Cleanup ───────────────────────────────────────────────────────

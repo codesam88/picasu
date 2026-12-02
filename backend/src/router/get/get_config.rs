@@ -15,10 +15,11 @@ use crate::router::{AppResult, GuardResult};
 #[allow(clippy::struct_excessive_bools)]
 pub struct ConfigResponse {
     pub upload_folder: String,
-    pub max_upload_size: String,
+    pub max_upload_size: u64,
     pub read_only_mode: bool,
     pub fs_notify_watcher: bool,
     pub normalize_upload_filenames: bool,
+    pub auto_rename_uploads: bool,
     pub validate_upload_content: bool,
     pub use_client_timestamp_info: bool,
     /// Whether per-user personal areas are enabled on this server.
@@ -32,7 +33,7 @@ pub struct ConfigResponse {
 /// Returns the values a client needs to drive the other operations:
 /// `uploadFolder` (relative to the image library root), `maxUploadSize`,
 /// `readOnlyMode`, `fsNotifyWatcher`, `normalizeUploadFilenames`,
-/// `validateUploadContent`, `useClientTimestampInfo` and
+/// `autoRenameUploads`, `validateUploadContent`, `useClientTimestampInfo` and
 /// `personalAlbumsEnabled` (boolean only — whether per-user personal areas
 /// are enabled; the host path of the personal-users root is never served).
 ///
@@ -69,10 +70,11 @@ pub fn get_config_handler(auth: GuardResult<GuardPresenter>) -> AppResult<Json<C
     let _ = auth?;
     let response = crate::model::config::with_config(|config| ConfigResponse {
         upload_folder: config.upload_folder.clone(),
-        max_upload_size: config.max_upload_size.clone(),
+        max_upload_size: config.max_upload_size,
         read_only_mode: config.read_only_mode,
         fs_notify_watcher: config.fs_notify_watcher,
         normalize_upload_filenames: config.normalize_upload_filenames,
+        auto_rename_uploads: config.auto_rename_uploads,
         validate_upload_content: config.validate_upload_content,
         use_client_timestamp_info: config.use_client_timestamp_info,
         personal_albums_enabled: config.users_home.is_some(),

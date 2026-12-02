@@ -7830,8 +7830,9 @@ Errors: 401 missing or invalid admin credentials.
 {
   "config": {
     "allowRegistration": true,
+    "autoRenameUploads": true,
     "fsNotifyWatcher": true,
-    "maxUploadSize": "string",
+    "maxUploadSize": 0,
     "normalizeUploadFilenames": true,
     "readOnlyMode": true,
     "uploadFolder": "string",
@@ -8023,9 +8024,9 @@ func main() {
 Returns the values a client needs to drive the other operations:
 `uploadFolder` (relative to the image library root), `maxUploadSize`,
 `readOnlyMode`, `fsNotifyWatcher`, `normalizeUploadFilenames`,
-`validateUploadContent`, `useClientTimestampInfo` and `personalAlbumsEnabled`
-(boolean only — whether per-user personal areas are enabled; the host path of
-the personal-users root is never served).
+`autoRenameUploads`, `validateUploadContent`, `useClientTimestampInfo` and
+`personalAlbumsEnabled` (boolean only — whether per-user personal areas are
+enabled; the host path of the personal-users root is never served).
 
 Corner cases: the host image path is never served here — it is a host-only
 setting (env/file) surfaced to admins through `GET /get/admin/config`. The
@@ -8042,8 +8043,9 @@ Errors: 400 half-supplied share credentials or an id that is not an album —
 
 ```json
 {
+  "autoRenameUploads": true,
   "fsNotifyWatcher": true,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "personalAlbumsEnabled": true,
   "readOnlyMode": true,
@@ -8235,6 +8237,7 @@ Errors: 400 invalid input — 401 no valid admin credentials.
   "address": "string",
   "allowRegistration": true,
   "authKey": "string",
+  "autoRenameUploads": true,
   "bootstrapAdmin": true,
   "dataHome": "string",
   "fsNotifyWatcher": true,
@@ -8252,7 +8255,7 @@ Errors: 400 invalid input — 401 no valid admin credentials.
   "loginUserLongMaxBanSecs": 0,
   "loginUserLongMaxFailures": 0,
   "loginUserLongWindowSecs": 0,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "port": 0,
   "readOnlyMode": true,
@@ -8881,6 +8884,7 @@ const inputBody = '{
   "address": "string",
   "allowRegistration": true,
   "authKey": "string",
+  "autoRenameUploads": true,
   "bootstrapAdmin": true,
   "fsNotifyWatcher": true,
   "loginIpBaseBanSecs": 0,
@@ -8895,7 +8899,7 @@ const inputBody = '{
   "loginUserLongMaxBanSecs": 0,
   "loginUserLongMaxFailures": 0,
   "loginUserLongWindowSecs": 0,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "port": 0,
   "readOnlyMode": true,
@@ -9046,6 +9050,7 @@ mode — 500 config write failure.
   "address": "string",
   "allowRegistration": true,
   "authKey": "string",
+  "autoRenameUploads": true,
   "bootstrapAdmin": true,
   "fsNotifyWatcher": true,
   "loginIpBaseBanSecs": 0,
@@ -9060,7 +9065,7 @@ mode — 500 config write failure.
   "loginUserLongMaxBanSecs": 0,
   "loginUserLongMaxFailures": 0,
   "loginUserLongWindowSecs": 0,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "port": 0,
   "readOnlyMode": true,
@@ -9086,8 +9091,9 @@ mode — 500 config write failure.
 {
   "config": {
     "allowRegistration": true,
+    "autoRenameUploads": true,
     "fsNotifyWatcher": true,
-    "maxUploadSize": "string",
+    "maxUploadSize": 0,
     "normalizeUploadFilenames": true,
     "readOnlyMode": true,
     "uploadFolder": "string",
@@ -12010,12 +12016,12 @@ read-only mode — 500 storage failure.
 
 <h3 id="upload-a-single-media-file-into-an-album-or-the-upload-folder-and-store-it.-parameters">Parameters</h3>
 
-| Name                   | In    | Type    | Required | Description                                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------- | ----- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| presigned_album_id_opt | query | string  | false    | Target album id (at most 64 bytes); without it files land in the configured upload folder                                                                                                                                                                                                                                                                                         |
-| on_conflict            | query | string  | false    | Conflict policy for an existing target file: rename (default; suffixes -001, -002, …) or skip; any other value is a 400                                                                                                                                                                                                                                                           |
-| auto_rename            | query | boolean | false    | When true (the default), uploaded filenames are sanitized automatically: forbidden characters are stripped, reserved Windows names are prefixed, and Unicode NFC normalization is applied; a name that degrades to empty falls back to 'upload', yielding an 'upload-{uuid}.{ext}' final name. When false, any file whose name cannot be kept as-is is rejected with a 400 error. |
-| body                   | body  | object  | true     | none                                                                                                                                                                                                                                                                                                                                                                              |
+| Name                   | In    | Type    | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ----- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| presigned_album_id_opt | query | string  | false    | Target album id (at most 64 bytes); without it files land in the configured upload folder                                                                                                                                                                                                                                                                                                                                    |
+| on_conflict            | query | string  | false    | Conflict policy for an existing target file: rename (default; suffixes -001, -002, …) or skip; any other value is a 400                                                                                                                                                                                                                                                                                                      |
+| auto_rename            | query | boolean | false    | When true, uploaded filenames are sanitized automatically: forbidden characters are stripped, reserved Windows names are prefixed, and Unicode NFC normalization is applied; a name that degrades to empty falls back to 'upload', yielding an 'upload-{uuid}.{ext}' final name. When false, any file whose name cannot be kept as-is is rejected with a 400 error. Defaults to the server auto_rename_uploads setting (on). |
+| body                   | body  | object  | true     | none                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 > Example responses
 
@@ -15546,8 +15552,9 @@ This operation does not require authentication
 {
   "config": {
     "allowRegistration": true,
+    "autoRenameUploads": true,
     "fsNotifyWatcher": true,
-    "maxUploadSize": "string",
+    "maxUploadSize": 0,
     "normalizeUploadFilenames": true,
     "readOnlyMode": true,
     "uploadFolder": "string",
@@ -15579,8 +15586,9 @@ This operation does not require authentication
 {
   "config": {
     "allowRegistration": true,
+    "autoRenameUploads": true,
     "fsNotifyWatcher": true,
-    "maxUploadSize": "string",
+    "maxUploadSize": 0,
     "normalizeUploadFilenames": true,
     "readOnlyMode": true,
     "uploadFolder": "string",
@@ -15733,6 +15741,7 @@ This operation does not require authentication
   "address": "string",
   "allowRegistration": true,
   "authKey": "string",
+  "autoRenameUploads": true,
   "bootstrapAdmin": true,
   "dataHome": "string",
   "fsNotifyWatcher": true,
@@ -15750,7 +15759,7 @@ This operation does not require authentication
   "loginUserLongMaxBanSecs": 0,
   "loginUserLongMaxFailures": 0,
   "loginUserLongWindowSecs": 0,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "port": 0,
   "readOnlyMode": true,
@@ -15771,6 +15780,7 @@ This operation does not require authentication
 | address                   | string         | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | allowRegistration         | boolean        | false    | none         | Allow self-registration via `POST /post/users/register` without an<br>invite token. Default off: registration then requires a valid invite.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | authKey                   | string,null    | false    | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| autoRenameUploads         | boolean        | false    | none         | Sanitize unsafe uploaded filenames automatically (strip forbidden<br>characters, prefix reserved Windows names, fall back to<br>`upload-{uuid}.{ext}` when nothing survives). When false, any file<br>whose name cannot be kept as-is is rejected with a 400 error. Always<br>on by default — matches the previous `auto_rename=true` upload query<br>default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | bootstrapAdmin            | boolean        | false    | none         | Enable the online first-admin bootstrap window. While set **and the<br>user store is empty**, unauthenticated `POST /post/users/bootstrap`<br>enrolls the first admin; until then `POST /post/users/authenticate` takes<br>the unknown-user path and every guarded route refuses with<br>`No administrator enrolled` (the refusal names the bootstrap<br>endpoint while the window is open). Default<br>off: a fresh install answers 401 everywhere until an operator opts<br>in (or provisions the store via the `picasu-cmd` CLI). Enabling<br>the flag against an existing user store makes the server refuse<br>to start. WARN-logged at boot whenever set.                                                                                                                                                                                                                                                                            |
 | dataHome                  | string,null    | false    | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | fsNotifyWatcher           | boolean        | false    | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -15788,7 +15798,7 @@ This operation does not require authentication
 | loginUserLongMaxBanSecs   | integer(int64) | false    | none         | See [`Self::login_user_long_window_secs`].                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | loginUserLongMaxFailures  | integer(int32) | false    | none         | See [`Self::login_user_long_window_secs`].                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | loginUserLongWindowSecs   | integer(int64) | false    | none         | Login throttle user-long daily bucket: per-account ceiling catching<br>low-and-slow attacks, keyed on the claimed name even when unknown.<br>Host-only (restart required).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| maxUploadSize             | string         | false    | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| maxUploadSize             | integer(int64) | false    | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | normalizeUploadFilenames  | boolean        | false    | none         | NFC-normalize uploaded filenames so macOS NFD names collapse onto<br>their composed form. Optional (unlike the always-on sanitization tiers).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | port                      | integer(int32) | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | readOnlyMode              | boolean        | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -15992,8 +16002,9 @@ One annotated configuration field as returned by `GET /get/admin/config`.
 
 ```json
 {
+  "autoRenameUploads": true,
   "fsNotifyWatcher": true,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "personalAlbumsEnabled": true,
   "readOnlyMode": true,
@@ -16006,16 +16017,17 @@ One annotated configuration field as returned by `GET /get/admin/config`.
 
 ### Properties
 
-| Name                     | Type    | Required | Restrictions | Description                                                                                                                                                                                             |
-| ------------------------ | ------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| fsNotifyWatcher          | boolean | true     | none         | none                                                                                                                                                                                                    |
-| maxUploadSize            | string  | true     | none         | none                                                                                                                                                                                                    |
-| normalizeUploadFilenames | boolean | true     | none         | none                                                                                                                                                                                                    |
-| personalAlbumsEnabled    | boolean | true     | none         | Whether per-user personal areas are enabled on this server.<br>Boolean only — the host path of the personal-users root is never<br>served (host-only setting), mirroring `uploadFolder` being relative. |
-| readOnlyMode             | boolean | true     | none         | none                                                                                                                                                                                                    |
-| uploadFolder             | string  | true     | none         | none                                                                                                                                                                                                    |
-| useClientTimestampInfo   | boolean | true     | none         | none                                                                                                                                                                                                    |
-| validateUploadContent    | boolean | true     | none         | none                                                                                                                                                                                                    |
+| Name                     | Type           | Required | Restrictions | Description                                                                                                                                                                                             |
+| ------------------------ | -------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| autoRenameUploads        | boolean        | true     | none         | none                                                                                                                                                                                                    |
+| fsNotifyWatcher          | boolean        | true     | none         | none                                                                                                                                                                                                    |
+| maxUploadSize            | integer(int64) | true     | none         | none                                                                                                                                                                                                    |
+| normalizeUploadFilenames | boolean        | true     | none         | none                                                                                                                                                                                                    |
+| personalAlbumsEnabled    | boolean        | true     | none         | Whether per-user personal areas are enabled on this server.<br>Boolean only — the host path of the personal-users root is never<br>served (host-only setting), mirroring `uploadFolder` being relative. |
+| readOnlyMode             | boolean        | true     | none         | none                                                                                                                                                                                                    |
+| uploadFolder             | string         | true     | none         | none                                                                                                                                                                                                    |
+| useClientTimestampInfo   | boolean        | true     | none         | none                                                                                                                                                                                                    |
+| validateUploadContent    | boolean        | true     | none         | none                                                                                                                                                                                                    |
 
 <h2 id="tocS_CreateDirAlbumData">CreateDirAlbumData</h2>
 <!-- backwards compatibility -->
@@ -16538,6 +16550,7 @@ on assign with no default; upload defaults to `rename`.
   "address": "string",
   "allowRegistration": true,
   "authKey": "string",
+  "autoRenameUploads": true,
   "bootstrapAdmin": true,
   "fsNotifyWatcher": true,
   "loginIpBaseBanSecs": 0,
@@ -16552,7 +16565,7 @@ on assign with no default; upload defaults to `rename`.
   "loginUserLongMaxBanSecs": 0,
   "loginUserLongMaxFailures": 0,
   "loginUserLongWindowSecs": 0,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "port": 0,
   "readOnlyMode": true,
@@ -16572,6 +16585,7 @@ on assign with no default; upload defaults to `rename`.
 | address                  | string,null         | false    | none         | Host-only (`PICASU_ADDRESS` / config `server.address`). Any presence<br>in the API body is rejected with 400 and changes nothing.                                                                       |
 | allowRegistration        | boolean,null        | false    | none         | Runtime: `None` = don't touch.                                                                                                                                                                          |
 | authKey                  | string,null         | false    | none         | Managed, never set: the signing key lives in the owner-only secrets<br>file. Any presence in the API body is rejected with 400; rotate it<br>with `POST /post/config/auth-key/reset`.                   |
+| autoRenameUploads        | boolean,null        | false    | none         | none                                                                                                                                                                                                    |
 | bootstrapAdmin           | boolean,null        | false    | none         | Host-only (`--bootstrap-admin` / `PICASU_BOOTSTRAP_ADMIN` / config<br>`gallery.bootstrap_admin`). Any presence in the API body is rejected<br>with 400 and changes nothing.                             |
 | fsNotifyWatcher          | boolean,null        | false    | none         | none                                                                                                                                                                                                    |
 | loginIpBaseBanSecs       | integer,null(int64) | false    | none         | Host-only login-throttle knob (`PICASU_LOGIN_IP_BASE_BAN_SECS` /<br>config `server.login_ip_base_ban_secs`). Any presence in the API body<br>is rejected with 400 and changes nothing.                  |
@@ -16586,7 +16600,7 @@ on assign with no default; upload defaults to `rename`.
 | loginUserLongMaxBanSecs  | integer,null(int64) | false    | none         | Host-only login-throttle knob<br>(`PICASU_LOGIN_USER_LONG_MAX_BAN_SECS` / config<br>`server.login_user_long_max_ban_secs`). Any presence in the API body<br>is rejected with 400 and changes nothing.   |
 | loginUserLongMaxFailures | integer,null(int32) | false    | none         | Host-only login-throttle knob<br>(`PICASU_LOGIN_USER_LONG_MAX_FAILURES` / config<br>`server.login_user_long_max_failures`). Any presence in the API body<br>is rejected with 400 and changes nothing.   |
 | loginUserLongWindowSecs  | integer,null(int64) | false    | none         | Host-only login-throttle knob<br>(`PICASU_LOGIN_USER_LONG_WINDOW_SECS` / config<br>`server.login_user_long_window_secs`). Any presence in the API body<br>is rejected with 400 and changes nothing.     |
-| maxUploadSize            | string,null         | false    | none         | `None` = don't touch; `Some("")` resets to the default ("100MiB").                                                                                                                                      |
+| maxUploadSize            | integer,null(int64) | false    | none         | `None` = don't touch. Integer bytes, at least 1MiB.                                                                                                                                                     |
 | normalizeUploadFilenames | boolean,null        | false    | none         | none                                                                                                                                                                                                    |
 | port                     | integer,null(int32) | false    | none         | Host-only (`PICASU_PORT` / config `server.port`). Any presence<br>in the API body is rejected with 400 and changes nothing.                                                                             |
 | readOnlyMode             | boolean,null        | false    | none         | none                                                                                                                                                                                                    |
@@ -16880,8 +16894,9 @@ registration always creates standard users; elevation is
 ```json
 {
   "allowRegistration": true,
+  "autoRenameUploads": true,
   "fsNotifyWatcher": true,
-  "maxUploadSize": "string",
+  "maxUploadSize": 0,
   "normalizeUploadFilenames": true,
   "readOnlyMode": true,
   "uploadFolder": "string",
@@ -16896,16 +16911,17 @@ and the versioned export envelope.
 
 ### Properties
 
-| Name                     | Type    | Required | Restrictions | Description |
-| ------------------------ | ------- | -------- | ------------ | ----------- |
-| allowRegistration        | boolean | true     | none         | none        |
-| fsNotifyWatcher          | boolean | true     | none         | none        |
-| maxUploadSize            | string  | true     | none         | none        |
-| normalizeUploadFilenames | boolean | true     | none         | none        |
-| readOnlyMode             | boolean | true     | none         | none        |
-| uploadFolder             | string  | true     | none         | none        |
-| useClientTimestampInfo   | boolean | true     | none         | none        |
-| validateUploadContent    | boolean | true     | none         | none        |
+| Name                     | Type           | Required | Restrictions | Description |
+| ------------------------ | -------------- | -------- | ------------ | ----------- |
+| allowRegistration        | boolean        | true     | none         | none        |
+| autoRenameUploads        | boolean        | true     | none         | none        |
+| fsNotifyWatcher          | boolean        | true     | none         | none        |
+| maxUploadSize            | integer(int64) | true     | none         | none        |
+| normalizeUploadFilenames | boolean        | true     | none         | none        |
+| readOnlyMode             | boolean        | true     | none         | none        |
+| uploadFolder             | string         | true     | none         | none        |
+| useClientTimestampInfo   | boolean        | true     | none         | none        |
+| validateUploadContent    | boolean        | true     | none         | none        |
 
 <h2 id="tocS_ScrollBarData">ScrollBarData</h2>
 <!-- backwards compatibility -->

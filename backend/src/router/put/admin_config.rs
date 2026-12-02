@@ -77,6 +77,9 @@ pub async fn update_admin_config_handler(
             if let Some(ref folder) = req_data.upload_folder {
                 crate::storage::files::validate_upload_folder(folder, &caller)?;
             }
+            if let Some(max_upload_size) = req_data.max_upload_size {
+                validate_max_upload_size(max_upload_size)?;
+            }
 
             let mut current_config =
                 crate::model::config::with_config(crate::model::config::AppConfig::clone);
@@ -96,6 +99,9 @@ pub async fn update_admin_config_handler(
             if let Some(normalize_upload_filenames) = req_data.normalize_upload_filenames {
                 current_config.normalize_upload_filenames = normalize_upload_filenames;
             }
+            if let Some(auto_rename_uploads) = req_data.auto_rename_uploads {
+                current_config.auto_rename_uploads = auto_rename_uploads;
+            }
             if let Some(validate_upload_content) = req_data.validate_upload_content {
                 current_config.validate_upload_content = validate_upload_content;
             }
@@ -112,10 +118,11 @@ pub async fn update_admin_config_handler(
 
             let applied = crate::model::config::with_config(|c| RuntimeConfigDocument {
                 upload_folder: c.upload_folder.clone(),
-                max_upload_size: c.max_upload_size.clone(),
+                max_upload_size: c.max_upload_size,
                 read_only_mode: c.read_only_mode,
                 fs_notify_watcher: c.fs_notify_watcher,
                 normalize_upload_filenames: c.normalize_upload_filenames,
+                auto_rename_uploads: c.auto_rename_uploads,
                 validate_upload_content: c.validate_upload_content,
                 use_client_timestamp_info: c.use_client_timestamp_info,
                 allow_registration: c.allow_registration,
@@ -142,11 +149,12 @@ pub struct PartialUpdateConfigRequest {
     pub port: Option<u16>,
     /// `None` = don't touch; `Some("")` resets to the default ("uploads").
     pub upload_folder: Option<String>,
-    /// `None` = don't touch; `Some("")` resets to the default ("100MiB").
-    pub max_upload_size: Option<String>,
+    /// `None` = don't touch. Integer bytes, at least 1MiB.
+    pub max_upload_size: Option<u64>,
     pub read_only_mode: Option<bool>,
     pub fs_notify_watcher: Option<bool>,
     pub normalize_upload_filenames: Option<bool>,
+    pub auto_rename_uploads: Option<bool>,
     pub validate_upload_content: Option<bool>,
     pub use_client_timestamp_info: Option<bool>,
     /// Runtime: `None` = don't touch.
@@ -322,6 +330,22 @@ pub(crate) fn host_only_knobs(
     ]
 }
 
+/// Validate a `max_upload_size` value in bytes: must be a whole number of
+/// MiB, at least 1MiB (below that nothing useful uploads and tiny values are
+/// a typo). No upper bound — Rocket caps at `u64` bytes and streams uploads
+/// to disk, so multi-GB LAN video uploads just work.
+fn validate_max_upload_size(bytes: u64) -> Result<(), AppError> {
+    if bytes < crate::model::config::MIN_UPLOAD_SIZE || !bytes.is_multiple_of(1024 * 1024) {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            format!(
+                "max_upload_size must be a whole number of MiB, at least 1MiB, got: {bytes} bytes"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Patch the server configuration with the posted fields.
 ///
 /// Every field is optional and a field absent from the body keeps its current
@@ -480,6 +504,57 @@ mod tests {
             .upload_folder
             .clone();
         assert_eq!(before, after, "rejected folder must change nothing");
+    }
+
+    #[test]
+    fn put_admin_config_rejects_invalid_max_upload_size() {
+        let _g = lock();
+        let client = setup();
+        seed("pac-size", true, None);
+        let before = crate::model::config::APP_CONFIG
+            .get()
+            .expect("APP_CONFIG")
+            .read()
+            .expect("lock")
+            .max_upload_size;
+        // Below the 1MiB floor or not a whole number of MiB.
+        for body in [
+            serde_json::json!({ "maxUploadSize": 0 }),
+            serde_json::json!({ "maxUploadSize": 1023 }),
+            serde_json::json!({ "maxUploadSize": 1_048_576 + 1 }),
+            serde_json::json!({ "maxUploadSize": 1_500_000 }),
+        ] {
+            let status = client
+                .put("/put/admin/config")
+                .cookie(cookie("pac-size", true))
+                .header(ContentType::JSON)
+                .body(body.to_string())
+                .dispatch()
+                .status();
+            assert_eq!(status, Status::BadRequest, "invalid size, body {body}");
+        }
+        let status = client
+            .put("/put/admin/config")
+            .cookie(cookie("pac-size", true))
+            .header(ContentType::JSON)
+            .body(serde_json::json!({ "maxUploadSize": 1_048_576 }).to_string())
+            .dispatch()
+            .status();
+        assert_eq!(status, Status::Ok);
+        let after = crate::model::config::APP_CONFIG
+            .get()
+            .expect("APP_CONFIG")
+            .read()
+            .expect("lock")
+            .max_upload_size;
+        assert_eq!(after, 1_048_576);
+        // Restore the default for later tests sharing the global config.
+        crate::model::config::APP_CONFIG
+            .get()
+            .expect("APP_CONFIG")
+            .write()
+            .expect("lock")
+            .max_upload_size = before;
     }
 
     #[test]
