@@ -9,6 +9,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const THUMB_SHORT_SIDE: u32 = 320;
 /// Grid thumbnail JPEG quality.
 const THUMB_QUALITY: u8 = 75;
+/// Viewer preview short side.
+#[allow(dead_code)] // no production caller yet
+const PREVIEW_SHORT_SIDE: u32 = 1080;
+/// Viewer preview JPEG quality.
+#[allow(dead_code)] // no production caller yet
+const PREVIEW_QUALITY: u8 = 80;
 
 /// Sequence number for temporary thumbnails. Duplicate uploads index the same
 /// content-addressed path concurrently, so two writers must never pick the
@@ -26,43 +32,64 @@ pub fn generate_thumbnail_for_image(
     abstract_data: &mut AbstractData,
     dynamic_image: &DynamicImage,
 ) -> Result<()> {
-    let (thumbnail_width, thumbnail_height) = small_width_height(
-        abstract_data.width(),
-        abstract_data.height(),
+    write_jpeg_derivative(
+        &abstract_data.compressed_path(),
+        dynamic_image,
         THUMB_SHORT_SIDE,
-    );
-
-    let thumbnail_image = dynamic_image
-        .thumbnail_exact(thumbnail_width, thumbnail_height)
-        .to_rgb8();
-
-    // Resolve parent directory of the compressed path
-    let compressed_path = abstract_data.compressed_path();
-    let parent_path = compressed_path.parent().ok_or_else(|| {
-        anyhow!(
-            "failed to determine parent directory of {}",
-            compressed_path.display()
+        THUMB_QUALITY,
+    )
+    .with_context(|| {
+        format!(
+            "failed to save JPEG thumbnail to {}",
+            abstract_data.compressed_path().display()
         )
-    })?;
+    })
+}
 
-    // Ensure the directory exists
+/// Generate the viewer preview for an **image** asset.
+///
+/// The short side is capped at [`PREVIEW_SHORT_SIDE`] without upscaling and
+/// the JPEG is encoded explicitly at 4:2:0 chroma subsampling.
+#[allow(dead_code)] // exercised by unit tests; no production caller yet
+pub fn generate_preview_for_image(
+    abstract_data: &AbstractData,
+    dynamic_image: &DynamicImage,
+) -> Result<()> {
+    write_jpeg_derivative(
+        &abstract_data.preview_path(),
+        dynamic_image,
+        PREVIEW_SHORT_SIDE,
+        PREVIEW_QUALITY,
+    )
+    .with_context(|| {
+        format!(
+            "failed to save JPEG preview to {}",
+            abstract_data.preview_path().display()
+        )
+    })
+}
+
+/// Resize `dynamic_image` to the requested short side and write it as a JPEG
+/// through [`write_atomically`].
+fn write_jpeg_derivative(
+    dest: &Path,
+    dynamic_image: &DynamicImage,
+    short_side: u32,
+    quality: u8,
+) -> Result<()> {
+    let (width, height) =
+        small_width_height(dynamic_image.width(), dynamic_image.height(), short_side);
+    let encoded = dynamic_image.thumbnail_exact(width, height).to_rgb8();
+
+    let parent_path = dest
+        .parent()
+        .ok_or_else(|| anyhow!("failed to determine parent directory of {}", dest.display()))?;
     std::fs::create_dir_all(parent_path).context(format!(
         "failed to create directory tree {}",
         parent_path.display()
     ))?;
 
-    // Persist the thumbnail as JPEG
-    write_atomically(&compressed_path, |temp_path| {
-        encode_jpeg(temp_path, &thumbnail_image, THUMB_QUALITY)
-    })
-    .with_context(|| {
-        format!(
-            "failed to save JPEG thumbnail to {}",
-            compressed_path.display()
-        )
-    })?;
-
-    Ok(())
+    write_atomically(dest, |temp_path| encode_jpeg(temp_path, &encoded, quality))
 }
 
 /// Encode an RGB buffer as a baseline JPEG with an explicit quality and 4:2:0
@@ -127,4 +154,64 @@ fn write_atomically(dest: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Res
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::files::DATA_PATH;
+    use arrayvec::ArrayString;
+    use image::{ImageBuffer, Rgb};
+
+    fn abstract_data(root: &Path, stem: &str, hash_byte: &str) -> (AbstractData, ArrayString<64>) {
+        let source = root.join(format!("{stem}.jpg"));
+        std::fs::write(&source, b"source placeholder").expect("write source placeholder");
+        let hash: ArrayString<64> = hash_byte.repeat(32).parse().expect("64-char hash");
+        let data = AbstractData::new(&source, hash).expect("abstract data");
+        (data, hash)
+    }
+
+    #[test]
+    fn preview_tier_caps_short_side_at_1080_and_never_upscales() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        DATA_PATH
+            .set(dir.path().to_path_buf())
+            .expect("DATA_PATH must be free for this process");
+
+        let (large, large_hash) = abstract_data(dir.path(), "large", "ab");
+        let large_image =
+            DynamicImage::ImageRgb8(ImageBuffer::from_pixel(1600, 1200, Rgb([90u8, 60, 30])));
+        generate_preview_for_image(&large, &large_image).expect("generate large preview");
+
+        let large_path = large.preview_path();
+        assert_eq!(
+            large_path,
+            dir.path()
+                .join(format!("object/preview/ab/{large_hash}.jpg"))
+        );
+        let decoded = image::open(&large_path).expect("decode large preview");
+        assert_eq!(
+            (decoded.width(), decoded.height()),
+            (1440, 1080),
+            "short side is capped at 1080"
+        );
+
+        let (small, small_hash) = abstract_data(dir.path(), "small", "cd");
+        let small_image =
+            DynamicImage::ImageRgb8(ImageBuffer::from_pixel(400, 300, Rgb([30u8, 60, 90])));
+        generate_preview_for_image(&small, &small_image).expect("generate small preview");
+
+        let small_path = small.preview_path();
+        assert_eq!(
+            small_path,
+            dir.path()
+                .join(format!("object/preview/cd/{small_hash}.jpg"))
+        );
+        let decoded = image::open(&small_path).expect("decode small preview");
+        assert_eq!(
+            (decoded.width(), decoded.height()),
+            (400, 300),
+            "a source below the cap is not upscaled"
+        );
+    }
 }
