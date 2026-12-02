@@ -15,7 +15,7 @@
         <v-list role="menu">
           <template v-if="database.isTrashed">
             <ItemRestore :index-list="[props.index]" />
-            <ItemEditAlbums label="Restore to Album..." />
+            <ItemEditAlbums label="Restore to Album..." title="Restore to Album" />
             <ItemPermanentlyDelete :index-list="[props.index]" />
           </template>
           <template v-else>

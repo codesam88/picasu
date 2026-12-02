@@ -7,12 +7,23 @@
 <script lang="ts" setup>
 import { useModalStore } from '@/store/modalStore'
 
-withDefaults(defineProps<{ label?: string }>(), { label: 'Assign Album' })
+const props = withDefaults(
+  defineProps<{
+    label?: string
+    title?: string
+    action?: string
+    conflictMode?: 'shown' | 'hidden'
+  }>(),
+  { label: 'Assign Album', title: 'Assign Album', action: 'Move', conflictMode: 'shown' }
+)
 
 const modalStore = useModalStore('mainId')
 
 function openModal() {
   modalStore.assignAlbumBatch = true
+  modalStore.assignAlbumTitle = props.title
+  modalStore.assignAlbumAction = props.action
+  modalStore.assignAlbumConflictMode = props.conflictMode
   modalStore.showAssignAlbumModal = true
 }
 </script>

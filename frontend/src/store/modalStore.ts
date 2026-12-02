@@ -25,6 +25,9 @@ export const useModalStore = (isolationId: IsolationId) =>
       showBatchEditTagsModal: boolean
       showAssignAlbumModal: boolean
       assignAlbumBatch: boolean
+      assignAlbumTitle: string
+      assignAlbumAction: string
+      assignAlbumConflictMode: 'shown' | 'hidden'
       showUploadModal: boolean
       showUploadOptionsModal: boolean
       showIsolatedHomeModal: boolean
@@ -42,6 +45,9 @@ export const useModalStore = (isolationId: IsolationId) =>
       showBatchEditTagsModal: false,
       showAssignAlbumModal: false,
       assignAlbumBatch: false,
+      assignAlbumTitle: 'Move to Album',
+      assignAlbumAction: 'Move',
+      assignAlbumConflictMode: 'shown',
       showUploadModal: false,
       showUploadOptionsModal: false,
       showIsolatedHomeModal: false,

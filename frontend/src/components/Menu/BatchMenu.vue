@@ -13,7 +13,7 @@
         <v-list role="menu">
           <template v-if="isInTrashedPath">
             <ItemRestore :index-list="editModeList" />
-            <ItemBatchEditAlbums label="Restore to Album..." />
+            <ItemBatchEditAlbums label="Restore to Album..." title="Restore to Album" />
             <ItemPermanentlyDelete :index-list="editModeList" />
           </template>
           <template v-else>

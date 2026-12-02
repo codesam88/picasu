@@ -2,7 +2,7 @@
 /// global default, `theme:<userId>` is per-user, and reads fall back to the
 /// global key so pre-scoping values keep working.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { deleteTheme, getTheme, storeTheme } from './settingsDb'
+import { deleteTheme, getTheme, storeTheme, storeOnConflict, getOnConflict } from './settingsDb'
 
 interface FakeRequest {
   result?: unknown
@@ -148,5 +148,38 @@ describe('theme key scoping', () => {
     expect(await getTheme('alice')).toBeNull()
     await expect(storeTheme('light', 'alice')).resolves.toBeUndefined()
     await expect(deleteTheme('alice')).resolves.toBeUndefined()
+  })
+})
+
+describe('onConflict key scoping', () => {
+  test('logged-out reads and writes the global key', async () => {
+    stubIndexedDB()
+    await storeOnConflict('skip')
+    expect(await getOnConflict()).toBe('skip')
+  })
+
+  test('a per-user save is scoped and leaves the global key untouched', async () => {
+    stubIndexedDB()
+    await storeOnConflict('rename')
+    await storeOnConflict('skip', 'alice')
+    expect(await getOnConflict('alice')).toBe('skip')
+    expect(await getOnConflict()).toBe('rename')
+  })
+
+  test('a per-user read returns null when nothing is stored (fallback rename)', async () => {
+    stubIndexedDB()
+    expect(await getOnConflict('alice')).toBeNull()
+  })
+
+  test('invalid value resolves to null', async () => {
+    const data = stubIndexedDB()
+    data.set('onConflict', 'bogus')
+    expect(await getOnConflict()).toBeNull()
+  })
+
+  test('reads and writes resolve when IndexedDB is unavailable', async () => {
+    vi.stubGlobal('indexedDB', undefined)
+    expect(await getOnConflict('alice')).toBeNull()
+    await expect(storeOnConflict('rename', 'alice')).resolves.toBeUndefined()
   })
 })

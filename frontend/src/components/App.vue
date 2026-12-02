@@ -12,7 +12,12 @@
       </router-view> </v-main
     ><v-snackbar-queue v-model="messageStore.queue" timeout="2500" :close-on-back="false" />
     <EditTagsModal v-if="modalStore.showEditTagsModal" />
-    <AssignAlbumModal v-if="modalStore.showAssignAlbumModal" />
+    <AssignAlbumModal
+      v-if="modalStore.showAssignAlbumModal"
+      :title="modalStore.assignAlbumTitle"
+      :action="modalStore.assignAlbumAction"
+      :conflict-mode="modalStore.assignAlbumConflictMode"
+    />
     <EditBatchTagsModal v-if="modalStore.showBatchEditTagsModal" />
     <UploadModal v-if="modalStore.showUploadModal" />
     <UploadOptionsModal v-if="modalStore.showUploadOptionsModal" />

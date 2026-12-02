@@ -7,10 +7,10 @@ import 'vuetify/styles'
 /// theme/display state between tests; `defaultTheme` is explicit because the
 /// Vuetify 4 default is `system`, which makes rendered theme state depend on
 /// the host OS preference.
-export function createTestVuetify() {
+export function createTestVuetify(options: { defaultTheme?: 'light' | 'dark' } = {}) {
   return createVuetify({
     components,
     directives,
-    theme: { defaultTheme: 'light' }
+    theme: { defaultTheme: options.defaultTheme ?? 'light' }
   })
 }

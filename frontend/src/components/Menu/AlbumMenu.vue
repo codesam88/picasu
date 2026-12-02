@@ -12,7 +12,7 @@
         <v-list>
           <template v-if="album.isTrashed">
             <Restore :index-list="[props.index]" />
-            <EditAlbums label="Restore to Album..." />
+            <EditAlbums label="Restore to Album..." title="Restore to Album" />
           </template>
           <template v-else>
             <FindInTimeline :asset-id="props.assetId" />

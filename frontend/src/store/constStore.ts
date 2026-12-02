@@ -15,7 +15,10 @@ import {
   getShowFilenameChip,
   storeDisableImg,
   getDisableImg,
-  type ThemeName
+  storeOnConflict,
+  getOnConflict,
+  type ThemeName,
+  type OnConflictMode
 } from '@/db/settingsDb'
 import { useSessionStore } from '@/store/sessionStore'
 
@@ -39,6 +42,7 @@ export const useConstStore = (isolationId: IsolationId) =>
       theme: ThemeName
       showFilenameChip: boolean
       disableImg: boolean
+      onConflict: OnConflictMode
     } => ({
       subRowHeightScale: 250,
       showInfo: false,
@@ -47,7 +51,8 @@ export const useConstStore = (isolationId: IsolationId) =>
       limitRatio: false,
       theme: DEFAULT_THEME,
       showFilenameChip: false,
-      disableImg: false
+      disableImg: false,
+      onConflict: 'rename'
     }),
 
     actions: {
@@ -151,6 +156,21 @@ export const useConstStore = (isolationId: IsolationId) =>
         if (typeof stored === 'boolean') {
           this.disableImg = stored
         }
+      },
+
+      async updateOnConflict(value: OnConflictMode): Promise<void> {
+        this.onConflict = value
+        await storeOnConflict(value, scopedThemeUserId())
+      },
+
+      async loadOnConflict(): Promise<void> {
+        const stored = await getOnConflict(scopedThemeUserId())
+        this.onConflict = stored ?? 'rename'
+      },
+
+      async loadOnConflictFor(userId: string | null): Promise<void> {
+        const stored = await getOnConflict(userId ?? undefined)
+        this.onConflict = stored ?? 'rename'
       }
     }
   })()

@@ -569,3 +569,84 @@ export async function deleteDisableImg(): Promise<void> {
     }
   })
 }
+
+export type OnConflictMode = 'skip' | 'rename'
+
+const GLOBAL_ON_CONFLICT_KEY = 'onConflict'
+
+function onConflictKey(userId?: string): string {
+  return userId === undefined ? GLOBAL_ON_CONFLICT_KEY : `onConflict:${userId}`
+}
+
+function asOnConflict(raw: unknown): OnConflictMode | null {
+  return raw === 'skip' || raw === 'rename' ? raw : null
+}
+
+export async function storeOnConflict(value: OnConflictMode, userId?: string): Promise<void> {
+  const db = await openSettingsDB()
+  if (!db) {
+    console.error('Failed to open database for storing onConflict')
+    return
+  }
+
+  return new Promise<void>((resolve) => {
+    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
+    const store = transaction.objectStore(SETTINGS_STORE_NAME)
+    const request = store.put(value, onConflictKey(userId))
+
+    request.onsuccess = () => {
+      resolve()
+    }
+
+    request.onerror = () => {
+      console.error('Error storing onConflict')
+      resolve()
+    }
+  })
+}
+
+export async function getOnConflict(userId?: string): Promise<OnConflictMode | null> {
+  const db = await openSettingsDB()
+  if (!db) {
+    console.error('Failed to open database for retrieving onConflict')
+    return null
+  }
+
+  return new Promise<OnConflictMode | null>((resolve) => {
+    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readonly')
+    const store = transaction.objectStore(SETTINGS_STORE_NAME)
+    const request = store.get(onConflictKey(userId))
+
+    request.onsuccess = () => {
+      resolve(asOnConflict(request.result))
+    }
+
+    request.onerror = () => {
+      console.error('Error retrieving onConflict')
+      resolve(null)
+    }
+  })
+}
+
+export async function deleteOnConflict(userId?: string): Promise<void> {
+  const db = await openSettingsDB()
+  if (!db) {
+    console.error('Failed to open database for deleting onConflict')
+    return
+  }
+
+  return new Promise<void>((resolve) => {
+    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
+    const store = transaction.objectStore(SETTINGS_STORE_NAME)
+    const request = store.delete(onConflictKey(userId))
+
+    request.onsuccess = () => {
+      resolve()
+    }
+
+    request.onerror = () => {
+      console.error('Error deleting onConflict')
+      resolve()
+    }
+  })
+}

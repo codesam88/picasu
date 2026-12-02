@@ -60,3 +60,47 @@ export function unresolvedComponents(template: string, script: string): string[]
   }
   return [...tags].filter((t) => !BUILTIN_TAGS.has(t) && !/^V[A-Z]/.test(t) && !imported.has(t))
 }
+
+/** Theme-hygiene scan: literal colors must go through Vuetify tokens.
+ *
+ * Flags hex (`#fff`, `#2a2a2a`), `rgb()/rgba()/hsl()/hsla()` calls whose
+ * argument is not `var(…)` (so `rgba(var(--v-theme-on-surface), 0.12)` is
+ * allowed), and bare `white`/`black` values in style positions. By default only
+ * style regions are scanned: `<style>` blocks, `style` bindings, and Vuetify
+ * `*-color` attributes — never scripts, comments, or copy. Pass
+ * `{ wholeFile: true }` for stylesheet sources (`.scss`, functional-component
+ * `.ts` files) whose entire body is style. Returns one entry per offending
+ * line: `{ line, text }` with 1-based line numbers.
+ */
+export function findHardcodedColors(
+  source: string,
+  opts: { wholeFile?: boolean } = {}
+): { line: number; text: string }[] {
+  const chunks: { chunk: string; baseLine: number }[] = []
+  const { wholeFile = false } = opts
+  if (wholeFile) {
+    // Whole file: line i (0-based) is report line i + 1.
+    chunks.push({ chunk: source, baseLine: 1 })
+  }
+  for (const m of source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+    const start = m.index
+    chunks.push({ chunk: m[1] ?? '', baseLine: source.slice(0, start).split('\n').length })
+  }
+  const attrRe = /\s(?::style|style|bg-color|color|border-color|fill)\s*=\s*"([^"]*)"/g
+  for (const m of source.matchAll(attrRe)) {
+    const start = m.index
+    chunks.push({ chunk: m[1] ?? '', baseLine: source.slice(0, start).split('\n').length })
+  }
+  const literalRe = /#[0-9a-fA-F]{3,8}\b|(?:rgb|hsl)a?\(\s*(?!var\()|:[^;{}]*\b(?:white|black)\b/g
+  const out: { line: number; text: string }[] = []
+  for (const { chunk, baseLine } of chunks) {
+    const lines = chunk.split('\n')
+    lines.forEach((text, i) => {
+      // A single-line `//` comment inside a style chunk is not a style rule.
+      if (/^\s*\/\//.test(text)) return
+      literalRe.lastIndex = 0
+      if (literalRe.test(text)) out.push({ line: baseLine + i, text: text.trim() })
+    })
+  }
+  return out
+}

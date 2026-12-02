@@ -65,6 +65,26 @@
       </template>
     </v-list-item>
 
+    <v-divider class="my-2 border-opacity-25"></v-divider>
+
+    <v-list-item
+      title="Target album"
+      subtitle="Optional: choose an album instead of the upload folder"
+    >
+      <template #append>
+        <v-btn variant="tonal" size="small" @click="showTargetPicker = true">Browse</v-btn>
+      </template>
+    </v-list-item>
+
+    <AlbumPicker
+      v-model="showTargetPicker"
+      title="Select Album"
+      action="Select"
+      conflict-mode="hidden"
+      mode="select"
+      @select="onTargetSelected"
+    />
+
     <template #actions>
       <v-spacer />
       <v-btn variant="text" @click="uploadStore.cancelUploadOptions()">Cancel</v-btn>
@@ -87,12 +107,19 @@
  * `modalStore.showUploadOptionsModal` is set (via `uploadStore.prepareUpload`).
  */
 import BaseModal from './BaseModal.vue'
+import AlbumPicker from './AlbumPicker.vue'
 import { useModalStore } from '@/store/modalStore'
 import { useUploadStore } from '@/store/uploadStore'
 import { formatBytes } from '@/script/utils/formatBytes'
+import { ref } from 'vue'
 
 const uploadStore = useUploadStore('mainId')
 const modalStore = useModalStore('mainId')
+const showTargetPicker = ref(false)
+
+function onTargetSelected(selectedAlbumId: string | null): void {
+  uploadStore.pendingAlbumId = selectedAlbumId ?? undefined
+}
 
 async function confirmUpload(): Promise<void> {
   await uploadStore.confirmUpload()
