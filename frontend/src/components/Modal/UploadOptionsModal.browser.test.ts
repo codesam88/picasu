@@ -12,10 +12,14 @@ import { useConfigStore } from '@/store/configStore'
 import { useModalStore } from '@/store/modalStore'
 import { useUploadStore } from '@/store/uploadStore'
 
-vi.mock('@/db/settingsDb', () => ({
-  getOnConflict: vi.fn().mockResolvedValue(null),
-  storeOnConflict: vi.fn().mockResolvedValue(undefined)
-}))
+vi.mock('@/db/settingsDb', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/db/settingsDb')>()
+  return {
+    ...actual,
+    getOnConflict: vi.fn().mockResolvedValue(null),
+    storeOnConflict: vi.fn().mockResolvedValue(undefined)
+  }
+})
 
 const RouteView = defineComponent({ render: () => h('div') })
 

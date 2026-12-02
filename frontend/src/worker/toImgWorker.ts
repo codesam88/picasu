@@ -33,7 +33,7 @@ setupWorkerAxiosInterceptor(workerAxios, { notify: postToMainImg.notification },
 const IMG_CACHE_NAME = 'img-blob-cache-v1'
 
 /**
- * In-memory cache of fetched image Blobs, keyed by assetId (LRU-bounded).
+ * In-memory cache of fetched derivative Blobs, keyed by (assetId, tier) (LRU-bounded).
  *
  * A thumbnail-size or window resize re-queues visible images under a new
  * output key. Without this cache every re-queue would repeat the full network
@@ -45,7 +45,7 @@ const blobCache = new LruCache<string, Blob>(SOURCE_BLOB_CACHE_LIMIT)
 
 /**
  * In-memory cache of already re-encoded thumbnails, keyed by
- * (assetId, width, height, dpr, albumMode). Survives gallery refreshes and
+ * (assetId, tier, width, height, dpr, albumMode). Survives gallery refreshes and
  * resizes, so re-queued tiles skip decode + resize + JPEG encode entirely.
  */
 const resizedBlobCache = new LruCache<string, Blob>(RESIZED_BLOB_CACHE_LIMIT)
@@ -59,19 +59,24 @@ const resizedBlobCache = new LruCache<string, Blob>(RESIZED_BLOB_CACHE_LIMIT)
  */
 const THUMBNAIL_QUALITY = 0.8
 
-function imgCacheKey(hash: string): string {
-  return `https://img-blob-cache.internal/${hash}`
+function imgCacheKey(assetId: string, tier: string): string {
+  return `https://img-blob-cache.internal/${assetId}/${tier}`
 }
 
-async function getFromDiskCache(hash: string): Promise<Blob | undefined> {
+/** Source blob/cache key: the same asset has distinct bytes per tier. */
+function sourceCacheKey(assetId: string, tier: string): string {
+  return `${assetId}|${tier}`
+}
+
+async function getFromDiskCache(assetId: string, tier: string): Promise<Blob | undefined> {
   if (typeof caches === 'undefined') return undefined
   try {
     const cache = await caches.open(IMG_CACHE_NAME)
-    const response = await cache.match(imgCacheKey(hash))
+    const response = await cache.match(imgCacheKey(assetId, tier))
     if (response) {
       const blob = await response.blob()
       if (blob.size > 0) return blob
-      await cache.delete(imgCacheKey(hash))
+      await cache.delete(imgCacheKey(assetId, tier))
     }
   } catch {
     // Cache API unavailable
@@ -79,23 +84,24 @@ async function getFromDiskCache(hash: string): Promise<Blob | undefined> {
   return undefined
 }
 
-async function putToDiskCache(hash: string, blob: Blob): Promise<void> {
+async function putToDiskCache(assetId: string, tier: string, blob: Blob): Promise<void> {
   if (typeof caches === 'undefined') return
   try {
     const cache = await caches.open(IMG_CACHE_NAME)
-    await cache.put(imgCacheKey(hash), new Response(blob))
+    await cache.put(imgCacheKey(assetId, tier), new Response(blob))
   } catch {
     // Non-critical
   }
 }
 
 async function purgeFromCaches(assetId: string): Promise<void> {
-  blobCache.delete(assetId)
+  blobCache.deleteWhere((key) => key.startsWith(`${assetId}|`))
   resizedBlobCache.deleteWhere((key) => key.startsWith(`${assetId}|`))
   if (typeof caches === 'undefined') return
   try {
     const cache = await caches.open(IMG_CACHE_NAME)
-    await cache.delete(imgCacheKey(assetId))
+    await cache.delete(imgCacheKey(assetId, 'thumb'))
+    await cache.delete(imgCacheKey(assetId, 'preview'))
   } catch {
     // Non-critical
   }
@@ -109,14 +115,16 @@ const handler = createHandler<typeof toImgWorker>({
       const controller = new AbortController()
       controllerMap.set(event.index, controller)
 
-      const cacheKey = event.assetId
+      // Grid tiles are served from the thumb tier.
+      const tier = 'thumb'
+      const cacheKey = sourceCacheKey(event.assetId, tier)
 
       // Layer 1: In-memory cache
       let blob = blobCache.get(cacheKey)
 
       // Layer 2: Cache API (disk-persistent)
       if (blob === undefined) {
-        blob = await getFromDiskCache(cacheKey)
+        blob = await getFromDiskCache(event.assetId, tier)
         if (blob !== undefined) {
           blobCache.set(cacheKey, blob)
         }
@@ -140,13 +148,13 @@ const handler = createHandler<typeof toImgWorker>({
         }
 
         const response = await workerAxios.get<Blob>(
-          getSrc(event.hash, false, 'jpg', event.updatedAt),
+          getSrc(event.hash, false, 'jpg', event.updatedAt, undefined, tier),
           config
         )
 
         blob = response.data
         blobCache.set(cacheKey, blob)
-        void putToDiskCache(cacheKey, blob)
+        void putToDiskCache(event.assetId, tier, blob)
       }
 
       controllerMap.delete(event.index)
@@ -154,6 +162,7 @@ const handler = createHandler<typeof toImgWorker>({
       const albumMode = event.albumMode === true
       const resizedKey = thumbnailCacheKey({
         assetId: event.assetId,
+        tier,
         width: event.width,
         height: event.height,
         devicePixelRatio: event.devicePixelRatio,
@@ -186,6 +195,7 @@ const handler = createHandler<typeof toImgWorker>({
       const objectUrl = URL.createObjectURL(converted)
       postToMainImg.smallImageProcessed({
         assetId: event.assetId,
+        tier,
         cacheKey: resizedKey,
         albumMode,
         url: objectUrl
@@ -203,14 +213,16 @@ const handler = createHandler<typeof toImgWorker>({
 
   async processImage(event: ProcessImagePayload) {
     try {
-      const cacheKey = event.assetId
+      // The viewer consumes the preview tier.
+      const tier = 'preview'
+      const cacheKey = sourceCacheKey(event.assetId, tier)
 
       // Layer 1: In-memory cache
       let blob = blobCache.get(cacheKey)
 
       // Layer 2: Cache API (disk-persistent)
       if (blob === undefined) {
-        blob = await getFromDiskCache(cacheKey)
+        blob = await getFromDiskCache(event.assetId, tier)
         if (blob !== undefined) {
           blobCache.set(cacheKey, blob)
         }
@@ -232,13 +244,13 @@ const handler = createHandler<typeof toImgWorker>({
         }
 
         const response = await workerAxios.get<Blob>(
-          getSrc(event.hash, false, 'jpg', event.updatedAt),
+          getSrc(event.hash, false, 'jpg', event.updatedAt, undefined, tier),
           config
         )
 
         blob = response.data
         blobCache.set(cacheKey, blob)
-        void putToDiskCache(cacheKey, blob)
+        void putToDiskCache(event.assetId, tier, blob)
       }
 
       const img = await createImageBitmap(blob)

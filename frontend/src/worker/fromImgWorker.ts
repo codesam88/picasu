@@ -11,8 +11,8 @@ export function handleImgWorker(imgWorker: Worker, isolationId: IsolationId) {
   const messageStore = useMessageStore('mainId')
 
   const handler = createHandler<typeof fromImgWorker>({
-    smallImageProcessed({ assetId, cacheKey, albumMode, url }) {
-      imgStore.setImgUrl(assetId, albumMode, cacheKey, url)
+    smallImageProcessed({ assetId, tier, cacheKey, albumMode, url }) {
+      imgStore.setImgUrl(assetId, tier, albumMode, cacheKey, url)
     },
     imageProcessed({ index, url }) {
       imgStore.setImgOriginal(index, url)

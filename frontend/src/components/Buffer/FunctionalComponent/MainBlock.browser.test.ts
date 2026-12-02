@@ -55,12 +55,13 @@ async function mountTile(data: AlbumData, coverUrl?: string) {
     const imgStore = useImgStore('mainId')
     const cacheKey = thumbnailCacheKey({
       assetId: data.cover,
+      tier: 'thumb',
       width: displayElement.displayWidth,
       height: displayElement.displayHeight,
       devicePixelRatio: window.devicePixelRatio,
       albumMode: true
     })
-    imgStore.setImgUrl(data.cover, true, cacheKey, coverUrl)
+    imgStore.setImgUrl(data.cover, 'thumb', true, cacheKey, coverUrl)
   }
 
   const Host = defineComponent({

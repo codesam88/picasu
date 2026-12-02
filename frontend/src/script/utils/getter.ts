@@ -140,25 +140,33 @@ export function coverServingIds(
   return { hash: coverHash, assetId: cover }
 }
 
+/**
+ * Content-addressed derivative tier served under `/object/<tier>/`.
+ *
+ * `thumb` is the small grid tile (short side 320), `preview` is the viewer
+ * image (short side 1080), and `compressed` is the video mp4.
+ */
+export type DerivativeTier = 'thumb' | 'preview' | 'compressed'
+
 export function getSrc(
   hash: string,
   original: boolean,
   ext: string,
   updatedAt: number,
-  assetId?: string
+  assetId?: string,
+  tier: DerivativeTier = 'compressed'
 ) {
-  const compressedOrImported = original ? 'imported' : 'compressed'
   // Original files are asset-addressed (backend resolves by assetId);
-  // compressed files are content-addressed (shared across duplicates) —
+  // derivative files are content-addressed (shared across duplicates) —
   // GuardHash validates this segment against the token's hash claim.
   if (original) {
     if (assetId === undefined) {
       throw new Error('assetId is required for original file URLs')
     }
-    const basePath = `/object/${compressedOrImported}/${assetId.slice(0, 2)}/${assetId}.${ext}`
+    const basePath = `/object/imported/${assetId.slice(0, 2)}/${assetId}.${ext}`
     return `${basePath}?updated_at=${updatedAt}`
   }
-  const basePath = `/object/${compressedOrImported}/${hash.slice(0, 2)}/${hash}.${ext}`
+  const basePath = `/object/${tier}/${hash.slice(0, 2)}/${hash}.${ext}`
   return `${basePath}?updated_at=${updatedAt}`
 }
 

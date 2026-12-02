@@ -13,10 +13,14 @@ import { useConfigStore } from '@/store/configStore'
 import { useModalStore } from '@/store/modalStore'
 import type { AlbumInfo } from '@type/types'
 
-vi.mock('@/db/settingsDb', () => ({
-  getOnConflict: vi.fn().mockResolvedValue(null),
-  storeOnConflict: vi.fn().mockResolvedValue(undefined)
-}))
+vi.mock('@/db/settingsDb', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/db/settingsDb')>()
+  return {
+    ...actual,
+    getOnConflict: vi.fn().mockResolvedValue(null),
+    storeOnConflict: vi.fn().mockResolvedValue(undefined)
+  }
+})
 
 const RouteView = defineComponent({ render: () => h('div') })
 
@@ -387,9 +391,20 @@ async function measureLayout(): Promise<LayoutMetrics> {
 
 async function measureFor(
   buildAlbums: () => Map<string, AlbumInfo>,
-  theme: 'light' | 'dark'
+  theme: 'light' | 'dark',
+  waitForOverflow = false
 ): Promise<LayoutMetrics> {
   const { result } = await mountPicker(buildAlbums, theme)
+  if (waitForOverflow) {
+    // The open group animates to its full height; measuring mid-transition
+    // would report a non-scrolling tree.
+    await expect
+      .poll(() => {
+        const list = query('.album-list-container')
+        return list !== null && list.scrollHeight > list.clientHeight
+      })
+      .toBe(true)
+  }
   const metrics = await measureLayout()
   await result.unmount()
   return metrics
@@ -398,8 +413,8 @@ async function measureFor(
 describe('AlbumPicker layout stability', () => {
   it('keeps the header zone and dialog size independent of tree content', async () => {
     const narrow = await measureFor(() => albumsWithChildren(0), 'light')
-    const overflow = await measureFor(() => albumsWithChildren(200), 'light')
-    const overflowDark = await measureFor(() => albumsWithChildren(200), 'dark')
+    const overflow = await measureFor(() => albumsWithChildren(200), 'light', true)
+    const overflowDark = await measureFor(() => albumsWithChildren(200), 'dark', true)
 
     // Outer dialog dimensions are identical for narrow and overflowing content,
     // and identical across themes.
