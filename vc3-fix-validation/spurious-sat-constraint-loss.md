@@ -9,6 +9,16 @@ encodings (`oopsla19` default and `arrays` experimental). Holds on
 neighboring VCs in the same runs are genuine UNSAT completions, so the
 failure mode is one-sided: false SAT with satisfying models.
 
+Filed as codesam88/apalache#2 from the proof campaign
+(`quint/inductive-proof-round2`); foreign upstreams stay read-only.
+
+Reproducer bundle (this directory, pushed on `quint/upstream-repro`):
+three preserved `.itf.json` traces (`state{0,19,20}-violation1.itf.json`),
+three decoded verdict tables (`*-decoded-table.txt`, second-implementation
+`decode-itf.py` also in this directory), the exact rung configs
+(`cfg-state{0,19,20}-t200-299.json`). Narrow scratch model is
+byte-identical to the campaign model at `88747197^`.
+
 ## Minimal-shape reproduction (from the live lens, 2026-12-02)
 
 The narrow universe variant of a 15-variable pipeline model at the
