@@ -1,4 +1,4 @@
-use crate::process::thumbnail::generate_thumbnail_for_image;
+use crate::process::thumbnail::generate_image_derivatives;
 use anyhow::{Context, Result};
 
 use crate::model::abstract_data::AbstractData;
@@ -78,9 +78,9 @@ pub fn process_image_info(abstract_data: &mut AbstractData) -> Result<()> {
     abstract_data.set_thumbhash(generate_thumbhash(&dynamic_image));
     abstract_data.set_phash(generate_phash(&dynamic_image));
 
-    // Generate on‑disk JPEG thumbnail
-    generate_thumbnail_for_image(abstract_data, &dynamic_image)
-        .context("failed to generate JPEG thumbnail for image")?;
+    // Generate the on-disk grid thumbnail and viewer preview
+    generate_image_derivatives(abstract_data, &dynamic_image)
+        .context("failed to generate JPEG derivatives for image")?;
 
     Ok(())
 }
@@ -118,9 +118,9 @@ pub fn process_video_info(abstract_data: &mut AbstractData) -> Result<()> {
     abstract_data.set_height(height);
     fix_video_width_height(abstract_data);
 
-    // Produce thumbnail from first frame
-    crate::process::video::generate_thumbnail_for_video(abstract_data)
-        .context("failed to generate video thumbnail via ffmpeg")?;
+    // Produce poster derivatives from the first frame
+    crate::process::video::generate_derivatives_for_video(abstract_data)
+        .context("failed to generate video poster derivatives")?;
 
     // Decode the first frame for hashing purposes
     let dynamic_image = generate_dynamic_image(abstract_data)

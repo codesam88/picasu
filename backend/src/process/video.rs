@@ -1,7 +1,8 @@
 use crate::model::abstract_data::AbstractData;
 use crate::process::misc::create_silent_ffmpeg_command;
 use crate::process::misc::small_width_height;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
+use image::{DynamicImage, RgbImage};
 use log::{debug, info};
 
 /// Extract video width or height from ffprobe output
@@ -77,6 +78,10 @@ pub fn generate_compressed_video(abstract_data: &AbstractData) -> Result<()> {
     let source_path = abstract_data.source_path();
     let source_path_str = abstract_data.source_path_string();
     let target_path = abstract_data.compressed_path_string();
+    if let Some(parent) = std::path::Path::new(&target_path).parent() {
+        std::fs::create_dir_all(parent)
+            .context("failed to create parent directory for compressed video")?;
+    }
 
     // Compute video duration from ffprobe
     let duration: f64 = video_duration(source_path_str)?;
@@ -138,38 +143,72 @@ pub fn generate_compressed_video(abstract_data: &AbstractData) -> Result<()> {
     Ok(())
 }
 
-/// Generate a single JPEG thumbnail taken from the first frame of a video asset.
-pub fn generate_thumbnail_for_video(abstract_data: &AbstractData) -> Result<()> {
+/// Generate the poster derivatives for a video asset from its first frame.
+///
+/// The frame is extracted at preview resolution (short side 1080) and rendered
+/// through the same encoder and path scheme as image derivatives, so videos and
+/// images share one thumb/preview pipeline; the compressed mp4 is unaffected.
+pub fn generate_derivatives_for_video(abstract_data: &AbstractData) -> Result<()> {
     let (width, height) = (abstract_data.width(), abstract_data.height());
-    let (thumb_width, thumb_height) = small_width_height(width, height, 1280);
-    let thumbnail_path = abstract_data.thumbnail_path();
+    let (frame_width, frame_height) =
+        small_width_height(width, height, crate::process::thumbnail::PREVIEW_SHORT_SIDE);
 
-    std::fs::create_dir_all(abstract_data.compressed_path_parent())
-        .context("failed to create parent directory for video thumbnail")?;
+    let frame = video_frame_image(
+        abstract_data.source_path_string(),
+        frame_width,
+        frame_height,
+    )
+    .context("failed to extract the first video frame")?;
 
+    crate::process::thumbnail::generate_image_derivatives(abstract_data, &frame)
+        .context("failed to generate video poster derivatives")?;
+
+    info!(
+        "Generated video poster: {} and {}",
+        abstract_data.thumb_path().display(),
+        abstract_data.preview_path().display()
+    );
+    Ok(())
+}
+
+/// Decode the first video frame as an RGB image at the requested dimensions.
+fn video_frame_image(source: &str, width: u32, height: u32) -> Result<DynamicImage> {
     let mut cmd = create_silent_ffmpeg_command();
     cmd.args([
         "-y",
         "-i",
-        abstract_data.source_path_string(),
+        source,
         "-ss",
         "0",
         "-vframes",
         "1",
         "-vf",
-        &format!("scale={thumb_width}:{thumb_height}"),
-        &thumbnail_path,
+        &format!("scale={width}:{height}"),
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
     ]);
 
     let output = cmd
         .output()
-        .context("failed to execute ffmpeg for video thumbnail")?;
+        .context("failed to execute ffmpeg for video frame")?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("ffmpeg thumbnail extraction failed: {stderr}");
+        anyhow::bail!("ffmpeg frame extraction failed: {stderr}");
     }
 
-    info!("Generated video thumbnail: {thumbnail_path}");
-    Ok(())
+    let expected = width as usize * height as usize * 3;
+    if output.stdout.len() != expected {
+        anyhow::bail!(
+            "ffmpeg returned {} raw frame bytes, expected {expected} for {width}x{height}",
+            output.stdout.len()
+        );
+    }
+
+    let image = RgbImage::from_raw(width, height, output.stdout)
+        .ok_or_else(|| anyhow!("failed to build {width}x{height} frame image"))?;
+    Ok(DynamicImage::ImageRgb8(image))
 }

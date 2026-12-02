@@ -10,10 +10,8 @@ const THUMB_SHORT_SIDE: u32 = 320;
 /// Grid thumbnail JPEG quality.
 const THUMB_QUALITY: u8 = 75;
 /// Viewer preview short side.
-#[allow(dead_code)] // no production caller yet
-const PREVIEW_SHORT_SIDE: u32 = 1080;
+pub(crate) const PREVIEW_SHORT_SIDE: u32 = 1080;
 /// Viewer preview JPEG quality.
-#[allow(dead_code)] // no production caller yet
 const PREVIEW_QUALITY: u8 = 80;
 
 /// Sequence number for temporary thumbnails. Duplicate uploads index the same
@@ -21,19 +19,19 @@ const PREVIEW_QUALITY: u8 = 80;
 /// same temporary name.
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// Generate a JPEG thumbnail for an **image** asset, propagating
-/// every error with clear human‑readable context strings.
+/// Generate a JPEG thumbnail for an **image** asset at the legacy
+/// `compressed_path`.
 ///
-/// The grid only displays tile-sized bytes, so the short side is capped at
-/// [`THUMB_SHORT_SIDE`] and the JPEG is encoded explicitly at 4:2:0 chroma
-/// subsampling.
+/// The rotate mutation still reads and rewrites that path; the index pipeline
+/// uses [`generate_image_derivatives`] instead.
 #[quint::operation("OP-10")]
 pub fn generate_thumbnail_for_image(
     abstract_data: &mut AbstractData,
     dynamic_image: &DynamicImage,
 ) -> Result<()> {
+    let compressed_path = abstract_data.compressed_path();
     write_jpeg_derivative(
-        &abstract_data.compressed_path(),
+        &compressed_path,
         dynamic_image,
         THUMB_SHORT_SIDE,
         THUMB_QUALITY,
@@ -41,46 +39,79 @@ pub fn generate_thumbnail_for_image(
     .with_context(|| {
         format!(
             "failed to save JPEG thumbnail to {}",
-            abstract_data.compressed_path().display()
+            compressed_path.display()
         )
     })
+}
+
+/// Generate the grid thumbnail and viewer preview for an **image** asset.
+///
+/// The grid tier is also written to the legacy `compressed_path` so the
+/// existing route keeps serving until the thumb route replaces it.
+// TODO(step-4): drop the legacy compressed_path write once the thumb route
+// serves object/thumb.
+pub fn generate_image_derivatives(
+    abstract_data: &AbstractData,
+    dynamic_image: &DynamicImage,
+) -> Result<()> {
+    let thumbnail = resized_rgb(dynamic_image, THUMB_SHORT_SIDE);
+    let thumbnail_bytes = encode_jpeg(&thumbnail, THUMB_QUALITY)?;
+
+    let thumb_path = abstract_data.thumb_path();
+    write_bytes_atomically(&thumb_path, &thumbnail_bytes)
+        .with_context(|| format!("failed to save JPEG thumbnail to {}", thumb_path.display()))?;
+
+    let compressed_path = abstract_data.legacy_thumbnail_path();
+    write_bytes_atomically(&compressed_path, &thumbnail_bytes).with_context(|| {
+        format!(
+            "failed to save legacy JPEG thumbnail to {}",
+            compressed_path.display()
+        )
+    })?;
+
+    generate_preview_for_image(abstract_data, dynamic_image)
 }
 
 /// Generate the viewer preview for an **image** asset.
 ///
 /// The short side is capped at [`PREVIEW_SHORT_SIDE`] without upscaling and
 /// the JPEG is encoded explicitly at 4:2:0 chroma subsampling.
-#[allow(dead_code)] // exercised by unit tests; no production caller yet
 pub fn generate_preview_for_image(
     abstract_data: &AbstractData,
     dynamic_image: &DynamicImage,
 ) -> Result<()> {
+    let preview_path = abstract_data.preview_path();
     write_jpeg_derivative(
-        &abstract_data.preview_path(),
+        &preview_path,
         dynamic_image,
         PREVIEW_SHORT_SIDE,
         PREVIEW_QUALITY,
     )
-    .with_context(|| {
-        format!(
-            "failed to save JPEG preview to {}",
-            abstract_data.preview_path().display()
-        )
-    })
+    .with_context(|| format!("failed to save JPEG preview to {}", preview_path.display()))
 }
 
-/// Resize `dynamic_image` to the requested short side and write it as a JPEG
-/// through [`write_atomically`].
+/// Resize `dynamic_image` to the requested short side.
+fn resized_rgb(dynamic_image: &DynamicImage, short_side: u32) -> RgbImage {
+    let (width, height) =
+        small_width_height(dynamic_image.width(), dynamic_image.height(), short_side);
+    dynamic_image.thumbnail_exact(width, height).to_rgb8()
+}
+
+/// Resize `dynamic_image`, encode it, and write the JPEG through
+/// [`write_atomically`].
 fn write_jpeg_derivative(
     dest: &Path,
     dynamic_image: &DynamicImage,
     short_side: u32,
     quality: u8,
 ) -> Result<()> {
-    let (width, height) =
-        small_width_height(dynamic_image.width(), dynamic_image.height(), short_side);
-    let encoded = dynamic_image.thumbnail_exact(width, height).to_rgb8();
+    let encoded = resized_rgb(dynamic_image, short_side);
+    let bytes = encode_jpeg(&encoded, quality)?;
+    write_bytes_atomically(dest, &bytes)
+}
 
+/// Write JPEG bytes through [`write_atomically`].
+fn write_bytes_atomically(dest: &Path, bytes: &[u8]) -> Result<()> {
     let parent_path = dest
         .parent()
         .ok_or_else(|| anyhow!("failed to determine parent directory of {}", dest.display()))?;
@@ -89,12 +120,14 @@ fn write_jpeg_derivative(
         parent_path.display()
     ))?;
 
-    write_atomically(dest, |temp_path| encode_jpeg(temp_path, &encoded, quality))
+    write_atomically(dest, |temp_path| {
+        std::fs::write(temp_path, bytes).context("failed to write encoded JPEG")
+    })
 }
 
 /// Encode an RGB buffer as a baseline JPEG with an explicit quality and 4:2:0
 /// chroma subsampling.
-fn encode_jpeg(dest: &Path, image: &RgbImage, quality: u8) -> Result<()> {
+fn encode_jpeg(image: &RgbImage, quality: u8) -> Result<Vec<u8>> {
     let width = u16::try_from(image.width())
         .map_err(|_| anyhow!("image width {} exceeds JPEG limits", image.width()))?;
     let height = u16::try_from(image.height())
@@ -109,7 +142,7 @@ fn encode_jpeg(dest: &Path, image: &RgbImage, quality: u8) -> Result<()> {
             .map_err(|err| anyhow!("JPEG encoding failed: {err}"))?;
     }
 
-    std::fs::write(dest, bytes).context("failed to write encoded JPEG")
+    Ok(bytes)
 }
 
 /// Write `dest` through a temporary sibling and rename it into place.

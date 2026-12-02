@@ -83,12 +83,12 @@ use std::fs::read;
 use std::path::PathBuf;
 
 /// Generate a `DynamicImage` either from the original image or
-/// from its thumbnail, adding *context* at every fallible step.
+/// from its preview poster, adding *context* at every fallible step.
 pub fn generate_dynamic_image(abstract_data: &AbstractData) -> Result<DynamicImage> {
     let img_path = if abstract_data.is_image() {
         abstract_data.source_path()
     } else {
-        PathBuf::from(abstract_data.thumbnail_path())
+        abstract_data.preview_path()
     };
 
     let dynamic_image = decode_image(&img_path)
