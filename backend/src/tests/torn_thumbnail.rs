@@ -1,15 +1,14 @@
 #![cfg(test)]
 
-//! Reproduction: the content-addressed thumbnail is rewritten in place, so a
-//! concurrent `GET /object/compressed/...` can observe a truncated file.
-//!
-//! `generate_thumbnail_for_image` persists with `save_with_format`, which
-//! truncates the existing file before writing the new bytes. Re-indexing an
-//! already-indexed file runs that pipeline again — the filesystem watcher does
-//! this ~1–2 s after an upload, which is the same moment the UI reloads and
-//! requests the thumbnails. The response is still HTTP 200, but the body is no
-//! longer a complete JPEG: `createImageBitmap` rejects it, and the image worker
-//! posts nothing on that path, so the tile stays blank for good.
+//! `generate_thumbnail_for_image` encodes into a temporary sibling and renames
+//! it into place, so a concurrent `GET /object/compressed/...` can not observe a
+//! truncated file. A direct write would truncate the existing file before
+//! writing the new bytes. Re-indexing an already-indexed file runs that pipeline
+//! again — the filesystem watcher does this ~1–2 s after an upload, which is the
+//! same moment the UI reloads and requests the thumbnails. The response would
+//! still be HTTP 200, but the body would no longer be a complete JPEG:
+//! `createImageBitmap` rejects it, and the image worker posts nothing on that
+//! path, so the tile stays blank for good.
 //!
 //! Both halves are driven through HTTP: reader threads poll
 //! `/object/compressed/...` while the main thread re-indexes the album that
@@ -99,11 +98,10 @@ fn thumbnail_signature(path: &Path) -> Option<(std::time::SystemTime, u64)> {
 ///
 /// Both the signature and the bytes are still checked, because the assertion's
 /// purpose is that the round provably rewrote the file. Completeness has to be
-/// judged from the bytes, not the signature — `save_with_format` creates (and
-/// truncates) the destination *before* it encodes and flushes in chunks, so
-/// mid-write the signature can already differ while the file is empty or
-/// partial. A complete JPEG can only exist once the write finished, because the
-/// EOI marker is emitted last.
+/// judged from the bytes, not the signature — the encoder writes into a
+/// temporary file and renames it, so mid-write the destination signature can
+/// already differ while the file is empty or partial. A complete JPEG can only
+/// exist once the rename landed, because the EOI marker is emitted last.
 fn assert_round_rewrote_thumbnail(
     path: &Path,
     before: Option<(std::time::SystemTime, u64)>,
@@ -201,13 +199,13 @@ fn compressed_get_never_returns_a_torn_thumbnail_while_it_is_regenerated() {
         std::fs::create_dir_all(parent).expect("create photo directory");
     }
     // Just above the thumbnail target: `small_width_height` still scales this
-    // down to a 720×720 JPEG, so the write under test keeps its real size
+    // down to a 320×320 JPEG, so the write under test keeps its real size
     // while decoding stays cheap in a debug build.
     generate_batch(&[PhotoSpec {
         output: Some(photo_abs.to_string_lossy().into_owned()),
         format: Some("jpeg".into()),
-        width: Some(730),
-        height: Some(730),
+        width: Some(330),
+        height: Some(330),
         tags: None,
         exif_date: None,
         minimal: false,
