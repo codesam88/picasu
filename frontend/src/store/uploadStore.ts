@@ -6,6 +6,7 @@ import { useModalStore } from './modalStore'
 import { errorDisplay } from '@/script/utils/errorDisplay'
 import { refreshGalleryAfterMutation } from '@/script/hook/usePrefetch'
 import { IsolationId } from '@type/types'
+import router from '@/route/routes'
 
 /** Build the upload endpoint URL with the target album (if any). The
  * `auto_rename` policy is a global server setting now, so the client sends
@@ -172,9 +173,6 @@ export const useUploadStore = (isolationId: IsolationId) =>
           // Same grid reload as assign-album/batch-tag mutations; a failed
           // refresh must not flip the finished upload back to Canceled.
           try {
-            // The router module pulls in the whole page tree, so load it only
-            // when a refresh is actually needed.
-            const { default: router } = await import('@/route/routes')
             await refreshGalleryAfterMutation(isolationId, router.currentRoute.value)
           } catch {
             // No-op: the upload itself succeeded and is already toasted.
