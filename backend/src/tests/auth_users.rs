@@ -202,7 +202,7 @@ fn guest_share_prefetch_get_data_and_serving() {
         crate::router::auth::decode_typed(&asset_token, &validation).expect("decode asset token");
     let hash = asset_claims.hash.to_string();
     let resp = client
-        .get(format!("/object/compressed/{}/{}.jpg", &hash[0..2], hash))
+        .get(format!("/object/thumb/{}/{}.jpg", &hash[0..2], hash))
         .header(Header::new("x-album-id", album_id.clone()))
         .header(Header::new("x-share-id", share_id.clone()))
         .header(Header::new(

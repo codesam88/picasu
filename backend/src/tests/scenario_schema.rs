@@ -291,6 +291,8 @@ fn the_documented_response_assertion_forms_are_expressible() {
             { "serve_image_ok": "$photo" },
             { "thumb_exists": "$photo" },
             { "thumb_absent": "$photo" },
+            { "preview_exists": "$photo" },
+            { "preview_absent": "$photo" },
             { "file.contains": "a/photo.xmp", "text": "a_tag" }
         ]
     });

@@ -533,6 +533,12 @@
         },
         "thumb_absent": {
           "description": "Hash variable whose generated thumbnail must not exist."
+        },
+        "preview_exists": {
+          "description": "Hash variable whose generated preview must exist."
+        },
+        "preview_absent": {
+          "description": "Hash variable whose generated preview must not exist."
         }
       },
       "minProperties": 1,

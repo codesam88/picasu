@@ -5006,7 +5006,7 @@
     },
     "/put/regenerate-thumbnail-with-frame": {
       "put": {
-        "description": "The multipart body carries the `asset_id` and the `frame` file, and the\nframe is written to the asset's compressed-thumbnail path,\n`object/compressed/<first two characters of the asset id>/<asset_id>.jpg`,\noverwriting whatever was there. `thumbhash`, `phash` and `updatedAt` are\nrecomputed and flushed.\n\nCorner cases: the frame is written before the record is looked up, so a\nrequest naming an unknown id still leaves the file behind. The recomputed\nhashes are derived from the original file on disk rather than from the\nframe, and the stored dimensions, EXIF and `.albuminfo.xmp` sidecar are\nleft untouched.\n\nErrors: 400 malformed multipart body or an `asset_id` longer than 64 bytes —\n401 missing or invalid credentials; share tokens are not accepted —\n404 `asset_id` names no asset record — 405 read-only mode — 500 frame write,\ndecode, or storage failure.",
+        "description": "The multipart body carries the `asset_id` and the `frame` file. The frame is\ndecoded once and rendered into both content-addressed tiers,\n`object/thumb/<hash[0..2]>/<hash>.jpg` and\n`object/preview/<hash[0..2]>/<hash>.jpg`, overwriting whatever was there.\n`thumbhash`, `phash` and `updatedAt` are recomputed from the frame and\nflushed.\n\nCorner cases: the record is looked up and write-gated before the frame is\nrendered, so an unknown or unwritable id leaves the derivative files\nuntouched. The stored dimensions, EXIF and `.albuminfo.xmp` sidecar are left\nuntouched.\n\nErrors: 400 malformed multipart body or an `asset_id` longer than 64 bytes —\n401 missing or invalid credentials; share tokens are not accepted —\n404 `asset_id` names no asset record — 405 read-only mode — 500 frame decode,\nderivative write, or storage failure.",
         "operationId": "regenerate_thumbnail_with_frame",
         "requestBody": {
           "content": {
@@ -5046,7 +5046,7 @@
             "cookie_jwt": []
           }
         ],
-        "summary": "Replace an asset's compressed thumbnail with an uploaded frame.",
+        "summary": "Replace an asset's derivative tiers with an uploaded frame.",
         "tags": [
           "assets"
         ],
@@ -5071,7 +5071,7 @@
     },
     "/put/rotate-image": {
       "put": {
-        "description": "The compressed JPEG is loaded, rotated and written back, `width` and\n`height` are swapped, and `thumbhash` and `phash` are recomputed. The\naccumulated rotation (90°, 180°, 270°, then back to 0°) is persisted to the\nasset's XMP sidecar as `picasu:Rotation`, which is the source of truth a\nlater reindex reads to reproduce this display state. Each parent album's\n`updatedAt` is bumped before the records are flushed.\n\nCorner cases: only the compressed JPEG is re-rendered — the original file\nand its EXIF data are left as they were — so the rotation is a display-level\ntransform that accumulates across repeated calls. The original content hash\nis not recomputed.\n\nErrors: 400 an `asset_id` longer than 64 bytes, or an album or video — 401\nmissing or invalid credentials; share tokens are not accepted — 404\n`asset_id` names no asset record — 405 read-only mode — 500 decode,\nthumbnail write, XMP sidecar write, or storage failure.",
+        "description": "The viewer preview is loaded, rotated and re-rendered into both the thumb\nand preview tiers, `width` and `height` are swapped, and `thumbhash` and\n`phash` are recomputed from the rotated image. The accumulated rotation\n(90°, 180°, 270°, then back to 0°) is persisted to the asset's XMP sidecar\nas `picasu:Rotation`, which is the source of truth a later reindex reads to\nreproduce this display state. Each parent album's `updatedAt` is bumped\nbefore the records are flushed.\n\nCorner cases: only the derived JPEGs are re-rendered — the original file\nand its EXIF data are left as they were — so the rotation is a display-level\ntransform that accumulates across repeated calls. The original content hash\nis not recomputed.\n\nErrors: 400 an `asset_id` longer than 64 bytes, or an album or video — 401\nmissing or invalid credentials; share tokens are not accepted — 404\n`asset_id` names no asset record — 405 read-only mode — 500 decode,\nderivative write, XMP sidecar write, or storage failure.",
         "operationId": "rotate_image",
         "requestBody": {
           "content": {

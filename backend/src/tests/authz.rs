@@ -305,7 +305,7 @@ fn media_responses_are_not_shared_cacheable() {
     let claims: crate::router::auth::ClaimsAsset =
         crate::router::auth::decode_typed(&asset_token, &validation).expect("decode asset token");
     let hash = claims.hash.to_string();
-    for tier in ["compressed", "thumb", "preview"] {
+    for tier in ["thumb", "preview"] {
         let resp = client
             .get(format!("/object/{tier}/{}/{}.jpg", &hash[0..2], hash))
             .header(Header::new("x-album-id", album.clone()))
@@ -981,11 +981,7 @@ fn b5_bob_cannot_serve_alices_personal_asset() {
 
     let bob_cookie = crate::tests::bootstrap::cookie("bob", false);
     let resp = client
-        .get(format!(
-            "/object/compressed/{}/{}.jpg",
-            &hash_str[..2],
-            hash_str
-        ))
+        .get(format!("/object/thumb/{}/{}.jpg", &hash_str[..2], hash_str))
         .cookie(bob_cookie)
         .header(Header::new("Authorization", format!("Bearer {token}")))
         .dispatch();
@@ -997,11 +993,7 @@ fn b5_bob_cannot_serve_alices_personal_asset() {
 
     let alice_cookie = crate::tests::bootstrap::cookie("alice", false);
     let resp = client
-        .get(format!(
-            "/object/compressed/{}/{}.jpg",
-            &hash_str[..2],
-            hash_str
-        ))
+        .get(format!("/object/thumb/{}/{}.jpg", &hash_str[..2], hash_str))
         .cookie(alice_cookie)
         .header(Header::new("Authorization", format!("Bearer {token}")))
         .dispatch();
@@ -1026,11 +1018,7 @@ fn b5_share_holder_serves_share_album_image() {
     let hash_str = claims.hash.to_string();
 
     let resp = client
-        .get(format!(
-            "/object/compressed/{}/{}.jpg",
-            &hash_str[..2],
-            hash_str
-        ))
+        .get(format!("/object/thumb/{}/{}.jpg", &hash_str[..2], hash_str))
         .header(Header::new("x-album-id", album.clone()))
         .header(Header::new("x-share-id", share.clone()))
         .header(Header::new(

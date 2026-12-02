@@ -398,7 +398,7 @@ fn dupe_group_asset_id(client: &Client, hash: &str) -> String {
 /// claim has to equal the hash in the path (`GuardHash`). The harness mints that
 /// token instead of walking prefetch/get-data for it, because a scenario
 /// binding a bare `id_as` has a hash and no asset id to look the asset up by,
-/// and token issuance is what `token_hash_compressed_serving.yaml` covers.
+/// and token issuance is what `token_hash_thumb_serving.yaml` covers.
 ///
 /// Status alone is not enough: a handler can answer 200 with an error page. The
 /// content type and the JPEG magic are therefore part of the assertion.
@@ -468,6 +468,24 @@ fn assert_serves_image(client: &Client, photo_var: &str, vars: &HashMap<String, 
     }
 }
 
+/// Resolve a scenario's content-hash variable to a derivative file path.
+fn derivative_path(
+    vars: &HashMap<String, String>,
+    key: &str,
+    photo_var: &str,
+    directory: &str,
+) -> std::path::PathBuf {
+    let bare = photo_var.trim_start_matches('$');
+    let hash = vars
+        .get(bare)
+        .unwrap_or_else(|| panic!("{key}: unknown var {photo_var}"));
+    let prefix = &hash[..2];
+    DATA_PATH
+        .get()
+        .expect("DATA_PATH set")
+        .join(format!("object/{directory}/{prefix}/{hash}.jpg"))
+}
+
 fn check_file_and_serve_assertions(
     then_items: &[Value],
     data: &Path,
@@ -482,36 +500,32 @@ fn check_file_and_serve_assertions(
             let path = image_home_path(file_path, "file_absent", data, vars);
             assert!(!path.exists(), "file should be absent: {}", path.display());
         } else if let Some(photo_var) = item["thumb_absent"].as_str() {
-            let bare = photo_var.trim_start_matches('$');
-            let hash = vars
-                .get(bare)
-                .unwrap_or_else(|| panic!("thumb_absent: unknown var {photo_var}"));
-            let prefix = &hash[..2];
-            let thumb = DATA_PATH
-                .get()
-                .expect("DATA_PATH set")
-                // Deletion currently removes the legacy compressed JPEG; the
-                // thumb tier is removed once deletion covers both tiers.
-                .join(format!("object/compressed/{prefix}/{hash}.jpg"));
+            let thumb = derivative_path(vars, "thumb_absent", photo_var, "thumb");
             assert!(
                 !thumb.exists(),
                 "thumbnail should be absent: {}",
                 thumb.display()
             );
         } else if let Some(photo_var) = item["thumb_exists"].as_str() {
-            let bare = photo_var.trim_start_matches('$');
-            let hash = vars
-                .get(bare)
-                .unwrap_or_else(|| panic!("thumb_exists: unknown var {photo_var}"));
-            let prefix = &hash[..2];
-            let thumb = DATA_PATH
-                .get()
-                .expect("DATA_PATH set")
-                .join(format!("object/thumb/{prefix}/{hash}.jpg"));
+            let thumb = derivative_path(vars, "thumb_exists", photo_var, "thumb");
             assert!(
                 thumb.exists(),
                 "thumbnail should exist: {}",
                 thumb.display()
+            );
+        } else if let Some(photo_var) = item["preview_absent"].as_str() {
+            let preview = derivative_path(vars, "preview_absent", photo_var, "preview");
+            assert!(
+                !preview.exists(),
+                "preview should be absent: {}",
+                preview.display()
+            );
+        } else if let Some(photo_var) = item["preview_exists"].as_str() {
+            let preview = derivative_path(vars, "preview_exists", photo_var, "preview");
+            assert!(
+                preview.exists(),
+                "preview should exist: {}",
+                preview.display()
             );
         } else if let Some(photo_var) = item["serve_image_ok"].as_str() {
             assert_serves_image(client, photo_var, vars);
