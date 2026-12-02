@@ -34,6 +34,8 @@ class RealMatrixDerivations(unittest.TestCase):
                 ("POST", "/get/prefetch"),
                 ("GET", "/get/config"),
                 ("GET", "/object/compressed/{file_path}"),
+                ("GET", "/object/preview/{file_path}"),
+                ("GET", "/object/thumb/{file_path}"),
                 ("GET", "/object/imported/{file_path}"),
                 ("POST", "/post/renew-timestamp-token"),
             },

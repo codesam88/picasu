@@ -10124,6 +10124,406 @@ To perform this operation, you must be authenticated by means of one of the foll
 album_id & share_id, cookie_jwt, bearer_token
 </aside>
 
+## Serve the viewer preview of a hashed asset.
+
+<a id="opIdpreview_file"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /object/preview/{file_path} \
+  -H 'Accept: application/json' \
+  -H 'x-album-id: API_KEY' \
+  -H 'x-share-id: API_KEY'
+
+```
+
+```http
+GET /object/preview/{file_path} HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json',
+  'x-album-id':'API_KEY',
+  'x-share-id':'API_KEY'
+};
+
+fetch('/object/preview/{file_path}',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json',
+  'x-album-id' => 'API_KEY',
+  'x-share-id' => 'API_KEY'
+}
+
+result = RestClient.get '/object/preview/{file_path}',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json',
+  'x-album-id': 'API_KEY',
+  'x-share-id': 'API_KEY'
+}
+
+r = requests.get('/object/preview/{file_path}', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+    'x-album-id' => 'API_KEY',
+    'x-share-id' => 'API_KEY',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/object/preview/{file_path}', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/object/preview/{file_path}");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+        "x-album-id": []string{"API_KEY"},
+        "x-share-id": []string{"API_KEY"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/object/preview/{file_path}", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /object/preview/{file_path}`
+
+Resolves the requested path under `DATA_HOME/object/preview` and serves the
+`.jpg` file in a single response.
+
+Corner cases: one image-serving token authorizes exactly one file — its `hash`
+claim must equal the id in the last path segment. Any extension other than
+`.jpg`, and a path without an extension, are rejected as invalid input.
+
+Errors: 400 unsupported or missing file extension — 401 no valid admin or
+share credentials, or no image-serving token for this file — 500 the preview
+could not be opened.
+
+<h3 id="serve-the-viewer-preview-of-a-hashed-asset.-parameters">Parameters</h3>
+
+| Name      | In   | Type   | Required | Description                                                                 |
+| --------- | ---- | ------ | -------- | --------------------------------------------------------------------------- |
+| file_path | path | string | true     | Path of the file below DATA_HOME/object/preview; the extension must be .jpg |
+
+> Example responses
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="serve-the-viewer-preview-of-a-hashed-asset.-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Viewer preview                                                                             | None                                        |
+| 400    | [Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)           | Invalid input                                                                              | None                                        |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 404    | [Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)             | Not found                                                                                  | None                                        |
+| 422    | [Unprocessable Entity](https://tools.ietf.org/html/rfc2518#section-10.3)   | Unprocessable entity                                                                       | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+album_id & share_id, cookie_jwt, bearer_token
+</aside>
+
+## Serve the grid thumbnail of a hashed asset.
+
+<a id="opIdthumb_file"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /object/thumb/{file_path} \
+  -H 'Accept: application/json' \
+  -H 'x-album-id: API_KEY' \
+  -H 'x-share-id: API_KEY'
+
+```
+
+```http
+GET /object/thumb/{file_path} HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json',
+  'x-album-id':'API_KEY',
+  'x-share-id':'API_KEY'
+};
+
+fetch('/object/thumb/{file_path}',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json',
+  'x-album-id' => 'API_KEY',
+  'x-share-id' => 'API_KEY'
+}
+
+result = RestClient.get '/object/thumb/{file_path}',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json',
+  'x-album-id': 'API_KEY',
+  'x-share-id': 'API_KEY'
+}
+
+r = requests.get('/object/thumb/{file_path}', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+    'x-album-id' => 'API_KEY',
+    'x-share-id' => 'API_KEY',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/object/thumb/{file_path}', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/object/thumb/{file_path}");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+        "x-album-id": []string{"API_KEY"},
+        "x-share-id": []string{"API_KEY"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/object/thumb/{file_path}", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /object/thumb/{file_path}`
+
+Resolves the requested path under `DATA_HOME/object/thumb` and serves the
+`.jpg` file in a single response.
+
+Corner cases: one image-serving token authorizes exactly one file — its `hash`
+claim must equal the id in the last path segment. Any extension other than
+`.jpg`, and a path without an extension, are rejected as invalid input.
+
+Errors: 400 unsupported or missing file extension — 401 no valid admin or
+share credentials, or no image-serving token for this file — 500 the thumbnail
+could not be opened.
+
+<h3 id="serve-the-grid-thumbnail-of-a-hashed-asset.-parameters">Parameters</h3>
+
+| Name      | In   | Type   | Required | Description                                                               |
+| --------- | ---- | ------ | -------- | ------------------------------------------------------------------------- |
+| file_path | path | string | true     | Path of the file below DATA_HOME/object/thumb; the extension must be .jpg |
+
+> Example responses
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="serve-the-grid-thumbnail-of-a-hashed-asset.-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Grid thumbnail                                                                             | None                                        |
+| 400    | [Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)           | Invalid input                                                                              | None                                        |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 404    | [Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)             | Not found                                                                                  | None                                        |
+| 422    | [Unprocessable Entity](https://tools.ietf.org/html/rfc2518#section-10.3)   | Unprocessable entity                                                                       | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+album_id & share_id, cookie_jwt, bearer_token
+</aside>
+
 <h1 id="picasu-timeline">timeline</h1>
 
 Grid/list data: prefetch, rows, scrollbar, tag list, export

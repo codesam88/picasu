@@ -5,8 +5,8 @@ edit by hand.
 
 ## Summary
 
-- Operations: 80
-- Modeled: 55
+- Operations: 82
+- Modeled: 57
 - Public: 3
 - Unmodeled (page shells): 25
 
@@ -84,6 +84,8 @@ edit by hand.
 | `GET /get/users`                            | `list_users_handler`              | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `GET /object/compressed/{file_path}`        | `compressed_file`                 | any(admin, user, share) | session, share, asset | —     | —                                       | GuardPresenter, GuardHash            | read    |
 | `GET /object/imported/{file_path}`          | `imported_file`                   | any(admin, user, share) | session, share, asset | —     | —                                       | GuardPresenter, GuardHashOriginal    | read    |
+| `GET /object/preview/{file_path}`           | `preview_file`                    | any(admin, user, share) | session, share, asset | —     | —                                       | GuardPresenter, GuardHash            | read    |
+| `GET /object/thumb/{file_path}`             | `thumb_file`                      | any(admin, user, share) | session, share, asset | —     | —                                       | GuardPresenter, GuardHash            | read    |
 | `POST /post/admin/config/disable-read-only` | `disable_read_only_handler`       | admin                   | session               | —     | —                                       | GuardAdmin, GuardReauth              | manage  |
 | `POST /post/config/auth-key/reset`          | `reset_auth_key_handler`          | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate              | manage  |
 | `POST /post/create_dir_album`               | `create_dir_album`                | any(admin, user)        | session               | —     | —                                       | GuardUser, GuardMutate               | write   |

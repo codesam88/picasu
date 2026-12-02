@@ -230,20 +230,22 @@ fn snapshot_token_is_rejected_where_an_asset_token_is_required() {
     let (share, _) = create_share(&client, &album, true, true);
     let (_, snapshot_token, _) = prefetch_as_share(&client, &album, &share, Some(&asset));
 
-    let resp = client
-        .get(format!("/object/compressed/aa/{asset}.jpg"))
-        .header(Header::new("x-album-id", album.clone()))
-        .header(Header::new("x-share-id", share.clone()))
-        .header(Header::new(
-            "Authorization",
-            format!("Bearer {snapshot_token}"),
-        ))
-        .dispatch();
-    assert_eq!(
-        resp.status(),
-        Status::Unauthorized,
-        "a ClaimsSnapshot must not satisfy GuardHash"
-    );
+    for tier in ["compressed", "thumb", "preview"] {
+        let resp = client
+            .get(format!("/object/{tier}/aa/{asset}.jpg"))
+            .header(Header::new("x-album-id", album.clone()))
+            .header(Header::new("x-share-id", share.clone()))
+            .header(Header::new(
+                "Authorization",
+                format!("Bearer {snapshot_token}"),
+            ))
+            .dispatch();
+        assert_eq!(
+            resp.status(),
+            Status::Unauthorized,
+            "a ClaimsSnapshot must not satisfy GuardHash on {tier}"
+        );
+    }
 }
 
 // ── F10: query-string bearer and shared-cache headers ─────────────────────
@@ -303,24 +305,26 @@ fn media_responses_are_not_shared_cacheable() {
     let claims: crate::router::auth::ClaimsAsset =
         crate::router::auth::decode_typed(&asset_token, &validation).expect("decode asset token");
     let hash = claims.hash.to_string();
-    let resp = client
-        .get(format!("/object/compressed/{}/{}.jpg", &hash[0..2], hash))
-        .header(Header::new("x-album-id", album))
-        .header(Header::new("x-share-id", share))
-        .header(Header::new(
-            "Authorization",
-            format!("Bearer {asset_token}"),
-        ))
-        .dispatch();
-    assert_eq!(resp.status(), Status::Ok, "media serving");
-    let cache_control = resp
-        .headers()
-        .get_one("Cache-Control")
-        .expect("Cache-Control on media responses");
-    assert!(
-        cache_control.contains("private") && !cache_control.contains("public"),
-        "media must be private for shared caches, got {cache_control}"
-    );
+    for tier in ["compressed", "thumb", "preview"] {
+        let resp = client
+            .get(format!("/object/{tier}/{}/{}.jpg", &hash[0..2], hash))
+            .header(Header::new("x-album-id", album.clone()))
+            .header(Header::new("x-share-id", share.clone()))
+            .header(Header::new(
+                "Authorization",
+                format!("Bearer {asset_token}"),
+            ))
+            .dispatch();
+        assert_eq!(resp.status(), Status::Ok, "media serving on {tier}");
+        let cache_control = resp
+            .headers()
+            .get_one("Cache-Control")
+            .expect("Cache-Control on media responses");
+        assert!(
+            cache_control.contains("private") && !cache_control.contains("public"),
+            "media must be private for shared caches on {tier}, got {cache_control}"
+        );
+    }
 }
 
 // ── original serving requires allow_original ──────────────────────────────

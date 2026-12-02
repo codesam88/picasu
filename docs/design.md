@@ -59,10 +59,16 @@ The distinction between these operations is important:
 
 The backend manages metadata and thumbnails in `STATE_HOME`, and writes
 user-authored photo metadata back to the repository as sidecar XMP files.
-Moving or copying a photo moves or copies its sidecar with it. `.albuminfo` is
-an optional, app-specific helper stored next to a directory; it customizes the
-presentation of that folder but does not define the folder, its membership, or
-its identity. Losing or rebuilding `.albuminfo` must not lose photos.
+Derived JPEGs are content-addressed under `STATE_HOME/object/`: grid
+thumbnails in `thumb/<hash[0..2]>/<hash>.jpg` (short side 320) and viewer
+previews in `preview/<hash[0..2]>/<hash>.jpg` (short side 1080, no upscale).
+Videos keep their compressed stream in `compressed/<hash[0..2]>/<hash>.mp4`; a
+legacy JPEG thumbnail is also written under `compressed/` for the pre-tier
+serving route. Moving or copying a photo moves or copies its sidecar with it.
+`.albuminfo` is an optional, app-specific helper stored next to a directory;
+it customizes the presentation of that folder but does not define the folder,
+its membership, or its identity. Losing or rebuilding `.albuminfo` must not
+lose photos.
 
 User state that the filesystem cannot express on its own — today the trash
 flag — is a managed property in the sidecar (`picasu:Trashed`, alongside the
