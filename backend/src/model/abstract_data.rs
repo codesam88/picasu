@@ -456,7 +456,6 @@ impl AbstractData {
     }
 
     /// Grid thumbnail path: `object/thumb/<hash[0..2]>/<hash>.jpg`.
-    #[allow(dead_code)] // no production caller yet
     pub fn thumb_path(&self) -> PathBuf {
         match self {
             AbstractData::Image(_) | AbstractData::Video(_) => {
@@ -476,30 +475,20 @@ impl AbstractData {
         }
     }
 
+    /// Legacy single-thumbnail path: `object/compressed/<hash[0..2]>/<hash>.jpg`
+    /// for both images and videos.
+    pub fn legacy_thumbnail_path(&self) -> PathBuf {
+        match self {
+            AbstractData::Image(_) | AbstractData::Video(_) => {
+                self.hashed_object_path("object/compressed", "jpg")
+            }
+            AbstractData::Album(_) => PathBuf::new(),
+        }
+    }
+
     /// Get the compressed path
     pub fn compressed_path(&self) -> PathBuf {
         PathBuf::from(self.compressed_path_string())
-    }
-
-    /// Get the thumbnail path
-    pub fn thumbnail_path(&self) -> String {
-        let hash = self.hash();
-        crate::storage::files::get_data_path()
-            .join(format!(
-                "object/compressed/{}/{}.jpg",
-                &hash.as_str()[0..2],
-                hash
-            ))
-            .to_string_lossy()
-            .into_owned()
-    }
-
-    /// Get the parent directory of the compressed path
-    pub fn compressed_path_parent(&self) -> PathBuf {
-        self.compressed_path()
-            .parent()
-            .expect("Path::new(&output_file_path_string).parent() fail")
-            .to_path_buf()
     }
 
     /// Get mutable access to the path *slot* itself for media records
