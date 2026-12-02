@@ -1,5 +1,6 @@
 import { IsolationId } from '@type/types'
 import { defineStore } from 'pinia'
+import { THUMBNAIL_HEIGHT_DEFAULT, snapThumbnailHeight } from '@/script/utils/rowHeight'
 import {
   storeSubRowHeightScale,
   getSubRowHeightScale,
@@ -44,7 +45,7 @@ export const useConstStore = (isolationId: IsolationId) =>
       disableImg: boolean
       onConflict: OnConflictMode
     } => ({
-      subRowHeightScale: 250,
+      subRowHeightScale: THUMBNAIL_HEIGHT_DEFAULT,
       showInfo: false,
       concurrencyNumber: Math.max(Math.floor(navigator.hardwareConcurrency / 2), 1),
       // default: false
@@ -68,14 +69,19 @@ export const useConstStore = (isolationId: IsolationId) =>
       },
 
       async updateSubRowHeightScale(value: number): Promise<void> {
-        this.subRowHeightScale = value
-        await storeSubRowHeightScale(value)
+        const snapped = snapThumbnailHeight(value)
+        this.subRowHeightScale = snapped
+        await storeSubRowHeightScale(snapped)
       },
 
       async loadSubRowHeightScale(): Promise<void> {
         const storedValue = await getSubRowHeightScale()
         if (storedValue !== null) {
-          this.subRowHeightScale = storedValue
+          const snapped = snapThumbnailHeight(storedValue)
+          this.subRowHeightScale = snapped
+          if (snapped !== storedValue) {
+            await storeSubRowHeightScale(snapped)
+          }
         }
       },
 
