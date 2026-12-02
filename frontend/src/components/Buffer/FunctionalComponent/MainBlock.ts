@@ -5,6 +5,8 @@ import { FunctionalComponent, h, PropType } from 'vue'
 import ChipsContainer from './ChipsContainer'
 import SmallImageContainer from './SmallImageContainer'
 import ThumbhashImage from './ThumbhashImage'
+import AlbumFolderPlaceholder from './AlbumFolderPlaceholder'
+import { coverServingIds } from '@utils/getter'
 import { useConstStore } from '@/store/constStore'
 
 interface MainBlockProps {
@@ -28,6 +30,24 @@ const MainBlock: FunctionalComponent<MainBlockProps> = (props) => {
   }
 
   const chips = []
+
+  // An album with neither a resolvable cover nor a thumbhash has no image to
+  // show; mark the grey placeholder as a folder so the tile is identifiable.
+  const hasCover =
+    abstractData.type === 'album' &&
+    coverServingIds(abstractData.cover, abstractData.coverHash) !== null
+  const hasThumbhash = typeof abstractData.thumbhashUrl === 'string'
+
+  if (abstractData.type === 'album' && !hasCover && !hasThumbhash) {
+    chips.push(
+      h(AlbumFolderPlaceholder, {
+        sizePx: Math.round(
+          Math.min(props.displayElement.displayWidth, props.displayElement.displayHeight) * 0.45
+        )
+      })
+    )
+  }
+
   chips.push(
     h(ChipsContainer, {
       abstractData: abstractData,
