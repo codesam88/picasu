@@ -49,4 +49,10 @@ describe('coverServingIds', () => {
     expect(coverServingIds('cover_asset_1', null)).toBeNull()
     expect(coverServingIds('cover_asset_1', undefined)).toBeNull()
   })
+
+  test('returns null when either piece is an empty string', () => {
+    expect(coverServingIds('', 'cover_blake3_hash')).toBeNull()
+    expect(coverServingIds('cover_asset_1', '')).toBeNull()
+    expect(coverServingIds('', '')).toBeNull()
+  })
 })

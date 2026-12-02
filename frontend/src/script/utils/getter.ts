@@ -129,14 +129,14 @@ export function extractServingIdFromPath(path: string): string | null {
  * `hash` is the cover's content hash — the segment of the content-addressed
  * compressed URL and the value `GuardHash` checks against the serving token's
  * `hash` claim. `assetId` is the cover asset's identity — the blob-cache key
- * and the token-store key. Returns `null` when either piece is missing; never
- * falls back to the asset id for the hash slot.
+ * and the token-store key. Returns `null` when either piece is missing or
+ * empty; never falls back to the asset id for the hash slot.
  */
 export function coverServingIds(
   cover: string | null | undefined,
   coverHash: string | null | undefined
 ): { hash: string; assetId: string } | null {
-  if (cover == null || coverHash == null) return null
+  if (cover == null || cover === '' || coverHash == null || coverHash === '') return null
   return { hash: coverHash, assetId: cover }
 }
 
