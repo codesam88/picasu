@@ -115,11 +115,12 @@ impl From<&Share> for ShareInfo {
 /// `shareList` share definitions, `dirPath` and `parentAlbumId`.
 ///
 /// Corner cases: `dirPath` is reported relative to the configured `imagePath`
-/// so clients never handle the absolute library location, falling back to the
-/// absolute path for albums outside that root; `parentAlbumId` names the direct
-/// parent directory album and is `null` for top-level dir albums and all
-/// manually created albums. Share entries carry `hasPassword` presence only —
-/// the stored password is never returned by an album read. Each album's
+/// (or `users_home` for personal albums); albums outside both roots have a
+/// null `dirPath` so no host absolute path crosses the API. `parentAlbumId`
+/// names the direct parent directory album and is `null` for top-level dir
+/// albums and all manually created albums. Share entries carry `hasPassword`
+/// presence only — the stored password is never returned by an album read.
+/// Each album's
 /// `shareList` is scoped to the caller: only shares they created are listed
 /// (see [`crate::storage::db::share_visible_to`]).
 ///
@@ -210,7 +211,7 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                         .map_or_else(|| dir.clone(), |rel| rel.to_string_lossy().into_owned());
                     (Some("global".to_string()), None, Some(rel))
                 }
-                _ => (None, None, Some(album.metadata.dir_path.clone())),
+                _ => (None, None, None),
             };
 
             album_info_list.push(AlbumInfo {

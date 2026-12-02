@@ -16,6 +16,7 @@ use crate::process::hash::generate_random_hash;
 use crate::storage::db::ASSET_BY_ID;
 use crate::storage::db::METADATA_TABLE;
 use crate::storage::db::TREE;
+use crate::storage::files::{get_resolved_image_home, users_dir_for};
 use redb::ReadableTable;
 
 /// Mutex wrapper for `DIR_ALBUM_CACHE` that registers acquisitions with the
@@ -170,6 +171,14 @@ pub fn get_album_id_for_dir(dir_path: &Path) -> Option<ArrayString<64>> {
 /// Return the directory path corresponding to `album_id`, or `None` if it is
 /// not a filesystem-hierarchy album (or has not been loaded into the cache yet).
 pub fn get_dir_path_for_album(album_id: ArrayString<64>) -> Option<PathBuf> {
+    // Synthetic roots have no DB record; resolve them directly.
+    let s = album_id.as_str();
+    if s == "root:shared" {
+        return get_resolved_image_home();
+    }
+    if let Some(seg) = s.strip_prefix("root:personal:") {
+        return users_dir_for(seg).ok();
+    }
     DIR_ALBUM_CACHE.lock().iter().find_map(|(path, &id)| {
         if id == album_id {
             Some(path.clone())
@@ -177,6 +186,24 @@ pub fn get_dir_path_for_album(album_id: ArrayString<64>) -> Option<PathBuf> {
             None
         }
     })
+}
+
+/// Resolve an album id (including synthetic root ids) to its directory.
+/// `caller` is the authenticated user id, used for the bare `root:personal`
+/// form (the caller's own personal root). Foreign personal roots resolve to
+/// their owner's directory and are refused by `write_gate`/`visible_to`.
+pub fn resolve_album_dir_str(album_id: &str, caller: &str) -> Option<PathBuf> {
+    if album_id == "root:shared" {
+        return get_resolved_image_home();
+    }
+    if album_id == "root:personal" {
+        return users_dir_for(caller).ok();
+    }
+    if let Some(seg) = album_id.strip_prefix("root:personal:") {
+        return users_dir_for(seg).ok();
+    }
+    let id: ArrayString<64> = album_id.parse().ok()?;
+    get_dir_path_for_album(id)
 }
 
 /// Remove a single directory album entry from `DIR_ALBUM_CACHE`.

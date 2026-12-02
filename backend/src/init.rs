@@ -111,12 +111,19 @@ pub fn initialize_folder() {
     std::fs::create_dir_all(data_home.join("object/compressed"))
         .expect("failed to create object/compressed directory");
 
-    // Pre-create image root and uploads directory from config
+    // Pre-create image root and uploads directory from config. The upload
+    // folder may be tagged (`global/...` or `personal/<segment>/...`) or a
+    // legacy untagged path relative to IMAGE_HOME; resolve against the current
+    // homes so a home move only needs config.toml + restart.
     if let Some(ref root) = image_home {
         info!("Creating image root: {}", root.display());
         std::fs::create_dir_all(root).expect("failed to create image root directory");
-        std::fs::create_dir_all(root.join(&upload_folder))
-            .expect("failed to create upload folder directory");
+    }
+    if let Some(ref root) = users_home {
+        std::fs::create_dir_all(root).expect("failed to create users root directory");
+    }
+    if let Ok(target) = crate::storage::files::resolve_upload_folder(&upload_folder) {
+        std::fs::create_dir_all(&target).expect("failed to create upload folder directory");
     }
 
     // Sweep stale upload crash residue from configured roots only.

@@ -273,13 +273,40 @@ impl Expression {
                 })
             }
             Expression::ParentAlbum(parent_id) => {
-                Box::new(move |abstract_data: &AbstractData| match abstract_data {
-                    AbstractData::Album(alb) => {
-                        crate::process::dir_album::get_parent_album_id(std::path::Path::new(
-                            &alb.metadata.dir_path,
-                        )) == Some(parent_id)
+                // Synthetic root ids have no album record; resolve them to
+                // their directory and match by directory identity, so the
+                // result does not depend on whether a root record happens to
+                // exist or on stored path forms. A relative album dir is read
+                // against the queried root itself, an absolute one as-is.
+                let synthetic_root: Option<std::path::PathBuf> = {
+                    let pid = parent_id.as_str();
+                    if pid == "root:shared" {
+                        crate::storage::files::get_resolved_image_home()
+                    } else if let Some(seg) = pid.strip_prefix("root:personal:") {
+                        crate::storage::files::users_dir_for(seg).ok()
+                    } else {
+                        None
                     }
+                };
+                Box::new(move |abstract_data: &AbstractData| match abstract_data {
                     AbstractData::Image(_) | AbstractData::Video(_) => false,
+                    AbstractData::Album(alb) => {
+                        if let Some(root_dir) = synthetic_root.clone() {
+                            let p = std::path::Path::new(&alb.metadata.dir_path);
+                            let parent = if p.is_absolute() {
+                                p.parent().map(std::path::Path::to_path_buf)
+                            } else if p.as_os_str().is_empty() {
+                                None
+                            } else {
+                                root_dir.join(p).parent().map(std::path::Path::to_path_buf)
+                            };
+                            parent.is_some_and(|par| par == root_dir)
+                        } else {
+                            crate::process::dir_album::get_parent_album_id(std::path::Path::new(
+                                &alb.metadata.dir_path,
+                            )) == Some(parent_id)
+                        }
+                    }
                 })
             }
             Expression::Any(any_identifier) => {

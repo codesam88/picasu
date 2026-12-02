@@ -2,7 +2,7 @@ use arrayvec::ArrayString;
 use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
 /// The kind of asset: image, video, or album.
@@ -145,19 +145,30 @@ impl AssetRecord {
 /// - Converts to absolute path.
 /// - Resolves `.` and `..` components without following symlinks.
 /// - Preserves the trailing component exactly.
-#[allow(dead_code)]
 pub fn canonicalize_path(path: &Path, image_home: &Path) -> PathBuf {
-    let abs = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        image_home.join(path)
-    };
-    abs.clean()
+    if path.is_absolute() {
+        return path.clean();
+    }
+    // Resolve relative to `image_home`, clamping `..` so the result can never
+    // escape the owning root (containment check).
+    let base = image_home.clean();
+    let mut current = base.clone();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if current != base {
+                    current.pop();
+                }
+            }
+            other => current.push(other.as_os_str()),
+        }
+    }
+    current
 }
 
 /// Extension trait for path cleaning (resolves `.` and `..` without following
 /// symlinks).
-#[allow(dead_code)]
 trait PathClean {
     fn clean(&self) -> PathBuf;
 }

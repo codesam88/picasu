@@ -177,16 +177,20 @@ fn filter_items(
                                 return false;
                             }
                             // MyAlbums view: when the query selects root albums and the
-                            // caller opted into personal items, drop global roots so only
-                            // the caller's own personal roots remain. Ownership scoping
-                            // already happens in `row_visible`, so this only removes the
-                            // public-tree roots.
-                            if personal_only_roots
-                                && let Some(path) = ad.visibility_path()
-                                && crate::storage::files::classify_path(&path)
-                                    == crate::storage::files::PathClassification::Public
-                            {
-                                return false;
+                            // caller opted into personal items, keep only the caller's own
+                            // personal roots. Drop every other root (global/public,
+                            // outside/empty-path, the users root, and other users'
+                            // personal roots) so a global folder such as the default
+                            // `uploads` directory can never leak into /my-albums.
+                            if personal_only_roots && let Some(path) = ad.visibility_path() {
+                                let keep = matches!(
+                                    crate::storage::files::classify_path(&path),
+                                    crate::storage::files::PathClassification::Personal { owner }
+                                        if owner == caller_id
+                                );
+                                if !keep {
+                                    return false;
+                                }
                             }
                             filter_fn(ad)
                         })

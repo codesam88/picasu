@@ -2,9 +2,7 @@ use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::openapi_components::Unauthorized;
 
 use crate::model::asset::AssetRecord;
-use crate::process::dir_album::{
-    get_dir_path_for_album, get_parent_album_id, rewrite_dir_album_cache_prefix,
-};
+use crate::process::dir_album::{get_parent_album_id, rewrite_dir_album_cache_prefix};
 use crate::process::sanitize::find_unique_path;
 use crate::router::auth::GuardMutate;
 use crate::router::auth::GuardUser;
@@ -128,7 +126,7 @@ pub async fn assign_album(
     let on_conflict = data.on_conflict;
 
     // Resolve album's directory from the in-memory cache.
-    let album_dir = get_dir_path_for_album(album_id)
+    let album_dir = crate::process::dir_album::resolve_album_dir_str(album_id.as_str(), &caller)
         .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Album not found in dir cache"))?;
 
     if !album_dir.is_dir() {

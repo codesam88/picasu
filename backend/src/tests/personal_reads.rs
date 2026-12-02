@@ -519,3 +519,75 @@ fn b3_alice_reads_own_personal_metadata_ok() {
         "own tag missing: {tag_strs:?}"
     );
 }
+
+#[test]
+fn my_albums_excludes_global_uploads() {
+    let _guard = lock();
+    let client = setup_image_home();
+    let _users_home = enable_users_home();
+    seed("read-a", false, None);
+
+    let image_home = crate::tests::bootstrap::test_image_home();
+    std::fs::create_dir_all(image_home.join("uploads")).expect("uploads dir");
+
+    crate::tasks::actor::album_index::index_album_with_root("/", false, None)
+        .expect("index accepted");
+    wait_for_index_completion();
+
+    let filter = serde_json::json!({
+        "And": [
+            {"ExtType": "album"},
+            {"Trashed": false},
+            {"RootAlbum": true}
+        ]
+    });
+
+    let resp = client
+        .post("/get/prefetch?include_personal=true")
+        .cookie(cookie("read-a", false))
+        .header(ContentType::JSON)
+        .body(filter.to_string())
+        .dispatch();
+    assert_eq!(resp.status(), Status::Ok, "prefetch");
+    let body: Value = resp.into_json().expect("prefetch json");
+    let ts = body["prefetch"]["timestamp"].as_i64().expect("ts");
+    let token = body["token"].as_str().expect("token").to_string();
+    let n = body["prefetch"]["dataLength"].as_u64().expect("n");
+
+    let data_resp = client
+        .get(format!("/get/get-data?timestamp={ts}&start=0&end={n}"))
+        .cookie(cookie("read-a", false))
+        .header(rocket::http::Header::new(
+            "Authorization",
+            format!("Bearer {token}"),
+        ))
+        .dispatch();
+    assert_eq!(data_resp.status(), Status::Ok, "get-data");
+    let rows: Value = data_resp.into_json().expect("data json");
+
+    if let Some(arr) = rows.as_array() {
+        for row in arr {
+            let title = row["abstractData"]["title"].as_str().unwrap_or("");
+            let dir_path = row["abstractData"]["dirPath"].as_str().unwrap_or("");
+            assert_ne!(title, "Uploads", "global uploads leaked: {row}");
+            assert!(
+                !dir_path.ends_with("/uploads") && dir_path != "uploads",
+                "uploads path leaked: {dir_path}"
+            );
+        }
+    }
+
+    assert!(
+        n <= 1,
+        "/my-albums returned {n} rows, expected only own personal root"
+    );
+
+    {
+        let mut c = crate::model::config::APP_CONFIG
+            .get()
+            .expect("cfg")
+            .write()
+            .expect("lock");
+        c.users_home = None;
+    }
+}

@@ -1,3 +1,4 @@
+use crate::error::{AppError, ErrorKind};
 use directories::ProjectDirs;
 use log::{error, info};
 use std::path::PathBuf;
@@ -387,9 +388,181 @@ where
     Ok(())
 }
 
+/// Parsed upload-folder target: which root it lives under and the relative
+/// path beneath that root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UploadFolderTarget {
+    Global { rel: String },
+    Personal { segment: String, rel: String },
+}
+
+/// Parse the stored `uploadFolder` string into its root + relative path.
+/// Tagged forms: `global/<rel>` and `personal/<segment>/<rel>` (with the
+/// bare `global`/`personal/<segment>` forms meaning the root itself). Any
+/// other value is treated as a legacy path relative to `IMAGE_HOME`.
+pub fn parse_upload_folder(s: &str) -> UploadFolderTarget {
+    if let Some(rest) = s.strip_prefix("global/") {
+        UploadFolderTarget::Global {
+            rel: rest.to_string(),
+        }
+    } else if s == "global" {
+        UploadFolderTarget::Global { rel: String::new() }
+    } else if let Some(rest) = s.strip_prefix("personal/") {
+        let mut parts = rest.splitn(2, '/');
+        let segment = parts.next().unwrap_or("").to_string();
+        let rel = parts.next().unwrap_or("").to_string();
+        UploadFolderTarget::Personal { segment, rel }
+    } else {
+        UploadFolderTarget::Global { rel: s.to_string() }
+    }
+}
+
+/// Validate a stored `uploadFolder` value for the given caller: tagged shape,
+/// relative path free of `..`, a valid and caller-visible root segment.
+pub fn validate_upload_folder(s: &str, caller: &str) -> Result<(), AppError> {
+    let target = parse_upload_folder(s);
+    let (root_dir, rel) = match &target {
+        UploadFolderTarget::Global { rel } => (
+            get_resolved_image_home()
+                .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "No imagePath configured"))?,
+            rel.as_str(),
+        ),
+        UploadFolderTarget::Personal { segment, rel } => {
+            let dir = users_dir_for(segment)
+                .map_err(|_| AppError::new(ErrorKind::InvalidInput, "Invalid personal segment"))?;
+            (dir, rel.as_str())
+        }
+    };
+
+    if !visible_to(caller, &root_dir) {
+        return Err(AppError::new(
+            ErrorKind::PermissionDenied,
+            "Upload folder root not visible to caller",
+        ));
+    }
+
+    validate_upload_rel(rel)?;
+
+    Ok(())
+}
+
+/// Validate the relative portion of a stored `uploadFolder` value: it must be
+/// a relative path free of `..` (and other non-normal) components. Shared by
+/// [`validate_upload_folder`] and [`resolve_upload_folder`] so the invariant is
+/// enforced at resolution time too, not only at write time.
+fn validate_upload_rel(rel: &str) -> Result<(), AppError> {
+    let rel_path = Path::new(rel);
+    if rel_path.is_absolute() {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            "upload_folder must be a relative path",
+        ));
+    }
+    for comp in rel_path.components() {
+        match comp {
+            Component::Normal(_) | Component::CurDir => {}
+            Component::ParentDir => {
+                return Err(AppError::new(
+                    ErrorKind::InvalidInput,
+                    "upload_folder must not contain '..' components",
+                ));
+            }
+            _ => {
+                return Err(AppError::new(
+                    ErrorKind::InvalidInput,
+                    "upload_folder contains an invalid component",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Resolve the stored `uploadFolder` value against the current homes.
+pub fn resolve_upload_folder(s: &str) -> Result<PathBuf, AppError> {
+    let target = parse_upload_folder(s);
+    match target {
+        UploadFolderTarget::Global { rel } => {
+            let root = get_resolved_image_home()
+                .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "No imagePath configured"))?;
+            validate_upload_rel(&rel)?;
+            // Containment check against the resolved root: even after component
+            // validation, refuse to escape the root.
+            let joined = if rel.is_empty() {
+                root.clone()
+            } else {
+                root.join(&rel)
+            };
+            if !joined.starts_with(&root) {
+                return Err(AppError::new(
+                    ErrorKind::InvalidInput,
+                    "upload_folder must stay within its root",
+                ));
+            }
+            Ok(joined)
+        }
+        UploadFolderTarget::Personal { segment, rel } => {
+            let root = users_dir_for(&segment)
+                .map_err(|_| AppError::new(ErrorKind::InvalidInput, "Invalid personal segment"))?;
+            validate_upload_rel(&rel)?;
+            let joined = if rel.is_empty() {
+                root.clone()
+            } else {
+                root.join(&rel)
+            };
+            if !joined.starts_with(&root) {
+                return Err(AppError::new(
+                    ErrorKind::InvalidInput,
+                    "upload_folder must stay within its root",
+                ));
+            }
+            Ok(joined)
+        }
+    }
+}
+
+/// Render an on-disk directory as a tagged, root-relative upload-folder
+/// string (`global/<rel>` / `personal/<segment>/<rel>`), or `None` when it
+/// does not live under a configured root. Used so no host absolute path
+/// crosses the API in upload responses.
+pub fn tagged_upload_path(path: &Path) -> Option<String> {
+    let path = canonicalize_if_exists(path);
+
+    if let Some(root) = get_resolved_image_home() {
+        let root = canonicalize_if_exists(&root);
+        if let Ok(rel) = path.strip_prefix(&root) {
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if rel.is_empty() {
+                return Some("global/".to_string());
+            }
+            return Some(format!("global/{rel}"));
+        }
+    }
+
+    if let Some(root) = get_resolved_users_home() {
+        let root = canonicalize_if_exists(&root);
+        if let Ok(rel) = path.strip_prefix(&root) {
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            let mut parts = rel.splitn(2, '/');
+            let segment = parts.next().unwrap_or("");
+            if segment.is_empty() {
+                return None;
+            }
+            let rest = parts.next().unwrap_or("");
+            if rest.is_empty() {
+                return Some(format!("personal/{segment}/"));
+            }
+            return Some(format!("personal/{segment}/{rest}"));
+        }
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::model::config::AppConfig;
     use std::path::PathBuf;
 

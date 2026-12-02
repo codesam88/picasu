@@ -427,6 +427,46 @@ pub(crate) fn handle_paired_rename(old: Option<PathBuf>, new: Option<PathBuf>) {
     }
 }
 
+/// Register externally created/moved directories (including empty ones) as
+/// dir-albums without waiting for a full rescan. Directories are processed
+/// parent-first so nested albums find their parent already registered.
+fn register_created_dirs(dirs: Vec<PathBuf>) {
+    if dirs.is_empty() {
+        return;
+    }
+    let mut unique: Vec<PathBuf> = dirs
+        .into_iter()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    unique.sort_by_key(|p| p.components().count());
+
+    let image_root = get_resolved_image_home();
+    let users_root = get_resolved_users_home();
+
+    spawn(async move {
+        for dir in unique {
+            if image_root.as_ref() == Some(&dir) || users_root.as_ref() == Some(&dir) {
+                continue;
+            }
+            let under_image = image_root.as_ref().is_some_and(|r| dir.starts_with(r));
+            let under_users = users_root.as_ref().is_some_and(|r| dir.starts_with(r));
+            if !under_image && !under_users {
+                continue;
+            }
+            let dc = dir.clone();
+            if let Err(e) = tokio::task::spawn_blocking(move || {
+                crate::process::dir_album::get_or_create_dir_album(dc)
+            })
+            .await
+            .unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+            {
+                warn!("dir album registration failed for {}: {e:#}", dir.display());
+            }
+        }
+    });
+}
+
 #[allow(clippy::too_many_lines)]
 pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&Path>) {
     // Overflow / rescan: a backend may have missed events, so force a
@@ -440,7 +480,7 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             if e.kind == crate::error::ErrorKind::Conflict {
                 debug!("rescan submit skipped (index already running): {e}");
             } else {
-                warn!("rescan submit failed: {e:#}");
+                warn!("rescan submit failed for root mode {mode}: {e:#}");
             }
         } else {
             info!("submitted full rescan ({mode}) after watcher overflow/rescan");
@@ -452,18 +492,22 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
     match event.kind {
         EventKind::Create(_) => {
             let mut path_list: HashSet<PathBuf> = HashSet::new();
+            let mut dir_list: Vec<PathBuf> = Vec::new();
 
             for path in event.paths {
                 if path.is_file() {
                     path_list.insert(path);
                 } else if path.is_dir() {
-                    WalkDir::new(&path)
+                    for dir_entry in WalkDir::new(&path)
                         .into_iter()
                         .filter_map(std::result::Result::ok)
-                        .filter(|dir_entry| dir_entry.file_type().is_file())
-                        .for_each(|dir_entry| {
+                    {
+                        if dir_entry.file_type().is_file() {
                             path_list.insert(dir_entry.into_path());
-                        });
+                        } else if dir_entry.file_type().is_dir() {
+                            dir_list.push(dir_entry.into_path());
+                        }
+                    }
                 }
             }
 
@@ -472,6 +516,10 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
                     submit_to_debounce_pool(path);
                 }
             }
+
+            // Register externally created directories (including empty ones) as
+            // dir-albums, parent-first, so they show up without a full rescan.
+            register_created_dirs(dir_list);
         }
 
         EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
@@ -514,16 +562,20 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
 
             if !paired {
                 // Unpaired: dir-aware walk mirroring the Create arm.
+                let mut dir_list: Vec<PathBuf> = Vec::new();
                 for path in &event.paths {
                     if path.is_dir() {
                         let mut path_list: HashSet<PathBuf> = HashSet::new();
-                        WalkDir::new(path)
+                        for dir_entry in WalkDir::new(path)
                             .into_iter()
                             .filter_map(std::result::Result::ok)
-                            .filter(|dir_entry| dir_entry.file_type().is_file())
-                            .for_each(|dir_entry| {
+                        {
+                            if dir_entry.file_type().is_file() {
                                 path_list.insert(dir_entry.into_path());
-                            });
+                            } else if dir_entry.file_type().is_dir() {
+                                dir_list.push(dir_entry.into_path());
+                            }
+                        }
                         for p in path_list {
                             if is_valid_media_file(&p) {
                                 submit_to_debounce_pool(p);
@@ -533,6 +585,7 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
                         submit_to_debounce_pool(path.clone());
                     }
                 }
+                register_created_dirs(dir_list);
             }
         }
 
@@ -812,6 +865,38 @@ mod tests {
 
     #[test]
     #[allow(clippy::items_after_statements)]
+    fn create_event_registers_empty_directory() {
+        let _guard = crate::tests::bootstrap::lock();
+        let _client = crate::tests::bootstrap::setup_image_home();
+        let image_home = crate::tests::bootstrap::test_image_home();
+
+        let dir = image_home.join("empty_created");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create dir");
+
+        let event =
+            Event::new(EventKind::Create(notify::event::CreateKind::Any)).add_path(dir.clone());
+        handle_event(event, &image_home, None);
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if crate::process::dir_album::get_album_id_for_dir(&dir).is_some() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "empty dir not registered: {}",
+                dir.display()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        std::fs::remove_dir_all(&dir).ok();
+        crate::tests::bootstrap::reset_backend_state();
+    }
+
+    #[test]
+    #[allow(clippy::items_after_statements)]
     fn expired_pending_from_drains_removals() {
         let _guard = crate::tests::bootstrap::lock();
         let _ = &*crate::tests::bootstrap::TEST_ENV;
@@ -900,5 +985,24 @@ mod tests {
             WATCHER_HANDLE.lock().expect("lock poisoned").is_none(),
             "no watcher handle must be created while shutting down"
         );
+    }
+
+    #[test]
+    fn rescan_mode_for_per_root_attribution() {
+        let img = std::path::PathBuf::from("/img");
+        let usr = std::path::PathBuf::from("/usr");
+        assert_eq!(
+            rescan_mode_for(&[img.join("a.jpg")], &img, Some(&usr)),
+            "global"
+        );
+        assert_eq!(
+            rescan_mode_for(&[usr.join("b.jpg")], &img, Some(&usr)),
+            "personal"
+        );
+        assert_eq!(
+            rescan_mode_for(&[img.join("a.jpg"), usr.join("b.jpg")], &img, Some(&usr)),
+            "auto"
+        );
+        assert_eq!(rescan_mode_for(&[], &img, Some(&usr)), "auto");
     }
 }

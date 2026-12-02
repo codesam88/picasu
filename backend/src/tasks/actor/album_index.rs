@@ -11,6 +11,7 @@ use std::{
 use walkdir::{DirEntry, WalkDir};
 
 use crate::error::{AppError, ErrorKind};
+use crate::model::asset::canonicalize_path;
 use crate::model::media::{MediaOutcome, SkipReason, classify_media_file, is_valid_media_file};
 use crate::router::AppResult;
 use crate::storage::files::get_data_path;
@@ -495,10 +496,21 @@ fn resolve_scan_roots(src: &str, image_root: &Path, root: Option<&str>) -> AppRe
 
     let trimmed_rel = trimmed.trim_start_matches('/');
 
+    // Reject path traversal: a `..` component must never escape the scan root.
+    if std::path::Path::new(trimmed_rel)
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            format!("Path must not contain '..': {trimmed_rel}"),
+        ));
+    }
+
     // Relative path.
     if personal_only {
         if let Some(u) = &users_root {
-            let usr_candidate = u.join(trimmed_rel);
+            let usr_candidate = canonicalize_path(std::path::Path::new(trimmed_rel), u);
             if usr_candidate.is_dir() {
                 return Ok(vec![usr_candidate]);
             }
@@ -510,7 +522,7 @@ fn resolve_scan_roots(src: &str, image_root: &Path, root: Option<&str>) -> AppRe
     }
 
     if global_only {
-        let img_candidate = image_root.join(trimmed_rel);
+        let img_candidate = canonicalize_path(std::path::Path::new(trimmed_rel), image_root);
         if img_candidate.is_dir() {
             return Ok(vec![img_candidate]);
         }
@@ -524,12 +536,12 @@ fn resolve_scan_roots(src: &str, image_root: &Path, root: Option<&str>) -> AppRe
     }
 
     // auto: image first, then users.
-    let img_candidate = image_root.join(trimmed_rel);
+    let img_candidate = canonicalize_path(std::path::Path::new(trimmed_rel), image_root);
     if img_candidate.is_dir() {
         return Ok(vec![img_candidate]);
     }
     if let Some(u) = &users_root {
-        let usr_candidate = u.join(trimmed_rel);
+        let usr_candidate = canonicalize_path(std::path::Path::new(trimmed_rel), u);
         if usr_candidate.is_dir() {
             return Ok(vec![usr_candidate]);
         }
@@ -1425,6 +1437,38 @@ mod tests {
                 .expect("lock");
             c.users_home = None;
         }
+        reset_backend_state();
+    }
+
+    #[test]
+    fn index_album_rejects_path_traversal() {
+        let _guard = TEST_SERIAL_GUARD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = &*TEST_ENV;
+        reset_backend_state();
+        dir_album::reset_dir_album_cache();
+
+        let image_home = test_image_home();
+        // ensure users disabled
+        {
+            let mut c = crate::model::config::APP_CONFIG
+                .get()
+                .expect("cfg")
+                .write()
+                .expect("lock");
+            c.image_home = Some(image_home.clone());
+            c.users_home = None;
+        }
+
+        let err = index_album_with_root("../etc", false, None).expect_err("traversal rejected");
+        assert_eq!(err.kind, crate::error::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains(".."));
+
+        let err2 =
+            index_album_with_root("/foo/../bar", false, None).expect_err("traversal rejected");
+        assert_eq!(err2.kind, crate::error::ErrorKind::InvalidInput);
+
         reset_backend_state();
     }
 
