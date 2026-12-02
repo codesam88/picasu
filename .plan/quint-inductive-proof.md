@@ -207,6 +207,16 @@ transitions, proceed to Step 2); stop after full coverage with no
 violation (record as systematic miss on this query class, proceed to
 Step 2 anyway — holds are recorded per checked set, and the
 transition map gets the coverage claim instead of batch arithmetic).
+P1 (t200-249) RESOLVED 2026-12-02: clean heap OOM at the full 40 GiB,
+zero per-transition verdicts first. This is NOT the contamination
+pattern (no stale server — fresh stock iron, runner-managed) and NOT
+a miss (no UNSATs banked, nothing to mistrust). It is the widened-
+universe-class wall manifesting on the _narrow_ model for this
+conjunct/batch: state(3) t200-299's own encoding cost exceeds 40 GB
+solo. Per the stop rules this is neither stop condition (no
+violation, no completion) — P2 (t250-299) proceeds on the same
+setup; if it also OOMs, the batch is recorded infeasible-at-40g and
+Step 2 proceeds via slicing/narrowing rather than the full-row grid.
 
 Live mapping reruns via the runner (stock/oopsla19, narrow, t200-299,
 fresh server per rung, ITF preserved + decoded): state(0) VIOLATED
