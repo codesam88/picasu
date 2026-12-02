@@ -133,6 +133,7 @@ import { useConfigStore } from '@/store/configStore'
 import { useCurrentUser } from '@/script/utils/currentUser'
 import { startAlbumIndex } from '@/api/fs'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
+import { ALBUM_EMPTY_ICON } from '@utils/emptyState'
 import type { IsolationId } from '@type/types'
 
 defineProps<{
@@ -181,7 +182,7 @@ const ui = computed<UIState>(() => {
       showUploadCard: false,
       hasHoverEffect: false,
       message: 'This album is empty.',
-      icon: 'mdi-folder-open-outline',
+      icon: ALBUM_EMPTY_ICON,
       onClick: undefined
     }
   }
@@ -205,7 +206,7 @@ const ui = computed<UIState>(() => {
         showUploadCard: false,
         hasHoverEffect: false,
         message: 'This album is empty.',
-        icon: 'mdi-folder-open-outline',
+        icon: ALBUM_EMPTY_ICON,
         onClick: undefined
       }
 
