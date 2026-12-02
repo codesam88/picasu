@@ -42,6 +42,7 @@ image = { version = "0.25.10", default-features = false, features = [
   "rayon",
 ] }
 image_hasher = "3.1.1"
+jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 # HS256 only (the tokens are HMAC-signed), so the pure-Rust crypto backend
 # is enough: the aws-lc (BoringSSL) backend compiles megabytes of code the
 # app never calls.
