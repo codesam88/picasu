@@ -108,8 +108,10 @@ pub fn initialize_folder() {
 
     info!("Storage root initialized at: {}", data_home.display());
     std::fs::create_dir_all(data_home.join("db")).expect("failed to create db directory");
-    std::fs::create_dir_all(data_home.join("object/compressed"))
-        .expect("failed to create object/compressed directory");
+    for object_dir in ["object/thumb", "object/preview", "object/compressed"] {
+        std::fs::create_dir_all(data_home.join(object_dir))
+            .unwrap_or_else(|_| panic!("failed to create {object_dir} directory"));
+    }
 
     // Pre-create image root and uploads directory from config. The upload
     // folder may be tagged (`global/...` or `personal/<segment>/...`) or a

@@ -445,6 +445,37 @@ impl AbstractData {
             .into_owned()
     }
 
+    /// Content-addressed path for a derivative: `<directory>/<hash[0..2]>/<hash>.<ext>`.
+    fn hashed_object_path(&self, directory: &str, extension: &str) -> PathBuf {
+        let hash = self.hash();
+        crate::storage::files::get_data_path().join(format!(
+            "{directory}/{}/{}.{extension}",
+            &hash.as_str()[0..2],
+            hash
+        ))
+    }
+
+    /// Grid thumbnail path: `object/thumb/<hash[0..2]>/<hash>.jpg`.
+    #[allow(dead_code)] // no production caller yet
+    pub fn thumb_path(&self) -> PathBuf {
+        match self {
+            AbstractData::Image(_) | AbstractData::Video(_) => {
+                self.hashed_object_path("object/thumb", "jpg")
+            }
+            AbstractData::Album(_) => PathBuf::new(),
+        }
+    }
+
+    /// Viewer preview path: `object/preview/<hash[0..2]>/<hash>.jpg`.
+    pub fn preview_path(&self) -> PathBuf {
+        match self {
+            AbstractData::Image(_) | AbstractData::Video(_) => {
+                self.hashed_object_path("object/preview", "jpg")
+            }
+            AbstractData::Album(_) => PathBuf::new(),
+        }
+    }
+
     /// Get the compressed path
     pub fn compressed_path(&self) -> PathBuf {
         PathBuf::from(self.compressed_path_string())

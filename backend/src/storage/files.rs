@@ -129,8 +129,8 @@ pub fn config_path_readonly() -> PathBuf {
     resolve_root_path("PICASU_CONFIG_HOME", |p| p.config_dir().to_path_buf()).join(CONFIG_FILE_NAME)
 }
 
-/// Directory holding `db/` and `object/compressed/` — derived index and
-/// thumbnail/preview cache only. Override with `PICASU_DATA_HOME`.
+/// Directory holding `db/` and the `object/` derivative cache (`thumb/`,
+/// `preview/`, `compressed/`). Override with `PICASU_DATA_HOME`.
 /// Originals are never duplicated here; `IMAGE_HOME` is the single copy
 /// (see `TODO.md` "Storage architecture fix"). This is still real,
 /// back-up-worthy data — `db/index_v5.redb` is the only store of record for
