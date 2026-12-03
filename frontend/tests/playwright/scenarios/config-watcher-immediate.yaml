@@ -1,7 +1,8 @@
-name: Config unsaved changes revert on re-entry
+name: Config watcher toggle applies immediately and persists
 covers:
   api:
     - GET /get/config
+    - PUT /put/admin/config
   ui:
     - Backend watches filesystem for modifications.
     - Backend filesystem watcher is unavailable / disabled.
@@ -30,5 +31,10 @@ steps:
   - when:
       - navigate: /timeline
       - navigate: /config
+    assert:
+      - ui.text_visible: Backend filesystem watcher is unavailable / disabled.
+
+  - when:
+      - click: checkbox/Filesystem watcher
     assert:
       - ui.text_visible: Backend watches filesystem for modifications.
