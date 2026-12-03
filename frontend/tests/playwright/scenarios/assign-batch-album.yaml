@@ -66,7 +66,9 @@ steps:
 
   # Select the destination album in the tree and confirm the move
   - when:
-      - click: option/Destination
+      - fill: textbox/Search albums
+        value: Destination
+      - click: treeitem/Destination
       - click: button/Move
     assert:
       - ui.toast:
