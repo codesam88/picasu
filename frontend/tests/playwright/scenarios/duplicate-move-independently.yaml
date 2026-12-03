@@ -76,7 +76,9 @@ steps:
 
   # Select the target album and move
   - when:
-      - click: option/Target
+      - fill: textbox/Search albums
+        value: Target
+      - click: treeitem/Target
     assert:
       - ui.text: button/Move
         contains: Move

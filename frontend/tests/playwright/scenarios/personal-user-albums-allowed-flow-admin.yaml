@@ -98,7 +98,10 @@ steps:
       - ui.modal: open
 
   - when:
-      - click: option/Admin
+      - click: tab/Personal Albums
+      - fill: textbox/Search albums
+        value: My Albums
+      - click: treeitem/My Albums
       - click: button/Move
     assert:
       - ui.toast:
@@ -197,7 +200,10 @@ steps:
       - ui.modal: open
 
   - when:
-      - click: option/Public Album
+      - click: tab/Global Albums
+      - fill: textbox/Search albums
+        value: Public Album
+      - click: treeitem/Public Album
       - click: button/Move
     assert:
       - ui.toast:
@@ -243,7 +249,10 @@ steps:
       - ui.modal: open
 
   - when:
-      - click: option/Public Album
+      - click: tab/Global Albums
+      - fill: textbox/Search albums
+        value: Public Album
+      - click: treeitem/Public Album
       - click: button/Move
     assert:
       - ui.toast:
@@ -300,7 +309,10 @@ steps:
       - ui.modal: open
 
   - when:
-      - click: option/Admin
+      - click: tab/Personal Albums
+      - fill: textbox/Search albums
+        value: My Albums
+      - click: treeitem/My Albums
       - click: button/Move
     assert:
       - ui.toast:
