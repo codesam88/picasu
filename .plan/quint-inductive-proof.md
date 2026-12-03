@@ -230,6 +230,17 @@ proceeds via slicing (pre-state minus the two universe memberships,
 sound by weakening, spurious violations decoded against full Round2)
 and narrower batches — the transition map still gets the coverage
 claim, but per-checked-set holds replace per-batch verdicts.
+Post-clamp witness reruns (2026-12-03, both rows in ledger):
+state(0) VIOLATES (~60 min) — decoded: NOT a clamp regression. The
+step is UploadIndexed(p1) re-indexing an unrowed path whose stale
+payload row survives (fileSize 0) while files.len=2: album delta
+it.len − staleFileSize = +2, itemSize 5→7 > ITEMSIZE_VALUES max 6.
+The clamp held (no negative anywhere); the finding is a CEILING gap
+on the N5 re-index path (stale payload size is not the member's
+size). state(19) VIOLATES (~33 min) — decoded: same id-5 allocator
+shape, pre verified; album itemSize clamped at 0 in post (clamp
+working). F2 floor CLOSED; new finding F3: N5 re-index album-size
+ceiling drift. Findings queued for review before any model change.
 
 Live mapping reruns via the runner (stock/oopsla19, narrow, t200-299,
 fresh server per rung, ITF preserved + decoded): state(0) VIOLATED
