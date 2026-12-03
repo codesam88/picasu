@@ -173,6 +173,123 @@ changes).
   two in sync — that's MBT's job.
 - Trace validation is not yet a supported workflow; treat it as research.
 
+## Campaign-hardened mechanics (learned running a 372-transition inductive proof)
+
+The official pages above are correct as far as they go; the following
+is what they omit or understate, established the hard way against
+Apalache 0.62.4 + quint 0.33.1. Each item states the rule, the
+evidence shape that proves it, and the mistake it prevents.
+
+### Flag semantics: `--invariant` governs initiation only
+
+Quint checks consecution against the FULL `--inductive-invariant`
+regardless of `--invariant` (the client log says "preserves the
+inductive invariant 'X'"). `--invariant` selects the initiation
+check. Telling evidence: five single-conjunct runs reported
+`state invariant 0 violated` while checking full-Round-2
+consecution — the flag never selected the check. Corollary:
+per-conjunct consecution goes exclusively through
+`search.invariantFilter` + the VCGen mapping (next item); the two
+dead single-conjunct designs (same conjunct for both flags fails
+assignment analysis before consecution) stay dead.
+
+### The `state(k)` mapping is VCGen-order, and it is verifiable
+
+Apalache's tuning docs say there is "no direct correspondence"
+between invariant numbers and spec operators and point at the
+`--write-intermediate` dumps (`XX_OutVCGen.tla`, `VCInv_si_N`) —
+but never say the mapping is checkable in minutes. It is, three
+independent ways: (1) the inlined artifact preserves source order
+(VCGen `splitInv` preserves it — read it off `04_OutInlinePass.tla`,
+no CLI flags needed beyond `write-intermediate`); (2) mirrored
+two-conjunct fixtures in both declaration orders hold/violate
+exactly the declared conjunct per index; (3) live mapping reruns
+violate with witnesses breaking exactly the mapped conjunct.
+Warning that motivates the work: VCGen _counts_ are necessary but
+not sufficient — a full green column was once recorded under a
+wrong-but-plausible mapping assumption. Never attribute a
+per-conjunct verdict without the table; the table lives with the
+campaign, not in memory.
+
+### Assignment analysis is a design constraint
+
+"Used before assigned" is documented as an error message; its
+structural consequence is not: the induction hypothesis must assign
+every variable, so pre-state slicing is legal only over assumption
+sets that still bind all vars. The `x.in(...)`-first pattern the
+docs require is the same rule in miniature — state it as a design
+constraint when shaping invariants, not just as an error to fix.
+
+### Filtered-run consecution shape: unnamed steps are vacuous
+
+Nowhere documented: a transition filter naming no `s->t` word leaves
+step `s` with no prepared transition (vacuous tail). Pinned
+empirically: with `--max-steps 2`, a filter naming only `1->*` words
+checks exactly one transition at step 1; unfiltered runs check both
+steps. This determines what a filtered green actually claims —
+record it with every batch, or batch-coverage statements overclaim
+by a factor of the bound.
+
+### Timeout semantics: only the genuine-holds line counts
+
+On SMT timeout the server logs a distinct `=> TIMEOUT` string and
+_assumes holds true, continuing the run_. The client may still print
+`[ok]`. Verdict taxonomy, by exact string: genuine-holds line =
+hold; timeout-assumed = inconclusive (never a hold, even with client
+`[ok]`); `Ran out of heap memory` = OOM (resource datum, re-plan,
+never retry at the same heap twice — one bump per rung class, then
+replan); `ExecutionsTooShort` or no prepared step-1 transition =
+vacuous green (client `[ok]` masking nothing-checked — the fixture
+control that catches this is mandatory); connection loss = dropped,
+not failed. `max-error` defaults to 1 with first-found-only
+reporting (higher values require a view), so unfiltered runs cannot
+attribute — per-VC rungs remain the enumeration method. Apalache's
+guide never documents the timeout trap; the taxonomy belongs in
+every campaign's runner, matched by exact string, first match wins.
+
+### Operations: lanes, sizing, and the cost of ad-hocery
+
+Lane sizing: narrow/smoke rungs at 8–16 GB heap, widened
+consecution at 24–40 GB solo — and 40 GiB is a wall, not a knob.
+Clean OOMs at the max on both lanes and both encodings, with zero
+verdicts, mean the rung is infeasible there, not retryable:
+replan (slice, narrow, hand-evidence) instead of re-running. Three
+redundant OOMs paid for this curve.
+
+One solver at a time: a single Z3-backed server saturates all cores
+by design; a second server adds zero throughput and only
+contention (a whole batch lane died this way). Every solver and
+client runs niced (`nice 10`); the preflight refusal (any solver or
+client alive → refuse) exists because over-subscription deaths look
+exactly like solver failures.
+
+Fresh server per decisive rung, ledger-or-it-didn't-happen. A
+long-lived server's holds stayed suspect until a fresh-server
+rerun reproduced them — that episode is the standing argument for:
+one rung = one fresh server, config generated from (VC, batch)
+args, validated filter, single client invocation, immediate
+rung-named ITF preservation (shared server out-dirs overwrite),
+exactly one TSV ledger row citing the verdict-defining log line.
+No per-conjunct verdict is recorded except through that pipeline
+or its logged equivalent.
+
+Status discipline: one canonical watcher, never ad-hoc
+`ss`/`pgrep`/`tail` chains. The failure modes it replaces:
+reading a stale log rotation as the current position (require the
+unfiltered live tail, labeled as the actual position); attributing
+foreign listeners to the lane (known-mine list by binary path,
+informational only); declaring "stuck" from silence (the solver
+logs only at transition boundaries — measure staleness, don't
+narrate it).
+
+Pre-run gates before expensive rungs: validated filter first
+(the space-joined-filter defect class is silent and costs hours),
+smoke before long caps, `bash -n` plus a no-dirty-tree rule for
+the tools themselves (two background jobs died sourcing a file
+mid-amend). Solver working sets go to disk-backed temp, never
+tmpfs — a tmpfs `TMPDIR` moves the working set into RAM silently,
+which reads exactly like a heavier model.
+
 ## Pointers
 
 - Language + operators: https://quint.sh/docs/lang and the built-ins page
