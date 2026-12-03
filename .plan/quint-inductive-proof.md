@@ -138,10 +138,14 @@ a different t200-299 transition drives `itemSize` to -1 (count 2→1,
 everything else preserved) — same missing floor, second field, same
 fix. Real code clamps: `apply_album_delta` uses `.max(0)` + saturating
 ops, and flush_tree's removal deltas are gated on `!old_trashed`. The
-model lacks both. Fix path: mirror the clamp in `merged.qnt`
-(no-touch rule), re-derive core, differential
+model lacks both. RESOLVED 2026-12-03 (`5e2d44bf`): all seven id-0
+album writes clamped at zero (`if (EXPR < 0) 0 else (EXPR)`),
+mirroring the real `.max(0)` + saturating ops. Gates: typecheck x3
+clean, audit 42/42, differential 2000/2000 identical (SCOPE-17
+quotient notes only). Backstop-only per site analysis.
 
-- audit re-run. Open sub-question: whether the F2 pre-shape (count 0
+Open sub-question: whether the F2 pre-shape (count 0
+
 - live member) is reachable — decides clamp-only vs clamp+ownership.
   The `AlbumStatsConsistent`/`NoPhantom` vals (test-only in core) get
   proven on the faithful model afterwards.
