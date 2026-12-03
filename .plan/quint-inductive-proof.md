@@ -31,11 +31,11 @@ resolutions; the details live in the parked record and RUNLOG.
 | F1 allocator escape (id outside IDS)              | **OPEN**                | reachability probe owed — §6                     |
 | solver puzzle (Dupe verdicts w/ satisfying posts) | recorded, not blocking  | fork issue #2 + bundle @ `apalache-fix` worktree |
 
-| resource                                    | status                                                           |
-| ------------------------------------------- | ---------------------------------------------------------------- |
-| state(3) t200-299 batch                     | infeasible-at-40g (both halves OOM) — slicing/narrowing required |
-| unbiased cell series (10 rungs, post-clamp) | RUNNING                                                          |
-| lane                                        | stock 0.62.4 + oopsla19, pinned in runner                        |
+| resource                                    | status                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| state(3) t200-299 batch                     | infeasible-at-40g (both halves OOM) — slicing/narrowing required                                             |
+| unbiased cell series (10 rungs, post-clamp) | DONE — 10/10 HOLD (16,17,18,21,22,23 @ t0-99; 1,2,12,13 @ t200-299); no clamp regression; inventory complete |
+| lane                                        | stock 0.62.4 + oopsla19, pinned in runner                                                                    |
 
 ## 1. Claim and non-claims
 
@@ -168,6 +168,11 @@ copied here).
 Review rule (2026-12-03): findings F3+F1 are reviewed together with
 the post-clamp verdict inventory before any model change — the
 unbiased cell series (10 rungs) exists to complete that inventory.
+INVENTORY COMPLETE 2026-12-03: 10/10 HOLD (states 16-18, 21-23 on
+t0-99; 1, 2, 12, 13 on t200-299) — the clamp introduced no
+regression anywhere, and both problematic batches' non-aggregate
+cells hold. The review can now proceed on the complete picture:
+F2 closed, F3 + F1 open, 10 fresh green cells banked.
 
 Dated track record (kept; witness traces committed in
 `tools/witnesses/`):
@@ -240,7 +245,7 @@ Step 4 — goal implication (`I ⇒ CompletionInvariant` at
 quiescence; the IndProp shape `--init IndInv --inv Safety --length
 0` equivalent), then the saturated-comparison witness.
 
-CURRENT POSITION: Step 2(ii) — unbiased series running; review next.
+CURRENT POSITION: Step 2(ii) — unbiased series DONE (10/10 HOLD, no clamp regression); findings review F3+F1 next, before any model change.
 
 Standing rules: `checker.timeout-smt` stays 0; Z3 thread reduction
 is one bounded experiment if an affordable rung OOMs;
