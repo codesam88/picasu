@@ -49,8 +49,9 @@ until sign-in.
 
 ### J3 — Admin adds a user
 
-1. Admin lists users: `GET /get/users` → `[{userId, admin}]` (hashes never
-   included).
+1. Admin lists users: `GET /get/users` → full entries
+   `[{userId, admin, disabled, sharesEnabled}]` (hashes never included; any
+   other session sees `{userId}` only).
 2. Admin registers the user: `POST /post/users/register {userId,
 password}` → 200; the account is always `admin: false` (the body has
    no `admin` field; elevation is `PUT /put/users/admin`); duplicate id → 409.

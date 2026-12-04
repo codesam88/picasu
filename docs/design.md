@@ -100,8 +100,9 @@ rather than silently deleting user files.
   (`storage::files::validate_path_roots`).
 - `USERS_HOME` itself (the `UsersRoot`) is never listed, addressable, movable,
   shareable, or scannable; only its per-user subtrees are. Personal subtrees
-  are visible only to their owner (`visible_to`/`write_gate`); there is no
-  stored owner column, prefix derivation is the source of truth.
+  are visible only to their owner or to grantees holding a live personal grant
+  (`visible_to`/`write_gate`); there is no stored owner column, prefix
+  derivation is the source of truth.
 - Roots are presentation-only synthetic entries: no album DB record exists for
   `IMAGE_HOME` or `USERS_HOME/<user>` itself, and neither root directory is
   movable or scannable. The frontend builds the two pinned nodes ("Shared" and

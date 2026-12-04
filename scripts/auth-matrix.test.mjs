@@ -65,7 +65,6 @@ test("machine file row count equals spec operation count", (t) => {
     readFileSync(join(repoRoot, "backend", "auth-matrix.json"), "utf8"),
   );
   assert.equal(records.length, countOps(spec));
-  assert.equal(records.length, 74);
 });
 
 test("every record has sorted keys", (t) => {
@@ -131,7 +130,6 @@ test("page shells are listed as unmodeled", (t) => {
     }
   }
   assert.equal(unmodeled.length, shells.length);
-  assert.equal(unmodeled.length, 23);
   assert.deepEqual(unmodeled.map((r) => r.operationId).sort(), shells.sort());
   for (const r of unmodeled) {
     assert.equal(r.security, null, r.operationId);

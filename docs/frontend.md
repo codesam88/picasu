@@ -237,6 +237,29 @@ shell wrapping a Vuetify `v-treeview`; nested items come from `albumStore` via
   and `StorageAndSync.vue` (`Select Album`, `conflictMode="hidden"`,
   `mode="select"`).
 
+### Personal sharing (grants)
+
+Identity-bound read grants (v1, owner → grantee) surface in three places:
+
+- **`grantedBy` marker.** `AlbumInfo.grantedBy` (grantor id or `null`) marks a
+  foreign personal album that appears only while a live read grant covers it.
+  `albumStore` keeps such rows (other foreign personal rows are still dropped
+  defensively) and exposes a `sharedWithMe` getter that groups them by grantor
+  via `groupGrantedByGrantor`; own and global albums carry `null`.
+- **AlbumPicker.** Granted rows join the Personal Albums tab as one synthetic
+  root per grantor (`root:personal:<grantor>`, listed after `My Albums`),
+  built from the same `childrenOf`/`pathToAlbum` tree logic — no shape change.
+  A granted row is never a valid move/assign destination: the submit is
+  refused with a message before any request. With the `forbidGranted` prop
+  (default `false`; set only by the grant-subject picker) a granted row is
+  also refused in `select` mode — re-sharing a granted album is denied.
+- **Settings → Sharing tab.** `GrantManagement.vue`, visible to every
+  signed-in user (not admin-only): add a grant by user id plus a subject
+  picked in the picker's `select` mode with `forbid-granted`, list outgoing
+  grants with revoke, and list incoming grants grouped by grantor. Admins
+  additionally get the all-grants list with per-row delete
+  (`GET /get/admin/grants`, `DELETE /delete/admin/grants`).
+
 ---
 
 ## Data Stores (Pinia, keyed by isolationId)
@@ -313,15 +336,16 @@ given album. It is always false for images/videos.
 
 The config page at `ConfigPage.vue` contains:
 
-| Section           | Component          | Features                                                                                                                                                                                                                                                           |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Display           | `FrontendConfig`   | Frontend-only UI preferences (light/dark mode, chips, etc.). Also holds the "Include personal items in timeline" opt-in switch (off by default, remembered per browser): it governs the timeline route only.                                                       |
-| Password          | `ChangePassword`   | Set or change the signed-in user's password (requires the current password)                                                                                                                                                                                        |
-| Image Paths       | `StorageAndSync`   | Monitored path display, Scan Now button, scan status with counters (scanned/matched/processed/failed), Cancel button. Also has editable `maxUploadSize` and `uploadFolder` fields. Save writes to `PUT /put/admin/config`.                                         |
-| Advanced Settings | `AdvancedConfig`   | Read-only mode toggle, disable image processing, JWT auth key                                                                                                                                                                                                      |
-| User Management   | `UserManagement`   | Admin-only (admin tab): list users, create a standard user (username + initial password), elevate/demote via `PUT /put/users/admin`, delete users, set another user's password (prompts for the admin's password for re-auth). Non-admin sessions see no controls. |
-| Invites           | `InviteManagement` | Admin-only (admin tab): create an invite (expiry hours + optional username binding), the one-time link is shown once, list invites with status (unused/used/expired), revoke an invite.                                                                            |
-| Registration      | (inline card)      | Read-only display of the host-managed `allowRegistration` value (set via `PICASU_ALLOW_REGISTRATION` or `config.toml`, then restart); the panel never writes it.                                                                                                   |
+| Section           | Component          | Features                                                                                                                                                                                                                                                                                                                                         |
+| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Display           | `FrontendConfig`   | Frontend-only UI preferences (light/dark mode, chips, etc.). Also holds the "Include personal items in timeline" opt-in switch (off by default, remembered per browser): it governs the timeline route only.                                                                                                                                     |
+| Password          | `ChangePassword`   | Set or change the signed-in user's password (requires the current password)                                                                                                                                                                                                                                                                      |
+| Sharing           | `GrantManagement`  | Sharing tab, any signed-in user: grant your personal root or one of your personal albums to another user by id (subject picked via `AlbumPicker` select mode; granted albums cannot be re-shared), revoke outgoing grants, and list incoming grants grouped by grantor. Admins additionally get the all-grants cleanup view with per-row delete. |
+| Image Paths       | `StorageAndSync`   | Monitored path display, Scan Now button, scan status with counters (scanned/matched/processed/failed), Cancel button. Also has editable `maxUploadSize` and `uploadFolder` fields. Save writes to `PUT /put/admin/config`.                                                                                                                       |
+| Advanced Settings | `AdvancedConfig`   | Read-only mode toggle, disable image processing, JWT auth key                                                                                                                                                                                                                                                                                    |
+| User Management   | `UserManagement`   | Admin-only (admin tab): list users, create a standard user (username + initial password), elevate/demote via `PUT /put/users/admin`, delete users, set another user's password (prompts for the admin's password for re-auth). Non-admin sessions see no controls.                                                                               |
+| Invites           | `InviteManagement` | Admin-only (admin tab): create an invite (expiry hours + optional username binding), the one-time link is shown once, list invites with status (unused/used/expired), revoke an invite.                                                                                                                                                          |
+| Registration      | (inline card)      | Read-only display of the host-managed `allowRegistration` value (set via `PICASU_ALLOW_REGISTRATION` or `config.toml`, then restart); the panel never writes it.                                                                                                                                                                                 |
 
 ---
 
