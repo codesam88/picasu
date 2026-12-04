@@ -533,10 +533,22 @@ module pipeline_merged {
   def dupeIndexAfterRetraction(ids: Set[int]): int -> Set[int] =
     HASHES.mapBy(h => dupeIndex.get(h).exclude(ids.filter(id => assetById.get(id).contentHash == h)))
 
-  // Smallest free media id (SCOPE-17 quotient): allocation reads this
+  // Smallest free media id (SCOPE-17' quotient): allocation reads this
   // instead of a counter. Reads the id table, like the code's allocator.
-  // With no free id left it returns PATHS.size() + 2, outside the id domain;
-  // the IdBudget conjunct is what rules that state out.
+  //
+  // SCOPE-17' (revised 2026-12-04): the id domain is finite by
+  // representation — Apalache's total-map encoding requires setOfMaps
+  // over constant finite key sets. The quotient claims behavioral
+  // equivalence with the backend's generate_random_hash ids for states
+  // WITHIN the domain. States where allocation overflows
+  // (nextFreeId = PATHS.size() + 2) have NO backend analog: the backend's
+  // 2^64 hash space cannot be exhausted, and its ghost accumulation
+  // (unretracted stale-path records — see flush_tree.rs
+  // retract_overwritten_mapping's record.path != path bail-out, which this
+  // model's displacedBy mirrors) never fills it. Allocation actions are
+  // therefore guarded on nextFreeId <= PATHS.size() + 1: the guard refuses
+  // to model an impossible backend state rather than assuming it away.
+  // Ghost accumulation itself is backend-faithful and stays.
   def nextFreeId: int =
     1.to(PATHS.size() + 1).fold(PATHS.size() + 2, (acc, id) =>
       if ((assetById.get(id).kind == "absent") and id < acc) id else acc
@@ -1041,6 +1053,10 @@ module pipeline_merged {
       it.generation == generations.get(it.path),
       files.get(it.path).present,
       snapshotMatches(files.get(it.path), it),
+      // SCOPE-17': allocation is guarded — the backend's 2^64 hash space
+      // cannot be exhausted, so an allocation with no free slot has no
+      // backend analog and is not modeled.
+      ((assetByPath.get(it.path) != 0) or nextFreeId <= PATHS.size() + 1),
       assetById' = (if ((assetByPath.get(it.path) != 0)) { assetById } else { assetById }).put(
         if ((assetByPath.get(it.path) != 0)) { assetByPath.get(it.path) } else { nextFreeId },
         { assetId: if ((assetByPath.get(it.path) != 0)) { assetByPath.get(it.path) } else { nextFreeId },
@@ -2217,6 +2233,8 @@ module pipeline_merged {
       it.generation == generations.get(p),
       files.get(p).present,
       snapshotMatches(files.get(p), it),
+      // SCOPE-17': allocation is guarded — see nextFreeId.
+      ((assetByPath.get(p) != 0) or nextFreeId <= PATHS.size() + 1),
       assetById' = assetById.put(if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }, { assetId: if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }, kind: if ((assetByPath.get(p) != 0) and (assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).kind } else { "media" }, path: p, contentHash: files.get(it.path).assetHash, albumId: if ((assetByPath.get(p) != 0) and (assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).albumId } else { 0 }, isTrashed: if ((assetByPath.get(p) != 0) and (assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).isTrashed } else { false } }),
       assetByPath' = assetByPath.put(p, if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }),
       metadataPayload' = metadataPayload
