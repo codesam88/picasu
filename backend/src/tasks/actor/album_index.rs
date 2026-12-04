@@ -88,7 +88,13 @@ static ACTIVE_INDEX: LazyLock<Mutex<Option<ActiveIndex>>> = LazyLock::new(|| Mut
 /// Drop all asset tables and clear the in-memory tree and directory-album
 /// cache, so a following `index_album` rebuilds from an empty state instead
 /// of merging into stale rows. Used by the `clear` flag of
-/// `POST /post/index/album`.
+/// `POST /post/index/album`, the rebuild entry.
+///
+/// Rows written before root-relative storage hold absolute path keys and
+/// records; the table drop discards them instead of converting them. The
+/// following filesystem walk re-derives every record from the files and
+/// sidecars, which is the supported way to shed a pre-J1 database (live
+/// migration is not attempted).
 #[quint::operation("OP-11")]
 pub fn clear_asset_tables_and_caches() -> AppResult<()> {
     crate::storage::db::clear_all_asset_tables_drop()
