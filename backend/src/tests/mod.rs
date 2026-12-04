@@ -71,6 +71,9 @@ mod rotation;
 mod root_relative_paths;
 
 #[cfg(test)]
+mod rebuild_home_move;
+
+#[cfg(test)]
 mod wire_paths;
 
 #[cfg(test)]

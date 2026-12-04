@@ -10,6 +10,12 @@ use std::sync::atomic::Ordering;
 use crate::model::response::DatabaseTimestamp;
 use std::sync::{Arc, LazyLock, RwLock, atomic::AtomicI64};
 
+/// Test-only count of asset-database write transactions. The home-move drill
+/// uses it to prove that re-resolving moved roots opens no write transaction.
+#[cfg(test)]
+pub(crate) static TREE_WRITE_TXN_COUNT: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 pub struct Tree {
     pub in_disk: &'static TrackedDatabase,
     pub in_memory: &'static Arc<RwLock<Arc<Vec<DatabaseTimestamp>>>>,
@@ -300,6 +306,8 @@ impl TrackedDatabase {
     }
 
     pub fn begin_write(&self) -> Result<TrackedWriteTxn, redb::Error> {
+        #[cfg(test)]
+        TREE_WRITE_TXN_COUNT.fetch_add(1, Ordering::Relaxed);
         crate::lock_order::acquire(
             crate::lock_order::Resource::Tree,
             "TREE.in_disk.begin_write",
