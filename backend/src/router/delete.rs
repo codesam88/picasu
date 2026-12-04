@@ -245,7 +245,8 @@ pub(crate) fn cleanup_album_descendants(
                 })?;
             for desc in &descendants {
                 // Delete file + sidecar from disk. Records store `(root, rel)`;
-                // resolve lexically for the filesystem touch.
+                // resolve (canonicalize + containment re-check) for the
+                // filesystem touch.
                 if let Ok(file_path) = desc.location().resolve() {
                     if let Err(e) = std::fs::remove_file(&file_path)
                         && e.kind() != std::io::ErrorKind::NotFound

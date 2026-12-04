@@ -165,7 +165,10 @@ predicate for one grantee only. Like ownership it is not a new lattice
 capability: it is a DB row consulted by `visible_to`/`row_visible` at read
 time, never copyable, revocable per grantee (revision bump), and invisible to
 `write_gate`. V1 stores `read` only; re-sharing (a grantee issuing a further
-grant) is denied by default.
+grant) is denied by default. The subject is stored as `Root` or an album asset
+id, never a path: an album id survives the root-relative location rewrite and
+a home move because resolution goes through the album record's stored root,
+and visibility compares canonical absolute paths derived from records.
 
 **Ownership derivation.** Configured roots: `image_home` (public) and
 `users_home` (personal). Personal areas are on by default: fresh installs
@@ -173,15 +176,17 @@ resolve `users_home` to `<data_home>/users` on first launch and existing
 configs without it are backfilled once at startup and persisted (an explicit
 empty value or equal/nested roots still fail boot). `users_home` is unset only
 in tests and offline CLI flows. `classify_path(canonical)` returns `Public`,
-`Personal { owner }`, `UsersRoot`, or `Outside`. `owner` is the first path
-segment directly under `users_home` after canonicalization; the path is
-otherwise uninterpreted. The filesystem is the source of truth: no stored
-owner column exists, and moving or renaming directories changes ownership
-accordingly, so a rebuild from disk preserves it. When `users_home` is unset,
-every path classifies as `Public` or `Outside` and the personal gates pass
-through. `users_home` must not equal or nest `image_home` in either direction
-(rejected at boot). The root itself is never an album, addressable, movable,
-shareable, or scannable.
+`Personal { owner }`, `UsersRoot`, or `Outside`. Canonicalization and the
+symlink containment rule are the single design-wide rule (see
+[design.md](design.md) Roots); `classify_path` re-canonicalizes defensively
+before classifying. `owner` is the first path segment directly under
+`users_home` after canonicalization; the path is otherwise uninterpreted. The
+filesystem is the source of truth: no stored owner column exists, and moving
+or renaming directories changes ownership accordingly, so a rebuild from disk
+preserves it. When `users_home` is unset, every path classifies as `Public` or
+`Outside` and the personal gates pass through. `users_home` must not equal or
+nest `image_home` in either direction (rejected at boot). The root itself is
+never an album, addressable, movable, shareable, or scannable.
 
 **Per-operation scoping.**
 
@@ -356,11 +361,14 @@ so a grant-store failure can never lock an owner out of their own tree. A
 `Root` subject covers every path under `grantor`'s personal root; an
 `Album(id)` subject covers the resolved directory of that dir-album and its
 descendants, and only while the id still resolves to a `grantor`-personal
-directory. Overlapping grants union (root + sub-album), and a revoke closes
-only its own subject. `UsersRoot` stays invisible even to a grantee. Storage
-or resolution errors fail closed (the path is unreadable). Pinned by
-`visible_to`/`visible_to_with_grants` in `backend/src/storage/files.rs`,
-witnessed by `visible_to_root_grant_covers_personal_tree_only`,
+directory. Resolution goes through the album record's stored `(root, rel)`, so
+a grant row needs no rewrite when the location representation or the
+configured homes change. Overlapping grants union (root + sub-album), and a
+revoke closes only its own subject. `UsersRoot` stays invisible even to a
+grantee. Storage or resolution errors fail closed (the path is unreadable).
+Pinned by `visible_to`/`visible_to_with_grants` in
+`backend/src/storage/files.rs`, witnessed by
+`visible_to_root_grant_covers_personal_tree_only`,
 `visible_to_album_grant_covers_dir_and_descendants_only`, and
 `visible_to_overlap_is_union_and_revoke_is_subject_scoped` (all three in the
 `storage/files.rs` test module), `root_grant_round_trip_duplicate_and_revoke`,
