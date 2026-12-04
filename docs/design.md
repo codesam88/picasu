@@ -109,8 +109,12 @@ rather than silently deleting user files.
   "My Albums") from the album `root`/`owner` fields plus the session user.
   When `users_home` is unset, only "Shared" is shown.
 - All frontend-visible paths stay root-relative: relative to `IMAGE_HOME` or
-  `USERS_HOME`, or album `assetId`s. No host absolute paths cross the API; the
-  settings upload default follows the same rule.
+  `USERS_HOME`, or album `assetId`s, and the settings upload default follows
+  the same tagged rule. No host absolute path crosses the API: `get-albums`,
+  `get-export`, `get/metadata`, and `get-data` serve the stored root-relative
+  form. The admin-only settings surfaces (`get/path-completion`,
+  `get/admin/config`) remain absolute because they select the host roots
+  themselves.
 - Synthetic root album ids (`root:shared`, `root:personal`,
   `root:personal:<segment>`) resolve to directories through
   `process::dir_album::resolve_album_dir_str`; every use is then gated by
@@ -123,6 +127,44 @@ rather than silently deleting user files.
   (`storage::files::resolve_upload_folder`) runs against the current homes, so
   a home move needs only `config.toml` plus a restart (home-move safety), and
   `init::initialize_folder` creates the target from the tagged value.
+- The index stores locations as `(root, rel)` only, never host absolute paths:
+  every `AssetRecord` carries its owning `root` (`Global` or
+  `Personal { owner }`) and a `/`-separated `rel`, and the `ASSET_BY_PATH` key
+  is the length-prefixed encoding of that pair. A personal `rel` includes the
+  owner segment (`alice/vacation`). Only runtime caches keep absolute keys:
+  `DIR_ALBUM_CACHE` maps resolved directories to album ids, is rebuilt at
+  startup, and is never persisted.
+- A stored location is turned back into an absolute path only at a boundary,
+  through `get_resolved_image_home` / `users_dir_for`. Composition,
+  comparison, cache keys, and display rebuilds use the lexical
+  `AssetLocation::absolute_path` (no syscall; the exact inverse of ingest).
+  `AssetLocation::resolve` is the canonicalizing form: it re-checks symlink
+  containment under the owning root and is the accessor used when a path
+  serves a file from the filesystem.
+- A home move (`IMAGE_HOME` / `USERS_HOME` in `config.toml`) plus a restart
+  re-resolves every row against the new directories with no database rewrite;
+  the stored `(root, rel)` never changes. Pinned by
+  `home_move_re_resolves_rows_without_rewriting_the_database`.
+- A rebuild is the only upgrade from an index that stored absolute paths: it
+  drops those rows instead of converting them and re-indexes the filesystem
+  plus sidecars. Pinned by
+  `rebuild_drops_legacy_absolute_rows_and_scans_ignore_them` and
+  `rebuild_repopulates_the_root_relative_index_from_the_filesystem`.
+- Symlink containment is one rule for indexer, watcher, and serving:
+  canonicalize then relativize on ingest. `AssetLocation::from_absolute`
+  resolves symlinks and refuses a target outside both roots (`Outside`), the
+  `users_home` root itself (`UsersRoot`), or an invalid owner segment
+  (`InvalidOwner`); directory walks do not descend through symlinked
+  directories. `AssetLocation::resolve` repeats the canonicalize-and-contain
+  check before a stored path is served from the filesystem, so a `rel` whose
+  target later escapes is refused (`Escape`). Derived-state processing may
+  rebuild the lexical path instead, which is safe because `rel` was canonical
+  at ingest.
+- Personal grant subjects are album ids, not paths. An id stays valid across
+  the root-relative location rewrite and a home move because resolution goes
+  through the album record's stored root; grant predicates compare canonical
+  absolute paths derived from records. No grant row stores a host path. See
+  [`authz-model.md`](authz-model.md) for the read-gate semantics.
 - Empty directories are first-class albums: `create_dir_album` inserts the
   dir-album record at creation, the indexer records every directory at
   `depth() > 0` including empty ones, and the stale sweep prunes only

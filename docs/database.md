@@ -34,9 +34,16 @@ redb table definitions live in `backend/src/storage/db.rs`:
 | Constant         | On-disk name       | Key → value                                | Role                                                                                                                                                                            |
 | ---------------- | ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `METADATA_TABLE` | `"asset_metadata"` | `asset_id` → `MetadataRecord`              | Metadata-only payload (tags, description, rating, EXIF, album stats/share/title). Read for detail views, metadata edits, and `TREE` composition; identity is never stored here. |
-| `ASSET_BY_PATH`  | `"asset_by_path"`  | filesystem path → `asset_id`               | One row per physical file or directory. Enforces path uniqueness.                                                                                                               |
-| `ASSET_BY_ID`    | `"asset_by_id"`    | `asset_id` → JSON-serialized `AssetRecord` | One row per asset: kind, path, content hash, size, album membership, trash flag. The sole stored owner of identity.                                                             |
+| `ASSET_BY_PATH`  | `"asset_by_path"`  | encoded `(root, rel)` → `asset_id`         | One row per physical file or directory. Enforces path uniqueness per root; the key is the length-prefixed `AssetLocation` encoding, not a host path.                            |
+| `ASSET_BY_ID`    | `"asset_by_id"`    | `asset_id` → JSON-serialized `AssetRecord` | One row per asset: kind, root-relative path, owning root, content hash, size, album membership, trash flag. The sole stored owner of identity.                                  |
 | `DUPE_INDEX`     | `"dupe_index"`     | `content_hash` → JSON `Vec<asset_id>`      | Dedup grouping only: asset IDs sharing identical content remain independently addressable. Albums never appear here.                                                            |
+
+`ASSET_BY_PATH` keys are the `AssetLocation::encode_key` form of a
+root-relative location: `G:<len>:<rel>` for `IMAGE_HOME`, and
+`P:<owner-len>:<owner>:<rel-len>:<rel>` for a personal root. No host absolute
+path is persisted. Readers decode the key before comparing; a row whose key is
+not a valid encoding (a legacy absolute-path key) is skipped, and a rebuild
+drops it rather than converting it.
 
 The `METADATA_TABLE` value is `MetadataRecord`
 (`backend/src/model/metadata_record.rs`), a metadata-only payload keyed by
@@ -100,31 +107,31 @@ Source: `backend/src/model/object.rs`
 
 Source: `backend/src/model/image.rs`
 
-| Field      | Type                       | Description                                    |
-| ---------- | -------------------------- | ---------------------------------------------- |
-| `size`     | `u64`                      | File size in bytes                             |
-| `width`    | `u32`                      | Pixel width                                    |
-| `height`   | `u32`                      | Pixel height                                   |
-| `ext`      | `String`                   | File extension (e.g. `"jpg"`)                  |
-| `phash`    | `Option<Vec<u8>>`          | Perceptual hash                                |
-| `album`    | `Option<ArrayString<64>>`  | Single album membership                        |
-| `exif_vec` | `BTreeMap<String, String>` | EXIF key-value pairs                           |
-| `path`     | `Option<FileEntry>`        | Source path & timestamps; `None` = pruned/gone |
+| Field      | Type                       | Description                                                  |
+| ---------- | -------------------------- | ------------------------------------------------------------ |
+| `size`     | `u64`                      | File size in bytes                                           |
+| `width`    | `u32`                      | Pixel width                                                  |
+| `height`   | `u32`                      | Pixel height                                                 |
+| `ext`      | `String`                   | File extension (e.g. `"jpg"`)                                |
+| `phash`    | `Option<Vec<u8>>`          | Perceptual hash                                              |
+| `album`    | `Option<ArrayString<64>>`  | Single album membership                                      |
+| `exif_vec` | `BTreeMap<String, String>` | EXIF key-value pairs                                         |
+| `path`     | `Option<FileEntry>`        | Root-relative source path & timestamps; `None` = pruned/gone |
 
 #### VideoMetadata
 
 Source: `backend/src/model/video.rs`
 
-| Field      | Type                       | Description                                    |
-| ---------- | -------------------------- | ---------------------------------------------- |
-| `size`     | `u64`                      | File size in bytes                             |
-| `width`    | `u32`                      | Pixel width                                    |
-| `height`   | `u32`                      | Pixel height                                   |
-| `ext`      | `String`                   | File extension (e.g. `"mp4"`)                  |
-| `duration` | `f64`                      | Video duration in seconds                      |
-| `album`    | `Option<ArrayString<64>>`  | Single album membership                        |
-| `exif_vec` | `BTreeMap<String, String>` | EXIF key-value pairs                           |
-| `path`     | `Option<FileEntry>`        | Source path & timestamps; `None` = pruned/gone |
+| Field      | Type                       | Description                                                  |
+| ---------- | -------------------------- | ------------------------------------------------------------ |
+| `size`     | `u64`                      | File size in bytes                                           |
+| `width`    | `u32`                      | Pixel width                                                  |
+| `height`   | `u32`                      | Pixel height                                                 |
+| `ext`      | `String`                   | File extension (e.g. `"mp4"`)                                |
+| `duration` | `f64`                      | Video duration in seconds                                    |
+| `album`    | `Option<ArrayString<64>>`  | Single album membership                                      |
+| `exif_vec` | `BTreeMap<String, String>` | EXIF key-value pairs                                         |
+| `path`     | `Option<FileEntry>`        | Root-relative source path & timestamps; `None` = pruned/gone |
 
 #### AlbumMetadata
 
@@ -142,14 +149,15 @@ Source: `backend/src/model/album.rs`
 | `item_count`         | `usize`                           | Number of member media items                                      |
 | `item_size`          | `u64`                             | Total member file size                                            |
 | `share_list`         | `HashMap<ArrayString<64>, Share>` | Named share configurations                                        |
-| `dir_path`           | `String`                          | Album directory path; composed from `AssetRecord.path`            |
+| `dir_path`           | `String`                          | Root-relative album directory; composed from `AssetRecord.path`   |
 | `custom_title`       | `Option<String>`                  | User-set title override; `None` = derived from the directory name |
 | `is_trashed`         | `bool`                            | Trash flag; composed from `AssetRecord.is_trashed`                |
 
-Every album is directory-backed: `dir_path` is the album directory's path, and
-a media file belongs to the album whose `dir_path` matches the file's
-immediate parent directory. Membership is recorded on each media asset's
-`AssetRecord.album_id` and composed onto the view's `album` field.
+Every album is directory-backed: `dir_path` is the album directory's
+root-relative location, and a media file belongs to the album whose `dir_path`
+matches the file's immediate parent directory. Membership is recorded on each
+media asset's `AssetRecord.album_id` and composed onto the view's `album`
+field.
 
 #### FileEntry
 
@@ -157,7 +165,7 @@ Source: `backend/src/model/response.rs`
 
 | Field        | Type     | Description                                            |
 | ------------ | -------- | ------------------------------------------------------ |
-| `file`       | `String` | Absolute file path                                     |
+| `file`       | `String` | Root-relative file path (no host prefix)               |
 | `modified`   | `i64`    | File modification timestamp (ms)                       |
 | `scan_time`  | `i64`    | Last scan timestamp (ms)                               |
 | `is_trashed` | `bool`   | Per-path trash flag (buried vs. visible in trash view) |
@@ -165,7 +173,9 @@ Source: `backend/src/model/response.rs`
 `FileEntry` is a view type assembled from `AssetRecord` (`path`, `modified`,
 `scan_time`, `is_trashed`) at composition time — it is never stored. Each
 media record carries it as its single `path: Option<FileEntry>` on the wire;
-`None` means the path was pruned and the file is gone.
+`None` means the path was pruned and the file is gone. The owning `root` rides
+alongside internally in the composed metadata, so the absolute path can be
+rebuilt for classification or a filesystem touch without storing it.
 
 #### Share
 
@@ -209,10 +219,11 @@ Source: `backend/src/storage/cache.rs`
 
 `size_of::<ReducedData>()` is 168 B on the 64-bit targets the server supports,
 so a resident 5653-row view holds about 0.95 MB of rows. The tree view it is
-built from is `DatabaseTimestamp` at 656 B per row (grown from 584 B by the
-album `manual_cover` + `aggregates_dirty` fields); a rebuild composes that
-full row. Both sizes are pinned by a unit test and logged as `observe rows:`
-when observer stats are on.
+built from is `DatabaseTimestamp` at 680 B per row (grown from 584 B by the
+album `manual_cover` + `aggregates_dirty` fields, and from 656 B by the owning
+`AssetRoot` carried inside the composed view); a rebuild composes that full
+row. Both sizes are pinned by a unit test and logged as `observe rows:` when
+observer stats are on.
 
 The on-disk DB acts as a backing store when the in-memory `DashMap` evicts
 entries.
