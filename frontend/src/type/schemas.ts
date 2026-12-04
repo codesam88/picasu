@@ -204,7 +204,8 @@ export const albumInfoSchema = z
     dirPath: z.string().nullable().optional(),
     root: z.string().nullable().optional(),
     owner: z.string().nullable().optional(),
-    parentAlbumId: z.string().nullable().optional()
+    parentAlbumId: z.string().nullable().optional(),
+    grantedBy: z.string().nullable().optional()
   })
   .transform((albumData) => ({
     albumId: albumData.albumId,
@@ -214,7 +215,10 @@ export const albumInfoSchema = z
     dirPath: albumData.dirPath ?? null,
     root: albumData.root ?? null,
     owner: albumData.owner ?? null,
-    parentAlbumId: albumData.parentAlbumId ?? null
+    parentAlbumId: albumData.parentAlbumId ?? null,
+    // Optional in the parsed shape so existing AlbumInfo fixtures stay valid;
+    // only grant-bearing rows carry the marker from the backend.
+    ...(albumData.grantedBy !== undefined ? { grantedBy: albumData.grantedBy } : {})
   }))
 
 export const databaseTimestampSchema = z.object({

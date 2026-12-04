@@ -6,8 +6,19 @@
 use rocket::http::{ContentType, Status};
 use serde_json::{Value, json};
 
+use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
+use crate::storage::grants::{create_grant, revoke_grant};
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home};
 use crate::tests::share_ownership::{enable_users_home, personal_album_id};
+
+fn grant(grantor: &str, grantee: &str, subject: GrantSubject) -> PersonalGrant {
+    PersonalGrant {
+        grantor: grantor.to_string(),
+        grantee: grantee.to_string(),
+        subject,
+        permission: GrantPermission::Read,
+    }
+}
 
 #[test]
 fn get_albums_omits_other_users_personal_album() {
@@ -590,4 +601,281 @@ fn my_albums_excludes_global_uploads() {
             .expect("lock");
         c.users_home = None;
     }
+}
+
+fn write_photo(path: &std::path::Path) {
+    std::fs::create_dir_all(path.parent().expect("photo parent")).expect("photo dir");
+    snapfab::generate_batch(&[snapfab::PhotoSpec {
+        output: Some(path.to_string_lossy().into_owned()),
+        format: Some("jpeg".into()),
+        width: Some(8),
+        height: Some(8),
+        tags: None,
+        exif_date: None,
+        minimal: false,
+    }])
+    .expect("generate photo");
+}
+
+#[test]
+fn get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted() {
+    let _guard = lock();
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    for user in ["alice", "bob", "carol"] {
+        seed(user, false, None);
+    }
+    let alice_album = personal_album_id(&users_home, "alice");
+    let bob_album = personal_album_id(&users_home, "bob");
+    let carol_album = personal_album_id(&users_home, "carol");
+
+    assert!(
+        create_grant(&grant(
+            "alice",
+            "bob",
+            GrantSubject::Album(alice_album.clone())
+        ))
+        .expect("album grant")
+    );
+
+    let albums: Value = client
+        .get("/get/get-albums")
+        .cookie(cookie("bob", false))
+        .dispatch()
+        .into_json()
+        .expect("get-albums json");
+    let rows = albums.as_array().expect("album array");
+    let granted = rows
+        .iter()
+        .find(|a| a["albumId"].as_str() == Some(&alice_album))
+        .expect("granted album must be listed for the grantee");
+    assert_eq!(granted["root"], "personal");
+    assert_eq!(granted["owner"], "alice");
+    assert_eq!(
+        granted["grantedBy"], "alice",
+        "granted foreign row must carry its grantor marker"
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|a| a["albumId"].as_str() == Some(&carol_album)),
+        "ungranted foreign album must stay hidden"
+    );
+    let own = rows
+        .iter()
+        .find(|a| a["albumId"].as_str() == Some(&bob_album))
+        .expect("own album");
+    assert!(
+        own["grantedBy"].is_null(),
+        "own album has no grantor marker: {own}"
+    );
+
+    revoke_grant("alice", "bob", &GrantSubject::Album(alice_album.clone()))
+        .expect("revoke album grant");
+    let albums: Value = client
+        .get("/get/get-albums")
+        .cookie(cookie("bob", false))
+        .dispatch()
+        .into_json()
+        .expect("get-albums json after revoke");
+    assert!(
+        !albums
+            .as_array()
+            .expect("album array")
+            .iter()
+            .any(|a| a["albumId"].as_str() == Some(&alice_album)),
+        "revoked album must disappear immediately"
+    );
+}
+
+#[test]
+fn prefetch_my_albums_includes_granted_root_but_timeline_excludes_it() {
+    let _guard = lock();
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    for user in ["alice", "bob", "carol"] {
+        seed(user, false, None);
+    }
+    write_photo(&users_home.join("alice").join("photo.jpg"));
+    write_photo(&users_home.join("bob").join("photo.jpg"));
+
+    crate::process::dir_album::reset_dir_album_cache();
+    crate::tasks::actor::album_index::index_album_with_root("/", false, None)
+        .expect("index accepted");
+    wait_for_index_completion();
+    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant"));
+
+    let root_filter = json!({
+        "And": [
+            {"ExtType": "album"},
+            {"Trashed": false},
+            {"RootAlbum": true}
+        ]
+    });
+    let prefetch = |filter: &Value| -> Value {
+        let resp = client
+            .post("/get/prefetch?include_personal=true")
+            .cookie(cookie("bob", false))
+            .header(ContentType::JSON)
+            .body(filter.to_string())
+            .dispatch();
+        assert_eq!(resp.status(), Status::Ok, "prefetch");
+        resp.into_json().expect("prefetch json")
+    };
+
+    let fetch_dirs = |filter: &Value| -> (usize, Vec<String>) {
+        let body = prefetch(filter);
+        let n = usize::try_from(body["prefetch"]["dataLength"].as_u64().expect("length"))
+            .expect("length fits");
+        let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
+        let token = body["token"].as_str().expect("token");
+        let data: Value = client
+            .get(format!("/get/get-data?timestamp={ts}&start=0&end={n}"))
+            .cookie(cookie("bob", false))
+            .header(rocket::http::Header::new(
+                "Authorization",
+                format!("Bearer {token}"),
+            ))
+            .dispatch()
+            .into_json()
+            .expect("data json");
+        let dirs = data
+            .as_array()
+            .expect("data array")
+            .iter()
+            .filter_map(|row| row["abstractData"]["dirPath"].as_str().map(str::to_string))
+            .collect();
+        (n, dirs)
+    };
+    let is_alice = |dir: &str| dir.ends_with("/alice") || dir == "alice";
+
+    let (_, dirs) = fetch_dirs(&root_filter);
+    assert!(
+        dirs.iter().any(|dir| is_alice(dir)),
+        "granted personal root missing from MyAlbums: {dirs:?}"
+    );
+
+    let timeline_filter = json!({
+        "And": [
+            {"Not": {"ExtType": "album"}},
+            {"Trashed": false}
+        ]
+    });
+    let (n, dirs) = fetch_dirs(&timeline_filter);
+    assert_eq!(n, 1, "timeline must not merge the grantee's granted photo");
+    assert!(
+        !dirs.iter().any(|dir| is_alice(dir)),
+        "granted photo leaked into timeline: {dirs:?}"
+    );
+
+    revoke_grant("alice", "bob", &GrantSubject::Root).expect("revoke root grant");
+    let (_, dirs) = fetch_dirs(&root_filter);
+    assert!(
+        !dirs.iter().any(|dir| is_alice(dir)),
+        "revoked root still in MyAlbums: {dirs:?}"
+    );
+    let (n, _) = fetch_dirs(&timeline_filter);
+    assert_eq!(n, 1, "timeline still shows only the caller's own photo");
+}
+
+#[test]
+fn bare_root_personal_never_yields_the_grantor_tree() {
+    let _guard = lock();
+    let _client = setup_image_home();
+    let _users_home = enable_users_home();
+    for user in ["alice", "bob"] {
+        seed(user, false, None);
+    }
+    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant"));
+
+    let resolve = |id: &str| crate::process::dir_album::resolve_album_dir_str(id, "bob");
+    assert_eq!(
+        resolve("root:personal"),
+        crate::storage::files::users_dir_for("bob").ok()
+    );
+    assert_ne!(
+        resolve("root:personal"),
+        crate::storage::files::users_dir_for("alice").ok()
+    );
+    assert_eq!(
+        resolve("root:personal:alice"),
+        crate::storage::files::users_dir_for("alice").ok()
+    );
+}
+
+#[test]
+fn parent_album_filter_shows_only_the_granted_subtree_to_grantee() {
+    let _guard = lock();
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    for user in ["alice", "bob"] {
+        seed(user, false, None);
+    }
+    let granted_dir = users_home.join("alice").join("holiday");
+    let sibling_dir = users_home.join("alice").join("private");
+    std::fs::create_dir_all(&granted_dir).expect("granted dir");
+    std::fs::create_dir_all(&sibling_dir).expect("sibling dir");
+    crate::process::dir_album::get_or_create_dir_album(granted_dir.clone()).expect("granted album");
+    crate::process::dir_album::get_or_create_dir_album(sibling_dir.clone()).expect("sibling album");
+    crate::tasks::actor::album_index::index_album_with_root("/", false, None)
+        .expect("index accepted");
+    wait_for_index_completion();
+
+    // Resolve ids after indexing so the grant subject matches the live cache.
+    let granted_id = crate::process::dir_album::get_album_id_for_dir(&granted_dir)
+        .expect("granted album id")
+        .to_string();
+    let private_id = crate::process::dir_album::get_album_id_for_dir(&sibling_dir)
+        .expect("sibling album id")
+        .to_string();
+    assert!(
+        create_grant(&grant(
+            "alice",
+            "bob",
+            GrantSubject::Album(granted_id.clone())
+        ))
+        .expect("album grant")
+    );
+
+    let filter = json!({"ParentAlbum": "root:personal:alice"});
+    let prefetch = || -> Value {
+        let resp = client
+            .post("/get/prefetch?include_personal=true")
+            .cookie(cookie("bob", false))
+            .header(ContentType::JSON)
+            .body(filter.to_string())
+            .dispatch();
+        assert_eq!(resp.status(), Status::Ok, "prefetch");
+        resp.into_json().expect("prefetch json")
+    };
+
+    let body = prefetch();
+    let n = body["prefetch"]["dataLength"].as_u64().expect("length");
+    assert!(n >= 1, "granted album must be reachable: {body}");
+    let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
+    let token = body["token"].as_str().expect("token");
+    let data: Value = client
+        .get(format!("/get/get-data?timestamp={ts}&start=0&end={n}"))
+        .cookie(cookie("bob", false))
+        .header(rocket::http::Header::new(
+            "Authorization",
+            format!("Bearer {token}"),
+        ))
+        .dispatch()
+        .into_json()
+        .expect("data json");
+    let ids: Vec<&str> = data
+        .as_array()
+        .expect("data array")
+        .iter()
+        .filter_map(|row| row["assetId"].as_str())
+        .collect();
+    assert!(
+        ids.contains(&granted_id.as_str()),
+        "granted album missing: {ids:?}"
+    );
+    assert!(
+        !ids.contains(&private_id.as_str()),
+        "ungranted sibling leaked: {ids:?}"
+    );
 }

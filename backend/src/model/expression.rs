@@ -64,6 +64,25 @@ impl Expression {
         }
     }
 
+    /// Whether the query is scoped to an album instead of being an unscoped
+    /// timeline query. Prefetch uses this to keep granted rows in album
+    /// navigation (`ParentAlbum`, `Album`, root albums) while excluding them
+    /// from the timeline even with `include_personal=true`.
+    pub fn has_album_scope(&self) -> bool {
+        match self {
+            Expression::Album(AlbumFilterValue::Value(_)) | Expression::ParentAlbum(_) => true,
+            // `RootAlbum(false)` and album-existence checks appear in ordinary
+            // timeline filters; they must not turn a timeline into a grant
+            // navigation query.
+            Expression::RootAlbum(value) => *value,
+            Expression::And(exprs) | Expression::Or(exprs) => {
+                exprs.iter().any(Expression::has_album_scope)
+            }
+            Expression::Not(expr) => expr.has_album_scope(),
+            _ => false,
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     pub fn generate_filter(self) -> Box<dyn Fn(&AbstractData) -> bool + Sync + Send> {
         match self {
@@ -592,6 +611,24 @@ mod tests {
 
     fn run(expr: Expression, data: &AbstractData) -> bool {
         expr.generate_filter()(data)
+    }
+
+    #[test]
+    fn album_scope_only_matches_explicit_album_navigation() {
+        let id = ArrayString::from("root:personal:alice").expect("parent id");
+        assert!(Expression::ParentAlbum(id).has_album_scope());
+        assert!(Expression::RootAlbum(true).has_album_scope());
+        assert!(Expression::Album(AlbumFilterValue::Value(id)).has_album_scope());
+        assert!(!Expression::RootAlbum(false).has_album_scope());
+        assert!(!Expression::Album(AlbumFilterValue::Exists(true)).has_album_scope());
+        assert!(!Expression::Tag(FilterValue::Value("x".to_string())).has_album_scope());
+        assert!(
+            !Expression::And(vec![
+                Expression::Not(Box::new(Expression::ExtType("album".to_string()))),
+                Expression::RootAlbum(false)
+            ])
+            .has_album_scope()
+        );
     }
 
     // ── Tag ──────────────────────────────────────────────────────────────────

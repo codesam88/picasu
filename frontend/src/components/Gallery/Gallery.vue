@@ -43,6 +43,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed, provide, onBeforeUnmount, watch } from 'vue'
+import { onGrantRevoked } from '@/axiosInterceptor'
 import { useDataStore } from '@/store/dataStore'
 import { usePrefetchStore } from '@/store/prefetchStore'
 import { useCollectionStore } from '@/store/collectionStore'
@@ -52,7 +53,7 @@ import { useWorkerStore } from '@/store/workerStore'
 import { useQueueStore } from '@/store/queueStore'
 import { LocationQueryValue, useRoute } from 'vue-router'
 import { useElementSize } from '@vueuse/core'
-import { usePrefetch } from '@/script/hook/usePrefetch'
+import { processPrefetchChain, usePrefetch } from '@/script/hook/usePrefetch'
 import { handleScroll } from '@/script/hook/useHandleScroll'
 import { useInitializeScrollPosition } from '@/script/hook/useInitializeScrollPosition'
 import { useImgStore } from '@/store/imgStore'
@@ -165,6 +166,32 @@ watch(
   }
 )
 
+/// A revoked grant invalidates the snapshot behind the current grid. Re-run
+/// the same query to re-seed tokens and rows; the session stays signed in.
+let refetchingAfterGrantRevoke = false
+const refetchAfterGrantRevoke = async () => {
+  if (refetchingAfterGrantRevoke) return
+  refetchingAfterGrantRevoke = true
+  try {
+    const basicString = prefetchStore.filterBasicString
+    if (basicString === null) return
+    await processPrefetchChain(
+      filterStore.generateFilterJsonString(basicString),
+      typeof route.query.priority_id === 'string' ? route.query.priority_id : '',
+      typeof route.query.reverse === 'string' ? route.query.reverse : '',
+      null,
+      props.isolationId,
+      route,
+      route.meta.baseName === 'timeline' ? undefined : props.includePersonal
+    )
+  } finally {
+    refetchingAfterGrantRevoke = false
+  }
+}
+const stopGrantRevokedListener = onGrantRevoked(() => {
+  void refetchAfterGrantRevoke()
+})
+
 onMounted(() => {
   prefetchStore.filterBasicString = props.basicString
   filterStore.searchString = props.searchString
@@ -195,6 +222,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopGrantRevokedListener()
   const el = imageContainerRef.value
   if (el) {
     el.removeEventListener('wheel', onWheel)

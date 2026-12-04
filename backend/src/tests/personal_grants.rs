@@ -6,8 +6,9 @@
 use crate::error::ErrorKind;
 use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
 use crate::storage::grants::{
-    create_grant, get_grants_revision, list_grants_by_grantor, list_grants_for_grantee,
-    prune_grants_for_subject, prune_grants_involving_user, revoke_grant,
+    can_read_personal_path, can_read_personal_path_with_grants, create_grant, get_grants_revision,
+    list_grants_by_grantor, list_grants_for_grantee, prune_grants_for_subject,
+    prune_grants_involving_user, revoke_grant,
 };
 use crate::tests::bootstrap::{lock, seed, setup_image_home};
 use crate::tests::share_ownership::{enable_users_home, personal_album_id};
@@ -277,4 +278,43 @@ fn revision_is_per_grantee_and_defaults_to_zero() {
 
     assert!(create_grant(&grant("carol", "bob", GrantSubject::Root)).expect("second grant to bob"));
     assert_eq!(get_grants_revision("bob").expect("revision"), 2);
+}
+
+#[test]
+fn batch_grant_check_uses_the_supplied_grants_snapshot() {
+    let _guard = lock();
+    let users_home = setup_users();
+    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant"));
+
+    // One fetch, then many path checks against that snapshot.
+    let grants = list_grants_for_grantee("bob").expect("grant snapshot");
+    let alice_path = users_home.join("alice").join("photo.jpg");
+    assert!(can_read_personal_path_with_grants(
+        "bob",
+        "alice",
+        &alice_path,
+        &grants
+    ));
+    assert!(!can_read_personal_path_with_grants(
+        "carol",
+        "alice",
+        &alice_path,
+        &grants
+    ));
+    assert!(!can_read_personal_path_with_grants(
+        "bob",
+        "alice",
+        &users_home,
+        &grants
+    ));
+
+    revoke_grant("alice", "bob", &GrantSubject::Root).expect("revoke");
+    assert!(
+        !can_read_personal_path("bob", "alice", &alice_path),
+        "storage revoke must close the path"
+    );
+    assert!(
+        can_read_personal_path_with_grants("bob", "alice", &alice_path, &grants),
+        "the batch variant must not re-read storage per path"
+    );
 }

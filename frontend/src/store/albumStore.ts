@@ -29,9 +29,13 @@ export const useAlbumStore = (isolationId: IsolationId) =>
 
           const currentUserId = useSessionStore('mainId').profile?.userId ?? null
           albums.forEach((album) => {
-            // Defensive: never retain another user's personal album (the
-            // server already filters; this is belt-and-braces).
-            if (album.owner != null && album.owner !== currentUserId) return
+            // Defensive: never retain another user's personal album unless it
+            // carries a live grant marker (the server already filters; this
+            // is belt-and-braces). Granted rows are read-only navigation
+            // entries; the shared-with-me section is built in a later increment.
+            if (album.owner != null && album.owner !== currentUserId && album.grantedBy == null) {
+              return
+            }
             this.albums.set(album.albumId, album)
           })
 

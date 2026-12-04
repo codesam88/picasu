@@ -2,6 +2,7 @@ use crate::error::{ErrorKind, ResultExt};
 use crate::model::abstract_data::AbstractData;
 use crate::model::album::ResolvedShare;
 use crate::model::expression::{AlbumFilterValue, Expression};
+use crate::model::personal_grant::PersonalGrant;
 use crate::model::response::DatabaseTimestamp;
 use crate::model::response::Prefetch;
 use crate::model::response::ReducedData;
@@ -14,6 +15,7 @@ use crate::storage::cache::QUERY_SNAPSHOT;
 use crate::storage::cache::TREE_SNAPSHOT;
 use crate::storage::cache::next_snapshot_id;
 use crate::storage::db::snapshot_tree_arc;
+use crate::storage::grants::{get_grants_revision, list_grants_for_grantee};
 use crate::storage::ser_de::QueryCacheEntry;
 use crate::storage::tree_view;
 use crate::tasks::BATCH_COORDINATOR;
@@ -77,6 +79,7 @@ fn check_query_cache(
     query_hash: u64,
     resolved_share_option: &mut Option<ResolvedShare>,
     caller_id: &str,
+    grants_rev: u64,
 ) -> Option<Json<PrefetchReturn>> {
     let find_cache_start_time = Instant::now();
 
@@ -84,10 +87,11 @@ fn check_query_cache(
     if let Ok(Some(prefetch)) = QUERY_SNAPSHOT.read_query_snapshot(query_hash) {
         let duration = format!("{:?}", find_cache_start_time.elapsed());
         debug!(duration = &*duration; "Query cache found");
-        let claims = ClaimsSnapshot::new(
+        let claims = ClaimsSnapshot::new_with_grants_rev(
             caller_id.to_string(),
             mem::take(resolved_share_option),
             prefetch.timestamp,
+            grants_rev,
         );
         return Some(Json(PrefetchReturn::new(
             prefetch,
@@ -101,18 +105,30 @@ fn check_query_cache(
     None
 }
 
-fn row_visible(ad: &AbstractData, caller: &str, include_personal: bool) -> bool {
+/// Visibility of one row against a request-wide grant snapshot.
+///
+/// `allow_granted` is true only for album navigation (`MyAlbums` roots or an
+/// explicit album/parent-album query). The unscoped timeline never merges
+/// granted rows, even with `include_personal=true`; those live only in the
+/// shared-with-me roots.
+fn row_visible(
+    ad: &AbstractData,
+    caller: &str,
+    include_personal: bool,
+    grants: &[PersonalGrant],
+    allow_granted: bool,
+) -> bool {
     if let Some(path) = ad.visibility_path() {
-        if !crate::storage::files::visible_to(caller, &path) {
+        if !crate::storage::files::visible_to_with_grants(caller, &path, grants) {
             return false;
         }
         // The timeline opt-in toggle governs all personal rows (media and
         // albums). A personal row of any kind requires `include_personal`;
-        // visibility is still applied first, so other users' rows stay excluded.
-        if matches!(
-            crate::storage::files::classify_path(&path),
-            crate::storage::files::PathClassification::Personal { .. }
-        ) && !include_personal
+        // a foreign row additionally requires an album-scoped query so a
+        // grant cannot widen the timeline.
+        if let crate::storage::files::PathClassification::Personal { owner } =
+            crate::storage::files::classify_path(&path)
+            && ((owner != caller && !allow_granted) || !include_personal)
         {
             return false;
         }
@@ -126,6 +142,8 @@ fn filter_items(
     caller_id: &str,
     include_personal: bool,
     personal_only_roots: bool,
+    grants: &[PersonalGrant],
+    allow_granted: bool,
 ) -> Vec<ReducedData> {
     let filter_items_start_time = Instant::now();
 
@@ -173,20 +191,29 @@ fn filter_items(
                         .par_iter()
                         .filter(|database_timestamp| {
                             let ad = &database_timestamp.abstract_data;
-                            if !row_visible(ad, caller_id, include_personal) {
+                            if !row_visible(
+                                ad,
+                                caller_id,
+                                include_personal,
+                                grants,
+                                allow_granted,
+                            ) {
                                 return false;
                             }
                             // MyAlbums view: when the query selects root albums and the
-                            // caller opted into personal items, keep only the caller's own
-                            // personal roots. Drop every other root (global/public,
-                            // outside/empty-path, the users root, and other users'
-                            // personal roots) so a global folder such as the default
-                            // `uploads` directory can never leak into /my-albums.
+                            // caller opted into personal items, keep the caller's own
+                            // personal roots plus roots covered by a live grant. Drop
+                            // every other root (global/public, outside/empty-path, the
+                            // users root, and unrelated personal roots) so a global
+                            // folder such as `uploads` can never leak into /my-albums.
                             if personal_only_roots && let Some(path) = ad.visibility_path() {
                                 let keep = matches!(
                                     crate::storage::files::classify_path(&path),
                                     crate::storage::files::PathClassification::Personal { owner }
                                         if owner == caller_id
+                                            || crate::storage::grants::can_read_personal_path_with_grants(
+                                                caller_id, &owner, &path, grants,
+                                            )
                                 );
                                 if !keep {
                                     return false;
@@ -201,7 +228,7 @@ fn filter_items(
                     .par_iter()
                     .filter(|database_timestamp| {
                         let ad = &database_timestamp.abstract_data;
-                        row_visible(ad, caller_id, include_personal)
+                        row_visible(ad, caller_id, include_personal, grants, allow_granted)
                     })
                     .map(std::convert::Into::into)
                     .collect(),
@@ -250,6 +277,7 @@ fn build_cache_key(
     caller_id: &str,
     include_personal: bool,
     personal_only_roots: bool,
+    grants_rev: Option<u64>,
 ) -> u64 {
     let cache_key_start_time = Instant::now();
 
@@ -259,6 +287,10 @@ fn build_cache_key(
     caller_id.hash(&mut hasher);
     include_personal.hash(&mut hasher);
     personal_only_roots.hash(&mut hasher);
+    // A grant write bumps the revision, so identical queries no longer hit
+    // snapshots computed with the earlier grant set. `None` (read failure)
+    // hashes distinctly and is never used for a cache lookup.
+    grants_rev.hash(&mut hasher);
     let query_hash = hasher.finish();
 
     let duration = format!("{:?}", cache_key_start_time.elapsed());
@@ -284,6 +316,7 @@ fn insert_data_into_tree_snapshot(reduced_data_vector: Vec<ReducedData>) -> (i64
     (timestamp_millis, reduced_data_vector_length)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn create_json_response(
     timestamp_millis: i64,
     locate_to_index: Option<usize>,
@@ -292,6 +325,7 @@ fn create_json_response(
     computed_at_epoch: u64,
     resolved_share_option: Option<ResolvedShare>,
     caller_id: &str,
+    grants_rev: u64,
 ) -> Json<PrefetchReturn> {
     let json_start_time = Instant::now();
 
@@ -313,10 +347,11 @@ fn create_json_response(
     BATCH_COORDINATOR.execute_batch_detached(FlushQuerySnapshotTask);
 
     // Build response
-    let claims = ClaimsSnapshot::new(
+    let claims = ClaimsSnapshot::new_with_grants_rev(
         caller_id.to_string(),
         resolved_share_option,
         timestamp_millis,
+        grants_rev,
     );
     let json = Json(PrefetchReturn::new(
         prefetch,
@@ -347,6 +382,23 @@ fn execute_prefetch_logic(
     let start_time = Instant::now();
     let total_timer = Timer::start(Stage::PrefetchTotal);
 
+    // One grant-list fetch and one revision read per prefetch — never per row.
+    // A share caller has no personal grant table; a revision read failure is
+    // fail-closed: no cache lookup and a token revision nobody can match.
+    let (grants, grants_rev_state) = if caller_id.is_empty() {
+        (Vec::new(), Ok(0))
+    } else {
+        let grants = list_grants_for_grantee(&caller_id).unwrap_or_else(|err| {
+            warn!("Failed to read grant list for prefetch: {err}");
+            Vec::new()
+        });
+        (grants, get_grants_revision(&caller_id))
+    };
+    let allow_granted = personal_only_roots
+        || expression_option
+            .as_ref()
+            .is_some_and(Expression::has_album_scope);
+
     // Step 1: Build cache key for response creation
     let query_hash = build_cache_key(
         expression_option.as_ref(),
@@ -354,15 +406,23 @@ fn execute_prefetch_logic(
         &caller_id,
         include_personal,
         personal_only_roots,
+        grants_rev_state.as_ref().ok().copied(),
     );
 
-    // Step 2: Check if query cache is available
-    if let Some(cached_response) =
-        check_query_cache(query_hash, &mut resolved_share_option, &caller_id)
+    // Step 2: Check if query cache is available. Only a successfully read
+    // revision may reuse a cached snapshot; otherwise recompute from scratch.
+    if let Ok(grants_rev) = &grants_rev_state
+        && let Some(cached_response) = check_query_cache(
+            query_hash,
+            &mut resolved_share_option,
+            &caller_id,
+            *grants_rev,
+        )
     {
         total_timer.finish(0);
         return cached_response;
     }
+    let grants_rev = grants_rev_state.unwrap_or(u64::MAX);
 
     // Step 3: Filter items. The epoch is captured before computing: any
     // write committing while the filter runs advances past it, so the
@@ -375,6 +435,8 @@ fn execute_prefetch_logic(
         &caller_id,
         include_personal,
         personal_only_roots,
+        &grants,
+        allow_granted,
     );
 
     // Step 4: Compute layout
@@ -393,6 +455,7 @@ fn execute_prefetch_logic(
         computed_at_epoch,
         resolved_share_option,
         &caller_id,
+        grants_rev,
     );
 
     total_timer.finish(u64::try_from(reduced_data_vector_length).unwrap_or(u64::MAX));
@@ -559,7 +622,19 @@ pub async fn prefetch(
 
 #[cfg(test)]
 mod tests {
-    use super::prefetch_concurrency_over_limit;
+    use super::{build_cache_key, prefetch_concurrency_over_limit};
+
+    #[test]
+    fn cache_key_changes_with_grants_revision() {
+        let key = |rev| build_cache_key(None, None, "bob", true, true, rev);
+        assert_ne!(key(Some(0)), key(Some(1)));
+        assert_ne!(key(Some(1)), key(Some(2)));
+        assert_ne!(
+            key(None),
+            key(Some(0)),
+            "a failed revision read never reuses a cache entry"
+        );
+    }
 
     #[test]
     fn concurrency_tripwire_fires_only_well_above_burst_levels() {

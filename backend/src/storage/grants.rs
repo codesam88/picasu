@@ -397,9 +397,29 @@ pub fn can_read_personal_path(caller: &str, owner: &str, path: &Path) -> bool {
     let Ok(grants) = list_grants_for_grantee(caller) else {
         return false;
     };
+    can_read_personal_path_with_grants(caller, owner, path, &grants)
+}
+
+/// Batch form of [`can_read_personal_path`]: resolve `path` against a grant
+/// list the caller fetched once (e.g. one prefetch or album listing), instead
+/// of re-reading storage for every row. The list is a point-in-time snapshot;
+/// its freshness is governed by the caller's `grantsRevision` cache key.
+///
+/// Fail-closed: a grant or resolution error leaves the path unreadable.
+pub fn can_read_personal_path_with_grants(
+    caller: &str,
+    owner: &str,
+    path: &Path,
+    grants: &[PersonalGrant],
+) -> bool {
+    if caller == owner {
+        return true;
+    }
     let path = canonicalize_if_exists(path);
     grants.iter().any(|grant| {
-        if grant.grantor != owner {
+        // The single-path form fetches by grantee; the batch form receives a
+        // caller-supplied list, so bind both sides explicitly here.
+        if grant.grantee != caller || grant.grantor != owner {
             return false;
         }
         match &grant.subject {

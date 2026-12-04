@@ -300,10 +300,36 @@ pub fn classify_path(canonical: &Path) -> PathClassification {
 pub fn visible_to(caller: &str, path: &Path) -> bool {
     match classify_path(path) {
         PathClassification::Public | PathClassification::Outside => true,
-        PathClassification::Personal { owner } => {
-            owner == caller || crate::storage::grants::can_read_personal_path(caller, &owner, path)
-        }
         PathClassification::UsersRoot => false,
+        // Own paths need no grant lookup: keep the old short-circuit so a
+        // grant-store failure cannot lock the owner out of their own tree.
+        PathClassification::Personal { owner } if owner == caller => true,
+        PathClassification::Personal { .. } => {
+            let Ok(grants) = crate::storage::grants::list_grants_for_grantee(caller) else {
+                return false;
+            };
+            visible_to_with_grants(caller, path, &grants)
+        }
+    }
+}
+
+/// Batch form of [`visible_to`] for read paths that classify many rows in one
+/// request: pass a grantee grant list fetched once for the whole request.
+/// Public/outside paths and the users root need no grant list at all.
+pub fn visible_to_with_grants(
+    caller: &str,
+    path: &Path,
+    grants: &[crate::model::personal_grant::PersonalGrant],
+) -> bool {
+    match classify_path(path) {
+        PathClassification::Public | PathClassification::Outside => true,
+        PathClassification::UsersRoot => false,
+        PathClassification::Personal { owner } => {
+            owner == caller
+                || crate::storage::grants::can_read_personal_path_with_grants(
+                    caller, &owner, path, grants,
+                )
+        }
     }
 }
 

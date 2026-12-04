@@ -7,7 +7,7 @@ import { useShareStore } from '@/store/shareStore'
 import { useModalStore } from '@/store/modalStore'
 import { useMessageStore } from '@/store/messageStore'
 import { useRedirectionStore } from '@/store/redirectionStore'
-import { RENEW_HASH_TOKEN_URL, RENEW_TIMESTAMP_TOKEN_URL } from '@/store/tokenStore'
+import { RENEW_HASH_TOKEN_URL, RENEW_TIMESTAMP_TOKEN_URL, useTokenStore } from '@/store/tokenStore'
 import { applyVuetifyTheme } from '@/script/utils/vuetifyTheme'
 
 const HEADERS = {
@@ -25,6 +25,24 @@ const TOKEN_RENEW_URLS: readonly string[] = [RENEW_TIMESTAMP_TOKEN_URL, RENEW_HA
 
 function isTokenRenewUrl(url: string | undefined): boolean {
   return url !== undefined && TOKEN_RENEW_URLS.includes(url)
+}
+
+/// Grant revocation is a snapshot-tier 401, not a rejected session: the
+/// backend sends this distinct AppError message from GuardSnapshot and both
+/// renewal endpoints. Listeners re-seed the snapshot instead of logging out.
+const GRANT_REVOKED_MESSAGE = 'grant revoked'
+const grantRevokedListeners = new Set<() => void>()
+
+export function onGrantRevoked(listener: () => void): () => void {
+  grantRevokedListeners.add(listener)
+  return () => grantRevokedListeners.delete(listener)
+}
+
+function isGrantRevoked(error: AxiosError): boolean {
+  const body: unknown = error.response?.data
+  if (error.response?.status !== 401 || typeof body !== 'object' || body === null) return false
+  const message = (body as { message?: unknown }).message
+  return typeof message === 'string' && message.includes(GRANT_REVOKED_MESSAGE)
 }
 
 // --- Helpers ---
@@ -162,6 +180,17 @@ async function handleGeneralError(error: AxiosError, stores: ReturnType<typeof g
  */
 async function handleAxiosResponseError(error: AxiosError) {
   if (!error.response) return Promise.reject(error)
+
+  // Checked before the renewal carve-out and the share/general split: a
+  // revoked grant kills the snapshot (including renewals), but the session
+  // stays alive and the gallery re-seeds through onGrantRevoked listeners.
+  if (isGrantRevoked(error)) {
+    useTokenStore('mainId').timestampToken = null
+    grantRevokedListeners.forEach((listener) => {
+      listener()
+    })
+    return Promise.reject(error)
+  }
 
   // Token staleness is caller-owned: renewals resolve to null and the next
   // prefetch re-seeds tokens. Checked before the share/general split so a
