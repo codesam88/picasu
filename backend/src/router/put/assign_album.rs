@@ -11,7 +11,7 @@ use crate::router::{AppResult, GuardResult};
 use arrayvec::ArrayString;
 use rocket::serde::{Deserialize, Serialize, json::Json};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Filename-collision strategy for moves and uploads: `skip` leaves an
 /// existing destination untouched (the source stays put, outcome `skipped`);
@@ -183,7 +183,12 @@ fn move_asset_into_album(
         return move_album_into_album(asset_id, album_id, album_dir, on_conflict, caller);
     }
 
-    let source_path = PathBuf::from(&record.path);
+    let source_path = record.location().resolve().map_err(|_| {
+        AppError::new(
+            ErrorKind::InvalidInput,
+            "Asset path cannot be resolved under its root",
+        )
+    })?;
     if !source_path.exists() {
         return Err(AppError::new(
             ErrorKind::InvalidInput,
@@ -221,6 +226,23 @@ fn move_asset_into_album(
         (base_dest, AssignOutcome::Moved)
     };
 
+    // A move may rewrite `rel` (and, for a global ↔ personal move, the root),
+    // but it must never transfer an asset between two users' personal trees.
+    let source_location = record.location();
+    let dest_location = crate::storage::asset_path::AssetLocation::from_absolute(&final_dest)
+        .map_err(|_| {
+            AppError::new(
+                ErrorKind::InvalidInput,
+                "Destination is outside the configured roots",
+            )
+        })?;
+    if is_cross_owner(&source_location, &dest_location) {
+        return Err(AppError::new(
+            ErrorKind::PermissionDenied,
+            "Cannot move across owners",
+        ));
+    }
+
     // The source and destination paths are leased for the whole filesystem +
     // row transaction. The lease itself bumps and (on drop) releases the
     // per-path generation. A concurrent verify or watcher removal sees the
@@ -234,7 +256,7 @@ fn move_asset_into_album(
     let record = crate::storage::asset_store::get_asset_by_id(&asset_id)
         .or_raise(|| (ErrorKind::Database, "Failed to look up asset"))?
         .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Asset not found"))?;
-    if record.path != source_path.to_string_lossy() {
+    if record.location() != source_location {
         return Err(AppError::new(
             ErrorKind::InvalidInput,
             "Asset moved concurrently",
@@ -265,17 +287,17 @@ fn move_asset_into_album(
         log::warn!("Failed to remove old sidecar {}: {e}", sidecar.display());
     }
 
-    // Update the asset record with the new path and album.
-    let new_path = final_dest.to_string_lossy().into_owned();
+    // Update the asset record with the new location and album.
     let mut updated = record.clone();
-    updated.path.clone_from(&new_path);
+    updated.path.clone_from(&dest_location.rel);
+    updated.root = dest_location.root.clone();
     updated.album_id = Some(album_id);
 
     // Rewrite ASSET_BY_ID + ASSET_BY_PATH in one transaction (see
     // `asset_store::move_asset_mapping`), mirroring `apply_dir_move_plans`.
     // move_asset_mapping now also performs the source/target album member-row
     // re-key and aggregate deltas in the same transaction.
-    asset_store::move_asset_mapping(&record.path, &new_path, &updated)
+    asset_store::move_asset_mapping(&source_location, &dest_location, &updated)
         .or_raise(|| (ErrorKind::Database, "Failed to update asset mapping"))?;
 
     // The metadata payload holds no path or album fields — composition
@@ -313,7 +335,12 @@ fn move_album_into_album(
     let record = crate::storage::asset_store::get_asset_by_id(&album_id)
         .or_raise(|| (ErrorKind::Database, "Failed to look up album"))?
         .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Album not found"))?;
-    let source_dir = PathBuf::from(&record.path);
+    let source_dir = record.location().resolve().map_err(|_| {
+        AppError::new(
+            ErrorKind::InvalidInput,
+            "Album directory cannot be resolved under its root",
+        )
+    })?;
     if !source_dir.is_dir() {
         return Err(AppError::new(
             ErrorKind::InvalidInput,
@@ -385,7 +412,7 @@ fn move_album_into_album(
     let reloaded = crate::storage::asset_store::get_asset_by_id(&album_id)
         .or_raise(|| (ErrorKind::Database, "Failed to look up album"))?
         .ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "Album not found"))?;
-    if reloaded.path != source_dir.to_string_lossy() {
+    if reloaded.path != record.path || reloaded.root != record.root {
         return Err(AppError::new(
             ErrorKind::InvalidInput,
             "Album moved concurrently",
@@ -415,11 +442,11 @@ fn move_album_into_album(
         // write transaction), then land every path re-key plus the dirty marks
         // for the affected albums (moved album + old/new parents) in a single
         // write transaction. The fs rename stays where it is above.
-        let source_str = source_dir.to_string_lossy().into_owned();
+        let source_location = record.location();
         let mut plans = collect_dir_move_plans(&source_dir, &new_dir)
             .or_raise(|| (ErrorKind::Database, "Failed to collect dir move plans"))?;
         for plan in &mut plans {
-            if plan.old_path == source_str {
+            if plan.old_location == source_location {
                 plan.record.album_id = Some(target_album_id);
             }
         }
@@ -450,7 +477,8 @@ fn move_album_into_album(
             }
             let subject =
                 crate::model::personal_grant::GrantSubject::Album(plan.record.asset_id.to_string());
-            let new_path = Path::new(&plan.new_path);
+            let new_path = plan.new_location.absolute_path().unwrap_or_default();
+            let new_path = new_path.as_path();
             for grantor in crate::storage::grants::grantors_for_subject(&subject)? {
                 if !matches!(
                     crate::storage::files::classify_path(new_path),
@@ -487,22 +515,62 @@ pub(crate) static DIR_MOVE_FAIL_AT: std::sync::atomic::AtomicIsize =
 /// apply step can commit every rewrite in one transaction.
 #[derive(Clone, Debug)]
 pub(crate) struct DirMovePlan {
-    /// Original path key in `ASSET_BY_PATH` to remove.
-    pub old_path: String,
-    /// New path key to insert into `ASSET_BY_PATH`.
-    pub new_path: String,
+    /// Original location to remove from `ASSET_BY_PATH`.
+    pub old_location: crate::storage::asset_path::AssetLocation,
+    /// New location to insert into `ASSET_BY_PATH`.
+    pub new_location: crate::storage::asset_path::AssetLocation,
     /// Updated `AssetRecord` (path rewritten) to store under `ASSET_BY_ID`.
     pub record: AssetRecord,
 }
 
+/// Whether a move changes owner: both locations are personal and belong to
+/// different users. Global ↔ personal moves are allowed (the write gate still
+/// decides whether the caller may write both); a move between two users'
+/// personal trees is refused so a rename can never transfer ownership.
+pub(crate) fn is_cross_owner(
+    source: &crate::storage::asset_path::AssetLocation,
+    dest: &crate::storage::asset_path::AssetLocation,
+) -> bool {
+    use crate::storage::asset_path::AssetRoot;
+    matches!(
+        (&source.root, &dest.root),
+        (AssetRoot::Personal { owner: a }, AssetRoot::Personal { owner: b }) if a != b
+    )
+}
+
 /// Collect the set of `DirMovePlan`s for every asset whose path is `source_dir`
-/// or a descendant of it. Uses the prefix range scan
+/// or a descendant of it. Uses the bounded decode scan
 /// (`asset_store::list_asset_paths_under`) instead of a full-table scan.
+///
+/// Within a root a directory move rewrites `rel` only; a global ↔ personal
+/// move also rewrites `root` (ownership transfer permitted by the write gate),
+/// and the asset ids are preserved. A move between two users' personal roots
+/// is refused.
 pub(crate) fn collect_dir_move_plans(
     source_dir: &Path,
     dest_dir: &Path,
 ) -> Result<Vec<DirMovePlan>, AppError> {
+    use crate::storage::asset_path::AssetLocation;
     use crate::storage::asset_store;
+
+    let source_location = AssetLocation::from_absolute(source_dir).map_err(|_| {
+        AppError::new(
+            ErrorKind::InvalidInput,
+            "Source directory is outside the configured roots",
+        )
+    })?;
+    let dest_location = AssetLocation::from_absolute(dest_dir).map_err(|_| {
+        AppError::new(
+            ErrorKind::InvalidInput,
+            "Destination directory is outside the configured roots",
+        )
+    })?;
+    if is_cross_owner(&source_location, &dest_location) {
+        return Err(AppError::new(
+            ErrorKind::PermissionDenied,
+            "Cannot move across owners",
+        ));
+    }
 
     let pairs =
         asset_store::list_asset_paths_under(&source_dir.to_string_lossy()).or_raise(|| {
@@ -514,15 +582,33 @@ pub(crate) fn collect_dir_move_plans(
 
     let mut plans = Vec::with_capacity(pairs.len());
     for (old_path, asset_id) in pairs {
-        let old_path_buf = PathBuf::from(&old_path);
-        let rel = old_path_buf.strip_prefix(source_dir).map_err(|_| {
+        let old_location = AssetLocation::from_absolute(Path::new(&old_path)).map_err(|_| {
             AppError::new(
                 ErrorKind::Internal,
-                format!("asset path not under source dir: {old_path}"),
+                format!("asset path not under a root: {old_path}"),
             )
         })?;
-        let new_path = dest_dir.join(rel);
-        let new_path_str = new_path.to_string_lossy().into_owned();
+        let suffix = old_location
+            .rel
+            .strip_prefix(&source_location.rel)
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorKind::Internal,
+                    format!("asset path not under source dir: {old_path}"),
+                )
+            })?;
+        let suffix = suffix.strip_prefix('/').unwrap_or(suffix);
+        let new_rel = if suffix.is_empty() {
+            dest_location.rel.clone()
+        } else if dest_location.rel.is_empty() {
+            suffix.to_string()
+        } else {
+            format!("{}/{}", dest_location.rel, suffix)
+        };
+        let new_location = AssetLocation {
+            root: dest_location.root.clone(),
+            rel: new_rel,
+        };
 
         let record = asset_store::get_asset_by_id(asset_id.as_ref())
             .or_raise(|| (ErrorKind::Database, "Failed to read asset record"))?
@@ -534,11 +620,12 @@ pub(crate) fn collect_dir_move_plans(
             })?;
 
         let mut updated = record;
-        updated.path.clone_from(&new_path_str);
+        updated.path.clone_from(&new_location.rel);
+        updated.root = new_location.root.clone();
 
         plans.push(DirMovePlan {
-            old_path,
-            new_path: new_path_str,
+            old_location,
+            new_location,
             record: updated,
         });
     }
@@ -604,11 +691,19 @@ pub(crate) fn apply_dir_move_plans_with_albums(
                 ));
             }
 
+            let old_key = plan
+                .old_location
+                .encode_key()
+                .or_raise(|| (ErrorKind::Database, "Failed to encode old location"))?;
+            let new_key = plan
+                .new_location
+                .encode_key()
+                .or_raise(|| (ErrorKind::Database, "Failed to encode new location"))?;
             path_table
-                .remove(plan.old_path.as_str())
+                .remove(old_key.as_str())
                 .or_raise(|| (ErrorKind::Database, "Failed to remove old path mapping"))?;
             path_table
-                .insert(plan.new_path.as_str(), &*plan.record.asset_id)
+                .insert(new_key.as_str(), &*plan.record.asset_id)
                 .or_raise(|| (ErrorKind::Database, "Failed to add new path mapping"))?;
 
             let json = serde_json::to_string(&plan.record)
@@ -888,8 +983,8 @@ mod tests {
             .expect("read destination record")
             .expect("destination record exists");
         assert_eq!(
-            new_record.path,
-            dest.to_string_lossy(),
+            new_record.absolute_path().ok(),
+            Some(dest.clone()),
             "destination mapping must point at a record naming the destination"
         );
         assert!(
@@ -914,7 +1009,11 @@ mod tests {
                 .expect("read mapped record")
                 .unwrap_or_else(|| panic!("path mapping {path} points at a missing record"));
             assert_eq!(
-                record.path, path,
+                record
+                    .absolute_path()
+                    .ok()
+                    .map(|p| p.to_string_lossy().into_owned()),
+                Some(path.clone()),
                 "path mapping {path} and record path must agree"
             );
         }
@@ -965,9 +1064,20 @@ mod tests {
             txn.commit().expect("commit clear");
         }
 
+        let image_home = bootstrap::test_image_home();
+        let src_dir = image_home.join("dir_move_src");
+        let dst_dir = image_home.join("dir_move_dst");
+        std::fs::create_dir_all(&src_dir).expect("create source dir");
+        let source = src_dir.join("photo.jpg");
+        let dest = dst_dir.join("photo.jpg");
+        let source_location =
+            crate::storage::asset_path::AssetLocation::from_absolute(&source).expect("source loc");
+        let dest_location =
+            crate::storage::asset_path::AssetLocation::from_absolute(&dest).expect("dest loc");
+
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            "/src/dir/photo.jpg".into(),
+            source_location.clone(),
             None,
             10,
             "jpg".into(),
@@ -976,17 +1086,16 @@ mod tests {
         let id = record.asset_id;
         asset_store::insert_asset(&record).expect("insert test asset");
 
-        super::update_asset_tables_after_dir_move(Path::new("/src/dir"), Path::new("/dst/dir"))
-            .expect("dir move rewrite");
+        super::update_asset_tables_after_dir_move(&src_dir, &dst_dir).expect("dir move rewrite");
 
         assert!(
-            asset_store::get_asset_id_by_path("/src/dir/photo.jpg")
+            asset_store::get_asset_id_by_location(&source_location)
                 .expect("read old path")
                 .is_none(),
             "old path mapping must be removed"
         );
         assert_eq!(
-            asset_store::get_asset_id_by_path("/dst/dir/photo.jpg").expect("read new path"),
+            asset_store::get_asset_id_by_location(&dest_location).expect("read new path"),
             Some(id),
             "new path mapping must carry the same asset id"
         );
@@ -994,7 +1103,10 @@ mod tests {
             .expect("read record")
             .expect("record present");
         assert_eq!(updated.asset_id, id, "asset id must be preserved");
-        assert_eq!(updated.path, "/dst/dir/photo.jpg", "path must be rewritten");
+        assert_eq!(
+            updated.path, dest_location.rel,
+            "path must be rewritten to the destination rel"
+        );
 
         // Cleanup.
         for table_def in [ASSET_BY_PATH, ASSET_BY_ID] {
@@ -1020,6 +1132,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn update_asset_tables_after_dir_move_is_all_or_nothing() {
         use crate::model::asset::{AssetKind, AssetRecord};
         use crate::storage::asset_store;
@@ -1062,18 +1175,20 @@ mod tests {
             txn.commit().expect("commit clear");
         }
 
-        let (src, dst) = (Path::new("/src/dir"), Path::new("/dst/dir"));
+        let image_home = bootstrap::test_image_home();
+        let src_dir = image_home.join("dir_move_atomic_src");
+        let dst_dir = image_home.join("dir_move_atomic_dst");
+        std::fs::create_dir_all(&src_dir).expect("create source dir");
+        let (src, dst) = (src_dir.as_path(), dst_dir.as_path());
 
         let mut ids = Vec::new();
         for i in 0..3 {
-            let record = AssetRecord::new_media(
-                AssetKind::Image,
-                format!("/src/dir/photo{i}.jpg"),
-                None,
-                10,
-                "jpg".into(),
-                0,
-            );
+            let location = crate::storage::asset_path::AssetLocation::from_absolute(
+                &src_dir.join(format!("photo{i}.jpg")),
+            )
+            .expect("source location");
+            let record =
+                AssetRecord::new_media(AssetKind::Image, location, None, 10, "jpg".into(), 0);
             ids.push(record.asset_id);
             asset_store::insert_asset(&record).expect("insert test asset");
         }
@@ -1089,12 +1204,16 @@ mod tests {
 
         // All-or-nothing: old prefix fully intact, no new-prefix rows.
         for i in 0..3 {
-            let old = format!("/src/dir/photo{i}.jpg");
+            let old = crate::storage::asset_path::AssetLocation::from_absolute(
+                &src_dir.join(format!("photo{i}.jpg")),
+            )
+            .expect("source location");
             assert!(
-                asset_store::get_asset_id_by_path(&old)
+                asset_store::get_asset_id_by_location(&old)
                     .expect("read old path")
                     .is_some(),
-                "old path must remain: {old}"
+                "old path must remain: {}",
+                old.rel
             );
         }
         let new_rows =
@@ -1108,7 +1227,7 @@ mod tests {
                 .expect("read record")
                 .expect("record present");
             assert!(
-                rec.path.starts_with("/src/dir/"),
+                rec.absolute_path().is_ok_and(|p| p.starts_with(&src_dir)),
                 "record path unchanged: {}",
                 rec.path
             );
@@ -1310,7 +1429,7 @@ mod tests {
         let new_record = asset_store::get_asset_by_id(new_id.as_str())
             .expect("read dest record")
             .expect("dest record present");
-        assert_eq!(new_record.path, dest.to_string_lossy());
+        assert_eq!(new_record.absolute_path().ok(), Some(dest.clone()));
 
         let txn = crate::storage::db::TREE
             .in_disk
@@ -1397,7 +1516,7 @@ mod tests {
             .expect("read moved member")
             .expect("moved member exists");
         assert!(
-            moved.path.starts_with(dst.to_string_lossy().as_ref()),
+            moved.absolute_path().is_ok_and(|p| p.starts_with(&dst)),
             "record path must live under the destination: {}",
             moved.path
         );
@@ -1498,8 +1617,8 @@ mod tests {
             .expect("moved member exists");
         assert!(
             moved
-                .path
-                .starts_with(dir_b.join("a").to_string_lossy().as_ref()),
+                .absolute_path()
+                .is_ok_and(|p| p.starts_with(dir_b.join("a"))),
             "member path must live under the destination: {}",
             moved.path
         );

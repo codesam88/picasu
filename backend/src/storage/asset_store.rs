@@ -3,12 +3,16 @@ use arrayvec::ArrayString;
 
 use crate::model::asset::AssetKind;
 use crate::model::asset::AssetRecord;
+use crate::storage::asset_path::{AssetLocation, AssetRoot};
 use crate::storage::db::{ASSET_BY_ID, ASSET_BY_PATH, DUPE_INDEX, TREE};
 
 // ── Asset by path ────────────────────────────────────────────────────────────
 
-/// Look up an asset ID by its path.
-pub fn get_asset_id_by_path(path: &str) -> Result<Option<ArrayString<64>>> {
+/// Look up an asset ID by its stored `(root, rel)` location.
+pub fn get_asset_id_by_location(path: &AssetLocation) -> Result<Option<ArrayString<64>>> {
+    let key = path
+        .encode_key()
+        .context("Failed to encode asset location")?;
     let txn = TREE
         .in_disk
         .begin_read()
@@ -17,7 +21,7 @@ pub fn get_asset_id_by_path(path: &str) -> Result<Option<ArrayString<64>>> {
         .open_table(ASSET_BY_PATH)
         .context("Failed to open ASSET_BY_PATH")?;
 
-    match table.get(path)? {
+    match table.get(key.as_str())? {
         Some(guard) => {
             let id_str = guard.value();
             let id = ArrayString::from(id_str)
@@ -28,12 +32,44 @@ pub fn get_asset_id_by_path(path: &str) -> Result<Option<ArrayString<64>>> {
     }
 }
 
-/// List `(path, asset_id)` pairs in `ASSET_BY_PATH` whose path is `root` or
-/// a descendant of it. Uses a redb range scan so only the relevant key range
-/// is read. `root` may be a directory (trailing slash optional).
+/// Look up an asset ID by absolute path. A path outside both configured roots
+/// (including the users root itself) is simply not a stored location, so the
+/// answer is `Ok(None)` rather than an error — the sweep/prune paths rely on
+/// that to treat non-asset paths as absent.
+pub fn get_asset_id_by_path(path: &str) -> Result<Option<ArrayString<64>>> {
+    match AssetLocation::from_absolute(std::path::Path::new(path)) {
+        Ok(location) => get_asset_id_by_location(&location),
+        Err(_) => Ok(None),
+    }
+}
+
+/// List `(absolute_path, asset_id)` pairs in `ASSET_BY_PATH` whose location is
+/// `root` or a descendant of it. `root` is an absolute directory path.
+///
+/// Keys are length-prefixed (`G:{len}:{rel}` / `P:{olen}:{owner}:{len}:{rel}`)
+/// so a lexicographic range scan cannot express "everything under this
+/// directory". The scan is bounded to the owning root's key prefix and every
+/// key is decoded, keeping correctness without a secondary index.
 #[allow(dead_code)]
 pub fn list_asset_paths_under(root: &str) -> Result<Vec<(String, ArrayString<64>)>> {
-    let base = root.trim_end_matches('/');
+    let root_path = std::path::Path::new(root);
+    // The `users_home` root itself is never a stored location, but scanning it
+    // must still list every owner's personal tree (the indexer scans one root
+    // at a time and the stale sweep runs per scan root).
+    let users_root = crate::storage::files::get_resolved_users_home()
+        .map(|p| crate::storage::files::canonicalize_if_exists(&p));
+    let is_users_root = users_root.as_deref()
+        == Some(crate::storage::files::canonicalize_if_exists(root_path).as_path());
+    let root_loc = match AssetLocation::from_absolute(root_path) {
+        Ok(location) => Some(location),
+        Err(_) if is_users_root => None,
+        Err(_) => return Ok(Vec::new()),
+    };
+    let key_prefix = match root_loc.as_ref().map(|l| &l.root) {
+        Some(AssetRoot::Global) => "G:".to_string(),
+        Some(AssetRoot::Personal { owner }) => format!("P:{:03}:{}:", owner.len(), owner),
+        None => "P:".to_string(),
+    };
     let txn = TREE
         .in_disk
         .begin_read()
@@ -44,21 +80,33 @@ pub fn list_asset_paths_under(root: &str) -> Result<Vec<(String, ArrayString<64>
 
     let mut out = Vec::new();
     for row in table
-        .range(base..)
+        .range(key_prefix.as_str()..)
         .context("Failed to range scan ASSET_BY_PATH")?
     {
         let (key_guard, value_guard) = row.context("Failed to read ASSET_BY_PATH row")?;
         let key = key_guard.value();
-        let is_under = key == base || key.starts_with(&format!("{base}/"));
-        if !is_under {
-            // Either a sibling sharing the textual prefix or a key past the
-            // whole subtree: the range is ordered, so stop scanning.
+        if !key.starts_with(&key_prefix) {
             break;
         }
+        let Ok(location) = AssetLocation::decode_key(key) else {
+            continue;
+        };
+        let under = match &root_loc {
+            Some(root_loc) => location.is_under(root_loc),
+            // `users_home` itself: every personal location qualifies.
+            None => matches!(location.root, AssetRoot::Personal { .. }),
+        };
+        if !under {
+            continue;
+        }
+        let absolute = location.absolute_path().map_or_else(
+            |_| location.rel.clone(),
+            |p| p.to_string_lossy().into_owned(),
+        );
         let id_str = value_guard.value();
         let id = ArrayString::from(id_str)
             .map_err(|_| anyhow::anyhow!("Asset ID exceeds 64 bytes: {id_str}"))?;
-        out.push((key.to_string(), id));
+        out.push((absolute, id));
     }
     Ok(out)
 }
@@ -93,17 +141,22 @@ pub fn list_album_assets_under(root: &str) -> Result<Vec<(String, ArrayString<64
         if record.path.is_empty() {
             continue;
         }
-        let dir_path = std::path::Path::new(&record.path);
-        if !dir_path.starts_with(base_path) {
+        let Ok(absolute) = record.absolute_path() else {
+            continue;
+        };
+        if !absolute.starts_with(base_path) {
             continue;
         }
-        out.push((record.path.clone(), record.asset_id));
+        out.push((absolute.to_string_lossy().into_owned(), record.asset_id));
     }
     Ok(out)
 }
 
-/// Insert or update a `path → asset_id` mapping.
-pub fn put_asset_by_path(path: &str, asset_id: ArrayString<64>) -> Result<()> {
+/// Insert or update an `(root, rel) → asset_id` mapping.
+pub fn put_asset_by_location(path: &AssetLocation, asset_id: ArrayString<64>) -> Result<()> {
+    let key = path
+        .encode_key()
+        .context("Failed to encode asset location")?;
     let txn = TREE
         .in_disk
         .begin_write()
@@ -113,15 +166,28 @@ pub fn put_asset_by_path(path: &str, asset_id: ArrayString<64>) -> Result<()> {
             .open_table(ASSET_BY_PATH)
             .context("Failed to open ASSET_BY_PATH for write")?;
         table
-            .insert(path, &*asset_id)
+            .insert(key.as_str(), &*asset_id)
             .context("Failed to insert into ASSET_BY_PATH")?;
     }
     txn.commit()
         .context("Failed to commit ASSET_BY_PATH insert")
 }
 
-/// Remove a `path → asset_id` mapping.
-pub fn remove_asset_by_path(path: &str) -> Result<()> {
+/// Insert or update a mapping from an absolute path. Refused by
+/// [`AssetLocation::from_absolute`] → error, so a caller can never fall back
+/// to persisting a host absolute key.
+#[allow(dead_code)] // absolute-path convenience retained for tests/callers
+pub fn put_asset_by_path(path: &str, asset_id: ArrayString<64>) -> Result<()> {
+    let location = AssetLocation::from_absolute(std::path::Path::new(path))
+        .map_err(|e| anyhow::anyhow!("refusing to store non-root path {path:?}: {e}"))?;
+    put_asset_by_location(&location, asset_id)
+}
+
+/// Remove an `(root, rel) → asset_id` mapping.
+pub fn remove_asset_by_location(path: &AssetLocation) -> Result<()> {
+    let key = path
+        .encode_key()
+        .context("Failed to encode asset location")?;
     let txn = TREE
         .in_disk
         .begin_write()
@@ -131,11 +197,20 @@ pub fn remove_asset_by_path(path: &str) -> Result<()> {
             .open_table(ASSET_BY_PATH)
             .context("Failed to open ASSET_BY_PATH for write")?;
         table
-            .remove(path)
+            .remove(key.as_str())
             .context("Failed to remove from ASSET_BY_PATH")?;
     }
     txn.commit()
         .context("Failed to commit ASSET_BY_PATH remove")
+}
+
+/// Remove a mapping by absolute path. Paths outside the roots (including the
+/// users root) have no stored location, so they are treated as absent.
+pub fn remove_asset_by_path(path: &str) -> Result<()> {
+    match AssetLocation::from_absolute(std::path::Path::new(path)) {
+        Ok(location) => remove_asset_by_location(&location),
+        Err(_) => Ok(()),
+    }
 }
 
 /// Rewrite an asset's three move-related tables in one write transaction:
@@ -143,8 +218,18 @@ pub fn remove_asset_by_path(path: &str) -> Result<()> {
 /// mapping added). All three land together or not at all, mirroring
 /// `apply_dir_move_plans`' single-transaction pattern. The `DUPE_INDEX` is not
 /// touched: the content hash is unchanged by a move.
-pub fn move_asset_mapping(old_path: &str, new_path: &str, updated: &AssetRecord) -> Result<()> {
+pub fn move_asset_mapping(
+    old_path: &AssetLocation,
+    new_path: &AssetLocation,
+    updated: &AssetRecord,
+) -> Result<()> {
     use redb::ReadableTable;
+    let old_key = old_path
+        .encode_key()
+        .context("Failed to encode old location")?;
+    let new_key = new_path
+        .encode_key()
+        .context("Failed to encode new location")?;
     let txn = TREE
         .in_disk
         .begin_write()
@@ -174,10 +259,10 @@ pub fn move_asset_mapping(old_path: &str, new_path: &str, updated: &AssetRecord)
             .context("Failed to update ASSET_BY_ID")?;
 
         path_table
-            .remove(old_path)
+            .remove(old_key.as_str())
             .context("Failed to remove old path mapping")?;
         path_table
-            .insert(new_path, &*updated.asset_id)
+            .insert(new_key.as_str(), &*updated.asset_id)
             .context("Failed to add new path mapping")?;
 
         drop(id_table);
@@ -285,7 +370,10 @@ pub fn get_assets_under_path(dir_path: &str) -> Result<Vec<AssetRecord>> {
     let all = get_all_assets()?;
     Ok(all
         .into_iter()
-        .filter(|r| r.path.starts_with(&prefix))
+        .filter(|r| {
+            r.absolute_path()
+                .is_ok_and(|p| p.to_string_lossy().starts_with(&prefix))
+        })
         .collect())
 }
 
@@ -432,7 +520,7 @@ pub fn remove_from_dupe_group(content_hash: &str, asset_id: ArrayString<64>) -> 
 #[allow(dead_code)]
 pub fn insert_asset(record: &AssetRecord) -> Result<()> {
     put_asset_by_id(record)?;
-    put_asset_by_path(&record.path, record.asset_id)?;
+    put_asset_by_location(&record.location(), record.asset_id)?;
     if let Some(hash) = &record.content_hash {
         add_to_dupe_group(hash, record.asset_id)?;
     }
@@ -443,7 +531,7 @@ pub fn insert_asset(record: &AssetRecord) -> Result<()> {
 /// This is the primary entry point for removing an asset from the stores.
 pub fn remove_asset(record: &AssetRecord) -> Result<()> {
     remove_asset_by_id(&record.asset_id)?;
-    remove_asset_by_path(&record.path)?;
+    remove_asset_by_location(&record.location())?;
     if let Some(hash) = &record.content_hash {
         remove_from_dupe_group(hash, record.asset_id)?;
     }
@@ -669,7 +757,10 @@ fn descendant_cover(
         {
             continue;
         }
-        if !std::path::Path::new(&record.path).starts_with(dir_path) {
+        let Ok(absolute) = record.absolute_path() else {
+            continue;
+        };
+        if !absolute.starts_with(dir_path) {
             continue;
         }
         let payload = meta_table
@@ -1020,7 +1111,8 @@ pub fn refresh_album_derived_if_dirty(album_id: &str) -> anyhow::Result<()> {
                 if rec.is_trashed {
                     continue;
                 }
-                if Path::new(&rec.path).parent() != Some(Path::new(&album_dir)) {
+                let rec_abs = rec.absolute_path().ok();
+                if rec_abs.as_deref().and_then(Path::parent) != Some(Path::new(&album_dir)) {
                     continue;
                 }
                 // Heal a dirty child before reading its stored cover.
@@ -1108,9 +1200,18 @@ pub fn refresh_album_derived_if_dirty(album_id: &str) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use crate::model::asset::{AssetKind, AssetRecord};
+    use crate::storage::asset_path::{AssetLocation, AssetRoot};
     use crate::tests::bootstrap::*;
     use proptest::prelude::*;
     use redb::{ReadableTable, TableDefinition};
+
+    /// A `Global` location for a relative test path.
+    fn global(rel: &str) -> AssetLocation {
+        AssetLocation {
+            root: AssetRoot::Global,
+            rel: rel.to_string(),
+        }
+    }
 
     fn ensure_tables() {
         let _ = &*TEST_ENV;
@@ -1156,17 +1257,18 @@ mod tests {
         ensure_tables();
         clear_tables();
 
+        let location = global("test/path.jpg");
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            "/test/path.jpg".into(),
+            location.clone(),
             Some("abc123".parse().expect("test content hash parses")),
             1024,
             "jpg".into(),
             0,
         );
 
-        put_asset_by_path(&record.path, record.asset_id).expect("put asset path mapping");
-        let found = get_asset_id_by_path(&record.path).expect("read asset id by path");
+        put_asset_by_location(&location, record.asset_id).expect("put asset path mapping");
+        let found = get_asset_id_by_location(&location).expect("read asset id by path");
         assert_eq!(found, Some(record.asset_id));
 
         clear_tables();
@@ -1180,9 +1282,11 @@ mod tests {
         ensure_tables();
         clear_tables();
 
+        let old_location = global("old/path.jpg");
+        let new_location = global("new/path.jpg");
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            "/old/path.jpg".into(),
+            old_location.clone(),
             Some("abc".parse().expect("test content hash parses")),
             100,
             "jpg".into(),
@@ -1192,20 +1296,20 @@ mod tests {
         insert_asset(&record).expect("insert test asset");
 
         let mut updated = record.clone();
-        updated.path = "/new/path.jpg".into();
+        updated.path = new_location.rel.clone();
 
-        move_asset_mapping("/old/path.jpg", "/new/path.jpg", &updated).expect("move asset mapping");
+        move_asset_mapping(&old_location, &new_location, &updated).expect("move asset mapping");
 
         // Old mapping gone.
         assert!(
-            get_asset_id_by_path("/old/path.jpg")
+            get_asset_id_by_location(&old_location)
                 .expect("read old path")
                 .is_none(),
             "old path mapping must be removed"
         );
         // New mapping present and points at the asset id.
         assert_eq!(
-            get_asset_id_by_path("/new/path.jpg").expect("read new path"),
+            get_asset_id_by_location(&new_location).expect("read new path"),
             Some(asset_id),
             "new path mapping must carry the asset id"
         );
@@ -1213,7 +1317,7 @@ mod tests {
         let found = get_asset_by_id(asset_id.as_ref())
             .expect("read asset by id")
             .expect("asset present");
-        assert_eq!(found.path, "/new/path.jpg", "record path must be rewritten");
+        assert_eq!(found.path, "new/path.jpg", "record path must be rewritten");
 
         clear_tables();
     }
@@ -1228,7 +1332,7 @@ mod tests {
 
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            "/test.jpg".into(),
+            global("test.jpg"),
             Some("hash123".parse().expect("test content hash parses")),
             500,
             "jpg".into(),
@@ -1240,7 +1344,7 @@ mod tests {
         assert!(found.is_some());
         let found = found.expect("asset present right after put");
         assert_eq!(found.asset_id, record.asset_id);
-        assert_eq!(found.path, "/test.jpg");
+        assert_eq!(found.path, "test.jpg");
         assert_eq!(found.kind, AssetKind::Image);
 
         clear_tables();
@@ -1328,7 +1432,7 @@ mod tests {
 
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            "/photo.jpg".into(),
+            global("photo.jpg"),
             Some("abc".parse().expect("test content hash parses")),
             100,
             "jpg".into(),
@@ -1340,7 +1444,7 @@ mod tests {
 
         // Path mapping exists.
         assert_eq!(
-            get_asset_id_by_path("/photo.jpg").expect("read asset id by photo path"),
+            get_asset_id_by_location(&global("photo.jpg")).expect("read asset id by photo path"),
             Some(asset_id)
         );
 
@@ -1365,7 +1469,7 @@ mod tests {
 
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            "/photo.jpg".into(),
+            global("photo.jpg"),
             Some("abc".parse().expect("test content hash parses")),
             100,
             "jpg".into(),
@@ -1378,7 +1482,7 @@ mod tests {
 
         // Path mapping is gone.
         assert_eq!(
-            get_asset_id_by_path("/photo.jpg").expect("read asset id by photo path"),
+            get_asset_id_by_location(&global("photo.jpg")).expect("read asset id by photo path"),
             None
         );
 
@@ -1408,13 +1512,13 @@ mod tests {
         ensure_tables();
         clear_tables();
 
-        let record = AssetRecord::new_album("/photos/vacation".into());
+        let record = AssetRecord::new_album(global("photos/vacation"));
 
         insert_asset(&record).expect("insert test asset");
 
         // Path and ID mappings exist.
         assert!(
-            get_asset_id_by_path("/photos/vacation")
+            get_asset_id_by_location(&global("photos/vacation"))
                 .expect("read asset id by album path")
                 .is_some()
         );
@@ -1500,15 +1604,36 @@ mod tests {
         let id_child: ArrayString<64> = "id_child".parse().expect("id parses");
         let id_sibling: ArrayString<64> = "id_sibling".parse().expect("id parses");
 
-        put_asset_by_path("/root", id_root).expect("put root");
-        put_asset_by_path("/root/child.jpg", id_child).expect("put child");
-        put_asset_by_path("/root_sibling/other.jpg", id_sibling).expect("put sibling");
+        let root_location = global("root");
+        let child_location = global("root/child.jpg");
+        let sibling_location = global("root_sibling/other.jpg");
+        put_asset_by_location(&root_location, id_root).expect("put root");
+        put_asset_by_location(&child_location, id_child).expect("put child");
+        put_asset_by_location(&sibling_location, id_sibling).expect("put sibling");
 
-        let under = list_asset_paths_under("/root").expect("list under root");
+        let root_abs = root_location.absolute_path().expect("root abs");
+        let under = list_asset_paths_under(&root_abs.to_string_lossy()).expect("list under root");
         let paths: Vec<String> = under.into_iter().map(|(p, _)| p).collect();
-        assert!(paths.contains(&"/root".to_string()));
-        assert!(paths.contains(&"/root/child.jpg".to_string()));
-        assert!(!paths.contains(&"/root_sibling/other.jpg".to_string()));
+        assert!(paths.contains(&root_abs.to_string_lossy().into_owned()));
+        assert!(
+            paths.contains(
+                &root_location
+                    .absolute_path()
+                    .expect("test location under root")
+                    .join("child.jpg")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        assert!(
+            !paths.contains(
+                &sibling_location
+                    .absolute_path()
+                    .expect("test location under root")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
 
         clear_tables();
     }
@@ -1521,11 +1646,11 @@ mod tests {
         ensure_tables();
         clear_tables();
 
-        let album_under = AssetRecord::new_album("/root/album".into());
-        let album_outside = AssetRecord::new_album("/other/album".into());
+        let album_under = AssetRecord::new_album(global("root/album"));
+        let album_outside = AssetRecord::new_album(global("other/album"));
         let media_under = AssetRecord::new_media(
             AssetKind::Image,
-            "/root/photo.jpg".into(),
+            global("root/photo.jpg"),
             None,
             10,
             "jpg".into(),
@@ -1536,11 +1661,37 @@ mod tests {
         insert_asset(&album_outside).expect("insert album outside");
         insert_asset(&media_under).expect("insert media under");
 
-        let under = list_album_assets_under("/root").expect("list album under root");
+        let root_abs = global("root").absolute_path().expect("root abs");
+        let under =
+            list_album_assets_under(&root_abs.to_string_lossy()).expect("list album under root");
         let paths: Vec<String> = under.into_iter().map(|(p, _)| p).collect();
-        assert!(paths.contains(&"/root/album".to_string()));
-        assert!(!paths.contains(&"/other/album".to_string()));
-        assert!(!paths.contains(&"/root/photo.jpg".to_string()));
+        assert!(
+            paths.contains(
+                &global("root/album")
+                    .absolute_path()
+                    .expect("test location under root")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        assert!(
+            !paths.contains(
+                &global("other/album")
+                    .absolute_path()
+                    .expect("test location under root")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        assert!(
+            !paths.contains(
+                &global("root/photo.jpg")
+                    .absolute_path()
+                    .expect("test location under root")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
 
         clear_tables();
     }
@@ -1568,10 +1719,12 @@ mod tests {
         modified: i64,
     ) -> ArrayString<64> {
         let path = dir.join(name);
+        let location = AssetLocation::from_absolute(&path).expect("member under image home");
         let record = AssetRecord {
             asset_id: crate::process::hash::generate_random_hash(),
             kind: AssetKind::Image,
-            path: path.to_string_lossy().into_owned(),
+            path: location.rel,
+            root: location.root,
             content_hash: None,
             file_size: size,
             ext: "jpg".into(),
@@ -1581,7 +1734,7 @@ mod tests {
             album_id: Some(album_id),
         };
         put_asset_by_id(&record).expect("seed member record");
-        put_asset_by_path(&record.path, record.asset_id).expect("seed member path");
+        put_asset_by_location(&record.location(), record.asset_id).expect("seed member path");
         record.asset_id
     }
 
@@ -1780,10 +1933,13 @@ mod tests {
         let subdir = dir.join("sub");
         std::fs::create_dir_all(&subdir).expect("create descendant dir");
         let child_path = subdir.join("child.jpg");
+        let child_location =
+            AssetLocation::from_absolute(&child_path).expect("descendant under image home");
         let child = AssetRecord {
             asset_id: crate::process::hash::generate_random_hash(),
             kind: AssetKind::Image,
-            path: child_path.to_string_lossy().into_owned(),
+            path: child_location.rel,
+            root: child_location.root,
             content_hash: None,
             file_size: 5,
             ext: "jpg".into(),
@@ -1919,12 +2075,15 @@ mod tests {
         let mut moved = get_asset_by_id(member.as_str())
             .expect("read member")
             .expect("member exists");
-        let old_path = moved.path.clone();
-        let new_path = dir_b.join("photo.jpg").to_string_lossy().into_owned();
-        moved.path.clone_from(&new_path);
+        let old_location = moved.location();
+        let new_location = AssetLocation::from_absolute(&dir_b.join("photo.jpg"))
+            .expect("destination under image home");
+        moved.path.clone_from(&new_location.rel);
+        moved.root = new_location.root.clone();
         moved.album_id = Some(album_b);
 
-        move_asset_mapping(&old_path, &new_path, &moved).expect("move member between albums");
+        move_asset_mapping(&old_location, &new_location, &moved)
+            .expect("move member between albums");
 
         assert_eq!(
             album_member_ids(album_a.as_str()),
@@ -1975,7 +2134,7 @@ mod tests {
 
         let media = AssetRecord::new_media(
             AssetKind::Image,
-            "/orphan/photo.jpg".into(),
+            global("orphan/photo.jpg"),
             None,
             7,
             "jpg".into(),

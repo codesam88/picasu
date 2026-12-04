@@ -5,6 +5,7 @@ use mini_executor::BatchTask;
 use crate::{
     model::abstract_data::AbstractData,
     model::asset::{AssetKind, AssetRecord},
+    storage::asset_path::{AssetLocation, AssetRoot},
     storage::db::{ASSET_BY_ID, ASSET_BY_PATH, DUPE_INDEX, METADATA_TABLE, TREE},
 };
 
@@ -102,13 +103,37 @@ pub(crate) fn flush_tables(
             .path()
             .map(|a| a.file.clone())
             .unwrap_or_default();
-
-        // Check if this path already has an asset (idempotent re-index).
-        let existing_id = if let Ok(Some(existing_id)) = asset_store::get_asset_id_by_path(&path) {
-            Some(existing_id)
-        } else {
-            None
+        // Albums carry their directory on the metadata, not the file entry.
+        let raw_path = match abstract_data {
+            AbstractData::Album(alb) if !alb.metadata.dir_path.is_empty() => {
+                alb.metadata.dir_path.clone()
+            }
+            _ => path.clone(),
         };
+        // Canonicalize-then-relativize at the ingest boundary. A path outside
+        // both configured roots (or the users root itself) never becomes a
+        // stored location.
+        let location = if raw_path.is_empty() {
+            AssetLocation {
+                root: AssetRoot::Global,
+                rel: String::new(),
+            }
+        } else {
+            match AssetLocation::from_absolute(std::path::Path::new(&raw_path)) {
+                Ok(location) => location,
+                Err(err) => {
+                    log::warn!(
+                        "flush_tree: refusing to index path outside configured roots {raw_path:?}: {err}"
+                    );
+                    continue;
+                }
+            }
+        };
+
+        // Check if this location already has an asset (idempotent re-index).
+        let existing_id = asset_store::get_asset_id_by_location(&location)
+            .ok()
+            .flatten();
         // Read the previous content hash before `begin_write`: store helpers
         // open their own transactions, which cannot run inside the flush
         // write transaction (redb is single-writer).
@@ -156,7 +181,8 @@ pub(crate) fn flush_tables(
         let record = AssetRecord {
             asset_id,
             kind,
-            path: path.clone(),
+            path: location.rel.clone(),
+            root: location.root.clone(),
             content_hash: Some(content_hash),
             file_size,
             ext,
@@ -165,6 +191,9 @@ pub(crate) fn flush_tables(
             is_trashed,
             album_id: abstract_data.album(),
         };
+        let path_key = location
+            .encode_key()
+            .context("Failed to encode asset location for flush")?;
 
         // Write to ASSET_BY_ID, ASSET_BY_PATH, DUPE_INDEX, and METADATA_TABLE.
         let json =
@@ -194,7 +223,7 @@ pub(crate) fn flush_tables(
                     .insert(&*asset_id, json.as_str())
                     .expect("failed to insert into ASSET_BY_ID");
                 path_table
-                    .insert(path.as_str(), &*asset_id)
+                    .insert(path_key.as_str(), &*asset_id)
                     .expect("failed to insert into ASSET_BY_PATH");
 
                 // Write the metadata-only payload to METADATA_TABLE keyed by
@@ -377,7 +406,7 @@ pub(crate) fn flush_tables(
     // membership. Filesystem thumbnail deletion stays here, before the txn.
     struct RemoveItem {
         asset_id: ArrayString<64>,
-        path: String,
+        path_key: String,
         content_hash: ArrayString<64>,
         album_id: Option<ArrayString<64>>,
         is_trashed: bool,
@@ -395,7 +424,7 @@ pub(crate) fn flush_tables(
         if path.is_empty() {
             for id in asset_store::get_dupe_ids(&content_hash)? {
                 if let Some(record) = asset_store::get_asset_by_id(id.as_ref())?
-                    && !std::path::Path::new(&record.path).exists()
+                    && !record.absolute_path().is_ok_and(|p| p.exists())
                 {
                     // Thumbnail deletion (best-effort, outside txn).
                     let other_refs = asset_store::get_dupe_ids(&content_hash)
@@ -404,9 +433,13 @@ pub(crate) fn flush_tables(
                     if other_refs <= 1 {
                         delete_thumbnail(&content_hash, record.kind);
                     }
+                    let path_key = record
+                        .location()
+                        .encode_key()
+                        .context("encode remove record location")?;
                     items.push(RemoveItem {
                         asset_id: id,
-                        path: record.path,
+                        path_key,
                         content_hash,
                         album_id: record.album_id,
                         is_trashed: record.is_trashed,
@@ -414,7 +447,9 @@ pub(crate) fn flush_tables(
                     });
                 }
             }
-        } else if let Some(asset_id) = asset_store::get_asset_id_by_path(&path)? {
+        } else if let Ok(location) = AssetLocation::from_absolute(std::path::Path::new(&path))
+            && let Some(asset_id) = asset_store::get_asset_id_by_location(&location)?
+        {
             let record = asset_store::get_asset_by_id(asset_id.as_str())?;
             let (album_id, is_trashed, file_size, kind) = match &record {
                 Some(r) => (r.album_id, r.is_trashed, r.file_size, r.kind),
@@ -426,9 +461,10 @@ pub(crate) fn flush_tables(
             if other_refs <= 1 {
                 delete_thumbnail(&content_hash, kind);
             }
+            let path_key = location.encode_key().context("encode remove location")?;
             items.push(RemoveItem {
                 asset_id,
-                path,
+                path_key,
                 content_hash,
                 album_id,
                 is_trashed,
@@ -450,7 +486,7 @@ pub(crate) fn flush_tables(
             remove_asset_record_in_txn(
                 &write_txn,
                 &item.asset_id,
-                &item.path,
+                &item.path_key,
                 item.content_hash,
                 item.album_id,
                 item.is_trashed,
@@ -540,7 +576,7 @@ fn remove_from_old_group(
 #[allow(clippy::too_many_lines)]
 pub(crate) fn remove_asset_record_from_tables(
     asset_id: &ArrayString<64>,
-    path: &str,
+    path_key: &str,
     content_hash: ArrayString<64>,
     kind: AssetKind,
 ) -> anyhow::Result<()> {
@@ -574,7 +610,7 @@ pub(crate) fn remove_asset_record_from_tables(
     remove_asset_record_in_txn(
         &write_txn,
         asset_id,
-        path,
+        path_key,
         content_hash,
         album_id,
         is_trashed,
@@ -591,7 +627,7 @@ pub(crate) fn remove_asset_record_from_tables(
 fn remove_asset_record_in_txn(
     write_txn: &redb::WriteTransaction,
     asset_id: &ArrayString<64>,
-    path: &str,
+    path_key: &str,
     content_hash: ArrayString<64>,
     album_id: Option<ArrayString<64>>,
     is_trashed: bool,
@@ -611,7 +647,7 @@ fn remove_asset_record_in_txn(
     let mut t = write_txn
         .open_table(ASSET_BY_PATH)
         .context("Failed to open ASSET_BY_PATH for remove")?;
-    t.remove(path)
+    t.remove(path_key)
         .context("Failed to remove ASSET_BY_PATH row")?;
     drop(t);
 
@@ -683,15 +719,19 @@ pub(crate) fn sweep_remove_batch(paths: &[std::path::PathBuf]) -> anyhow::Result
             continue;
         }
         let path_str = path.to_string_lossy().to_string();
-        let Some(asset_id) = asset_store::get_asset_id_by_path(&path_str)? else {
+        let Ok(location) = AssetLocation::from_absolute(path) else {
+            continue;
+        };
+        let Some(asset_id) = asset_store::get_asset_id_by_location(&location)? else {
             continue;
         };
         match asset_store::get_asset_by_id(asset_id.as_str())? {
             Some(record) => {
                 let content_hash = record.content_hash.unwrap_or(record.asset_id);
+                let path_key = location.encode_key().context("encode sweep location")?;
                 // Unified remover handles record deletes + member row + album delta
                 // in one txn; the separate delta txn is no longer needed.
-                remove_asset_record_from_tables(&asset_id, &path_str, content_hash, record.kind)?;
+                remove_asset_record_from_tables(&asset_id, &path_key, content_hash, record.kind)?;
             }
             None => {
                 // A remove that tore between the id-table delete and the path
@@ -917,22 +957,26 @@ mod tests {
         clear_all_tables();
 
         let album_id = ArrayString::from("album_payload_slim_test_id").expect("fits");
+        let dir = test_image_home().join("slim_album");
+        std::fs::create_dir_all(&dir).expect("create slim album dir");
         let data = AbstractData::Album(AlbumCombined {
             object: ObjectSchema::new(album_id, ObjectType::Album),
             metadata: AlbumMetadata {
                 id: album_id,
                 title: Some("Slim".to_string()),
                 created_time: 1,
-                dir_path: "/tmp/picasu_slim_album".to_string(),
+                dir_path: dir.to_string_lossy().into_owned(),
                 ..Default::default()
             },
         });
 
         flush_tables(&[data], &[]).expect("flush tables");
 
-        let stored_id = asset_store::get_asset_id_by_path("")
+        let location = crate::storage::asset_path::AssetLocation::from_absolute(&dir)
+            .expect("slim album location");
+        let stored_id = asset_store::get_asset_id_by_location(&location)
             .expect("lookup ASSET_BY_PATH")
-            .expect("album flush must register under its empty path");
+            .expect("album flush must register under its directory location");
         let json = stored_metadata_json(&stored_id);
         assert_no_identity_keys(&json, "album metadata row");
 
@@ -1293,22 +1337,25 @@ mod tests {
         let mut moved = asset_store::get_asset_by_id(src_id.as_str())
             .expect("read moved record")
             .expect("moved record exists");
-        moved.path = dest.to_string_lossy().into_owned();
+        let dest_location =
+            crate::storage::asset_path::AssetLocation::from_absolute(&dest).expect("dest location");
+        moved.path.clone_from(&dest_location.rel);
+        moved.root = dest_location.root.clone();
         asset_store::put_asset_by_id(&moved).expect("id-table rewrite");
         asset_store::remove_asset_by_path(&source.to_string_lossy())
             .expect("remove source mapping");
-        asset_store::put_asset_by_path(&dest.to_string_lossy(), src_id).expect("put dest mapping");
+        asset_store::put_asset_by_location(&dest_location, src_id).expect("put dest mapping");
 
         // End state coherent.
-        let mapped = asset_store::get_asset_id_by_path(&dest.to_string_lossy())
+        let mapped = asset_store::get_asset_id_by_location(&dest_location)
             .expect("read dest mapping")
             .expect("dest mapping exists");
         let record = asset_store::get_asset_by_id(mapped.as_str())
             .expect("read dest record")
             .expect("dest record exists");
         assert_eq!(
-            record.path,
-            dest.to_string_lossy(),
+            record.absolute_path().ok(),
+            Some(dest.clone()),
             "dest mapping must name the dest"
         );
         assert!(
@@ -1324,7 +1371,13 @@ mod tests {
             let rec = asset_store::get_asset_by_id(id.as_str())
                 .expect("read mapped record")
                 .unwrap_or_else(|| panic!("dangling mapping {path}"));
-            assert_eq!(rec.path, path, "path mapping and record must agree");
+            assert_eq!(
+                rec.absolute_path()
+                    .ok()
+                    .map(|p| p.to_string_lossy().into_owned()),
+                Some(path.clone()),
+                "path mapping and record must agree"
+            );
         }
 
         clear_all_tables();

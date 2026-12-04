@@ -205,11 +205,14 @@ fn membership_mutations_leave_members_and_aggregates_exact() {
     let mut moved = asset_store::get_asset_by_id(asset_id.as_str())
         .expect("read member")
         .expect("member exists");
-    let old_path = moved.path.clone();
-    let new_path = dir_b.join("photo.jpg").to_string_lossy().into_owned();
-    moved.path.clone_from(&new_path);
+    let old_location = moved.location();
+    let new_location =
+        crate::storage::asset_path::AssetLocation::from_absolute(&dir_b.join("photo.jpg"))
+            .expect("destination location");
+    moved.path.clone_from(&new_location.rel);
+    moved.root = new_location.root.clone();
     moved.album_id = Some(album_b);
-    asset_store::move_asset_mapping(&old_path, &new_path, &moved).expect("move member");
+    asset_store::move_asset_mapping(&old_location, &new_location, &moved).expect("move member");
     assert_eq!(
         album_member_ids(album_a.as_str()),
         Vec::<String>::new(),
@@ -223,7 +226,8 @@ fn membership_mutations_leave_members_and_aggregates_exact() {
     assert_album_aggregates_exact(album_b.as_str());
 
     // Site: sweep removal.
-    let moved_path = PathBuf::from(&new_path);
+    let old_path = dir_a.join("photo.jpg");
+    let moved_path = dir_b.join("photo.jpg");
     std::fs::rename(&old_path, &moved_path).expect("move file on disk");
     std::fs::remove_file(&moved_path).expect("remove swept file");
     sweep_remove_batch(std::slice::from_ref(&moved_path)).expect("sweep member");

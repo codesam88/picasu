@@ -319,7 +319,10 @@ pub async fn imported_file(
         let record = crate::storage::asset_store::get_asset_by_id(&asset_id)
             .or_raise(|| (ErrorKind::Database, "Failed to fetch asset record"))?
             .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Asset not found"))?;
-        Ok(std::path::PathBuf::from(&record.path))
+        record
+            .location()
+            .resolve()
+            .map_err(|_| AppError::new(ErrorKind::Internal, "Asset path cannot be resolved"))
     })
     .await
     .or_raise(|| (ErrorKind::Internal, "Failed to join blocking task"))??;

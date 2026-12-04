@@ -240,21 +240,23 @@ pub(crate) fn cleanup_album_descendants(
                         )
                     })?;
             for desc in &descendants {
-                // Delete file + sidecar from disk.
-                let file_path = Path::new(&desc.path);
-                if let Err(e) = std::fs::remove_file(file_path)
-                    && e.kind() != std::io::ErrorKind::NotFound
-                {
-                    warn!("Failed to delete descendant {}: {e}", file_path.display());
-                }
-                let sidecar = file_path.with_extension("xmp");
-                if sidecar.exists()
-                    && let Err(e) = std::fs::remove_file(&sidecar)
-                {
-                    warn!(
-                        "Failed to delete descendant sidecar {}: {e}",
-                        sidecar.display()
-                    );
+                // Delete file + sidecar from disk. Records store `(root, rel)`;
+                // resolve lexically for the filesystem touch.
+                if let Ok(file_path) = desc.location().resolve() {
+                    if let Err(e) = std::fs::remove_file(&file_path)
+                        && e.kind() != std::io::ErrorKind::NotFound
+                    {
+                        warn!("Failed to delete descendant {}: {e}", file_path.display());
+                    }
+                    let sidecar = file_path.with_extension("xmp");
+                    if sidecar.exists()
+                        && let Err(e) = std::fs::remove_file(&sidecar)
+                    {
+                        warn!(
+                            "Failed to delete descendant sidecar {}: {e}",
+                            sidecar.display()
+                        );
+                    }
                 }
 
                 // Clean up asset tables.
@@ -263,7 +265,9 @@ pub(crate) fn cleanup_album_descendants(
                 // Evict child album caches.
                 if desc.kind == crate::model::asset::AssetKind::Album {
                     deleted_album_ids.push(desc.asset_id);
-                    evict_dir_album(Path::new(&desc.path));
+                    if let Ok(dir) = desc.absolute_path() {
+                        evict_dir_album(&dir);
+                    }
                 }
             }
 
@@ -358,7 +362,11 @@ fn validate_paths_unchanged(
             }
             _ => abstract_data.path().map_or_default(|e| e.file.clone()),
         };
-        if record.path != current_path {
+        let current_location = record
+            .absolute_path()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned());
+        if current_location.as_deref() != Some(current_path.as_str()) {
             return Err(AppError::new(
                 ErrorKind::InvalidInput,
                 "Asset moved concurrently",

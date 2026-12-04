@@ -111,7 +111,13 @@ pub fn init_dir_album_cache() {
         let Ok(record) = serde_json::from_str::<AssetRecord>(record_json.value()) else {
             continue;
         };
-        let path = PathBuf::from(&record.path);
+        // The cache stays keyed by the resolved absolute directory (callers
+        // and `rewrite_dir_album_cache_prefix` already work in that domain);
+        // only the persisted record is root-relative.
+        let Ok(path) = record.absolute_path() else {
+            stale_count += 1;
+            continue;
+        };
         if path.is_dir() {
             cache.insert(path, record.asset_id);
         } else {
@@ -286,6 +292,8 @@ pub(crate) fn read_albuminfo(dir_path: &Path) -> crate::process::xmp::XmpData {
 
 fn write_album_to_db(dir_path: &Path) -> Result<ArrayString<64>> {
     let album_id = generate_random_hash();
+    let location = crate::storage::asset_path::AssetLocation::from_absolute(dir_path)
+        .map_err(|e| anyhow::anyhow!("refusing to store album outside configured roots: {e}"))?;
     let dir_path_str = dir_path.to_string_lossy().into_owned();
     let default_title = derive_default_title(&dir_path_str);
 
@@ -358,13 +366,14 @@ fn write_album_to_db(dir_path: &Path) -> Result<ArrayString<64>> {
             .open_table(crate::storage::db::ASSET_BY_ID)
             .context("Failed to open ASSET_BY_ID")?;
 
-        let record = AssetRecord::new_album(dir_path_str.clone());
+        let record = AssetRecord::new_album(location.clone());
         let record = AssetRecord {
             asset_id: album_id,
             ..record
         };
         if let Ok(json) = serde_json::to_string(&record) {
-            let _ = path_table.insert(record.path.as_str(), &*album_id);
+            let key = location.encode_key().context("encode album location")?;
+            let _ = path_table.insert(key.as_str(), &*album_id);
             let _ = id_table.insert(&*album_id, json.as_str());
         }
     }

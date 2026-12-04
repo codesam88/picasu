@@ -382,16 +382,18 @@ fn assert_converged(model: &BTreeMap<PathBuf, ModelPath>, at: &str) {
     // `upload_photo`'s source fixtures, which sit inside the walked image
     // home but are not part of the model.
     for record in asset_store::get_all_assets().unwrap_or_default() {
-        let is_media = Path::new(&record.path)
+        let Ok(path) = record.absolute_path() else {
+            panic!("[{at}] asset location cannot be resolved: {}", record.path);
+        };
+        let is_media = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg"));
-        if !is_media || record.path.contains("/.scratch/") {
+        if !is_media || path.to_string_lossy().contains("/.scratch/") {
             continue;
         }
-        let path = PathBuf::from(&record.path);
         let want = model
             .get(&path)
-            .unwrap_or_else(|| panic!("[{at}] untracked media row for {}", record.path));
+            .unwrap_or_else(|| panic!("[{at}] untracked media row for {}", path.display()));
         assert!(
             want.row_exists,
             "[{at}] row present for {} but the model expects none",
@@ -492,9 +494,11 @@ fn drive_op_sequence_concurrent(client: &Client, ops: &[u8]) {
         let _ = std::fs::create_dir_all(&scratch);
         let path_a = scratch.join("bg_move_a.jpg");
         let path_b = scratch.join("bg_move_b.jpg");
+        let base_location = crate::storage::asset_path::AssetLocation::from_absolute(&path_a)
+            .expect("scratch path is under image home");
         let base = crate::model::asset::AssetRecord::new_media(
             crate::model::asset::AssetKind::Image,
-            path_a.to_string_lossy().into_owned(),
+            base_location,
             None,
             1,
             "jpg".into(),
@@ -509,13 +513,15 @@ fn drive_op_sequence_concurrent(client: &Client, ops: &[u8]) {
             } else {
                 (path_b.clone(), path_a.clone())
             };
+            let old_location = crate::storage::asset_path::AssetLocation::from_absolute(&old_path)
+                .expect("old scratch location");
+            let new_location = crate::storage::asset_path::AssetLocation::from_absolute(&new_path)
+                .expect("new scratch location");
             let mut rec = base.clone();
-            rec.path = new_path.to_string_lossy().into_owned();
-            let _ = crate::storage::asset_store::move_asset_mapping(
-                &old_path.to_string_lossy(),
-                &new_path.to_string_lossy(),
-                &rec,
-            );
+            rec.path.clone_from(&new_location.rel);
+            rec.root = new_location.root.clone();
+            let _ =
+                crate::storage::asset_store::move_asset_mapping(&old_location, &new_location, &rec);
             toggle = !toggle;
             thread::sleep(Duration::from_millis(10));
         }
