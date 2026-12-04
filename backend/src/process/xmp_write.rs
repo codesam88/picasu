@@ -62,21 +62,17 @@ enum TitleEdit<'a> {
 /// Sidecar write failures are returned to the caller; callers should log and
 /// treat them as non-fatal.
 pub fn write_sidecar_for(abstract_data: &AbstractData) -> io::Result<()> {
+    let Some(source) = abstract_data.absolute_source_path() else {
+        return Ok(());
+    };
     let (sidecar, title, cover_asset_id) = if let AbstractData::Album(album) = abstract_data {
         (
-            Path::new(&album.metadata.dir_path).join(".albuminfo.xmp"),
+            source.join(".albuminfo.xmp"),
             TitleEdit::Set(album.metadata.custom_title.as_deref()),
             album.metadata.manual_cover.map(|id| id.to_string()),
         )
     } else {
-        let Some(file_entry) = abstract_data.path() else {
-            return Ok(());
-        };
-        (
-            Path::new(&file_entry.file).with_extension("xmp"),
-            TitleEdit::Unmanaged,
-            None,
-        )
+        (source.with_extension("xmp"), TitleEdit::Unmanaged, None)
     };
     let mut meta = load_sidecar(&sidecar)?;
     apply_managed_fields(
@@ -104,10 +100,10 @@ pub fn write_sidecar_for(abstract_data: &AbstractData) -> io::Result<()> {
 /// write failures are returned; rotation callers must treat them as fatal so
 /// the database and the sidecar cannot disagree.
 pub fn write_rotation_for(abstract_data: &AbstractData, degrees: u32) -> io::Result<()> {
-    let Some(file_entry) = abstract_data.path() else {
+    let Some(source) = abstract_data.absolute_source_path() else {
         return Ok(());
     };
-    let sidecar = Path::new(&file_entry.file).with_extension("xmp");
+    let sidecar = source.with_extension("xmp");
     let mut meta = load_sidecar(&sidecar)?;
     set_rotation_property(&mut meta, degrees)?;
     let content = meta.serialize_packet().map_err(|e| xmp_error_to_io(&e))?;
@@ -809,6 +805,7 @@ mod tests {
                     item_size: 0,
                     share_list: HashMap::default(),
                     dir_path,
+                    root: crate::storage::asset_path::AssetRoot::default(),
                     custom_title,
                     is_trashed: false,
                 },

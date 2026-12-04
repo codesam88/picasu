@@ -149,12 +149,7 @@ pub async fn edit_flags(
                 // Keep the edited paths leased across both phases.
                 let edited_paths: Vec<std::path::PathBuf> = items
                     .iter()
-                    .map(|item| match &item.data {
-                        AbstractData::Album(album) => {
-                            std::path::PathBuf::from(&album.metadata.dir_path)
-                        }
-                        _ => item.data.source_path(),
-                    })
+                    .map(|item| item.data.absolute_source_path().unwrap_or_default())
                     .collect();
                 let _lease = crate::tasks::path_epoch::lease_paths(edited_paths);
 

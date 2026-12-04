@@ -294,8 +294,10 @@ mod tests {
 }
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
-/// Album-specific metadata
+use crate::storage::asset_path::{AssetLocation, AssetRoot};
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
 #[serde(rename_all = "camelCase")]
 pub struct AlbumMetadata {
@@ -314,10 +316,17 @@ pub struct AlbumMetadata {
     pub item_count: usize,
     pub item_size: u64,
     pub share_list: HashMap<ArrayString<64>, Share>,
-    /// Every album corresponds to a subdirectory under `IMAGE_HOME`. Membership
+    /// Every album corresponds to a subdirectory under `IMAGE_HOME` (or the
+    /// owner's personal root). The wire serves this root-relative; membership
     /// is derived from source file paths: a file belongs to this album iff
     /// its immediate parent directory is `dir_path`.
     pub dir_path: String,
+    /// Owning configured root for `dir_path`. Never serialized: the wire
+    /// serves the root-relative path, and composition carries the root
+    /// alongside so visibility and filesystem touches can rebuild the
+    /// absolute form.
+    #[serde(skip)]
+    pub root: AssetRoot,
     /// The user-set title override, as explicitly written via `PUT
     /// /put/set_album_title` (or hydrated from a pre-existing `.albuminfo.xmp`
     /// sidecar). `None` when the album has never been explicitly titled — in
@@ -329,6 +338,24 @@ pub struct AlbumMetadata {
     /// flag lives here rather than on the `FileEntry` file entry used for
     /// images/videos.
     pub is_trashed: bool,
+}
+
+impl AlbumMetadata {
+    /// Absolute directory rebuilt lexically from the internal `(root,
+    /// dir_path)`. Views built from a raw absolute path (scripts, tests) keep
+    /// that path unchanged.
+    pub fn absolute_dir_path(&self) -> PathBuf {
+        let path = PathBuf::from(&self.dir_path);
+        if path.is_absolute() {
+            return path;
+        }
+        AssetLocation {
+            root: self.root.clone(),
+            rel: self.dir_path.clone(),
+        }
+        .absolute_path()
+        .unwrap_or(path)
+    }
 }
 
 #[derive(

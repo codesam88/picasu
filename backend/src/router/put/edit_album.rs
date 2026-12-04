@@ -339,7 +339,7 @@ pub async fn set_album_title(
                 .clone_from(&set_album_title_inner.title);
             album.metadata.title = set_album_title_inner.title.or_else(|| {
                 Some(crate::process::dir_album::derive_default_title(
-                    &album.metadata.dir_path,
+                    &album.metadata.absolute_dir_path().to_string_lossy(),
                 ))
             });
         })

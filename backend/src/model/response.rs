@@ -188,9 +188,11 @@ use chrono::Utc;
 use std::path::Path;
 
 /// The asset's file entry: the single source path and its timestamps,
-/// assembled from the identity `AssetRecord` at composition time. A view
-/// type for the wire — never stored (the metadata payload holds no path;
-/// `AssetRecord` owns the identity, including the trash flag).
+/// assembled from the identity `AssetRecord` at composition time. `file` is
+/// the stored root-relative form (no host prefix); internal consumers rebuild
+/// the absolute path from the composed view's owning root. A view type for the
+/// wire — never stored (the metadata payload holds no path; `AssetRecord` owns
+/// the identity, including the trash flag).
 #[derive(
     Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize, Decode, Encode, utoipa::ToSchema,
 )]

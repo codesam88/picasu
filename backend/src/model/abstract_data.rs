@@ -25,6 +25,7 @@ use super::{
     response::FileEntry,
     video::{VideoCombined, VideoMetadata},
 };
+use crate::storage::asset_path::{AssetLocation, AssetRoot};
 
 /// `AbstractData` enum with Image, Video, and Album variants
 #[derive(Debug, Clone, Serialize, Deserialize, Encode, Decode)]
@@ -33,6 +34,24 @@ pub enum AbstractData {
     Image(ImageCombined),
     Video(VideoCombined),
     Album(AlbumCombined),
+}
+
+/// Rebuild the absolute path of an internal `(root, rel)` view, lexically.
+///
+/// A composed view carries the owning root and the wire-relative path; joining
+/// them is a string operation with no syscall. A view built directly from an
+/// absolute path (fresh scan, tests) keeps that path unchanged, and an
+/// unconfigured root falls back to the stored string.
+fn resolve_view_path(root: &AssetRoot, rel: &str) -> PathBuf {
+    if Path::new(rel).is_absolute() {
+        return PathBuf::from(rel);
+    }
+    AssetLocation {
+        root: root.clone(),
+        rel: rel.to_string(),
+    }
+    .absolute_path()
+    .unwrap_or_else(|_| PathBuf::from(rel))
 }
 
 impl AbstractData {
@@ -389,26 +408,65 @@ impl AbstractData {
 
     // Path helper methods
 
-    /// Path used for ownership/visibility classification: media files use
-    /// their stored file path, albums use their `dir_path`.
-    pub fn visibility_path(&self) -> Option<std::path::PathBuf> {
+    /// Absolute filesystem path this view represents: the media source file,
+    /// or the album directory. Rebuilt lexically from the internal root (`(root,
+    /// rel)` composition), so the wire can carry the relative form without
+    /// losing the ability to touch the filesystem.
+    ///
+    /// Views constructed directly from an absolute path (a fresh scan, or a
+    /// test) have no meaningful root and keep their absolute string.
+    pub fn absolute_source_path(&self) -> Option<PathBuf> {
         match self {
             AbstractData::Image(img) => img
                 .metadata
                 .path
                 .as_ref()
-                .map(|e| std::path::PathBuf::from(&e.file)),
+                .map(|e| resolve_view_path(&img.metadata.root, &e.file)),
             AbstractData::Video(vid) => vid
                 .metadata
                 .path
                 .as_ref()
-                .map(|e| std::path::PathBuf::from(&e.file)),
-            AbstractData::Album(alb) => Some(std::path::PathBuf::from(&alb.metadata.dir_path)),
+                .map(|e| resolve_view_path(&vid.metadata.root, &e.file)),
+            AbstractData::Album(alb) => Some(resolve_view_path(
+                &alb.metadata.root,
+                &alb.metadata.dir_path,
+            )),
         }
     }
 
-    /// Get the source path string (the record's path; empty for
-    /// albums and for records whose path has been pruned).
+    /// Stored `(root, rel)` location of this view, for write paths that hold a
+    /// composed view rather than the original record. `None` when the view was
+    /// built from a raw absolute path (no meaningful root).
+    pub fn stored_location(&self) -> Option<AssetLocation> {
+        let (root, rel) = match self {
+            AbstractData::Image(img) => (
+                &img.metadata.root,
+                img.metadata.path.as_ref()?.file.as_str(),
+            ),
+            AbstractData::Video(vid) => (
+                &vid.metadata.root,
+                vid.metadata.path.as_ref()?.file.as_str(),
+            ),
+            AbstractData::Album(alb) => (&alb.metadata.root, alb.metadata.dir_path.as_str()),
+        };
+        if Path::new(rel).is_absolute() {
+            return None;
+        }
+        Some(AssetLocation {
+            root: root.clone(),
+            rel: rel.to_string(),
+        })
+    }
+
+    /// Path used for ownership/visibility classification: media files use
+    /// their stored file path, albums use their `dir_path`. Always absolute
+    /// for an internally root-tagged view.
+    pub fn visibility_path(&self) -> Option<std::path::PathBuf> {
+        self.absolute_source_path()
+    }
+
+    /// Get the wire source path string (root-relative for a composed view;
+    /// empty for albums and for records whose path has been pruned).
     pub fn source_path_string(&self) -> &str {
         match self {
             AbstractData::Image(img) => img.metadata.path.as_ref().map_or("", |a| a.file.as_str()),
@@ -417,9 +475,12 @@ impl AbstractData {
         }
     }
 
-    /// Get the source path
+    /// Get the absolute source path (empty for albums and pruned media).
     pub fn source_path(&self) -> PathBuf {
-        PathBuf::from(self.source_path_string())
+        match self {
+            AbstractData::Album(_) => PathBuf::new(),
+            _ => self.absolute_source_path().unwrap_or_default(),
+        }
     }
 
     /// Get the compressed path string

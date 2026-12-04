@@ -60,11 +60,11 @@ pub struct EditedItem {
 /// (this branch's writer is not to be changed for this module), so the two
 /// derivations must be kept in step.
 fn sidecar_path(abstract_data: &AbstractData) -> Option<PathBuf> {
-    if let AbstractData::Album(album) = abstract_data {
-        return Some(Path::new(&album.metadata.dir_path).join(".albuminfo.xmp"));
+    let source = abstract_data.absolute_source_path()?;
+    if matches!(abstract_data, AbstractData::Album(_)) {
+        return Some(source.join(".albuminfo.xmp"));
     }
-    let file_entry = abstract_data.path()?;
-    Some(Path::new(&file_entry.file).with_extension("xmp"))
+    Some(source.with_extension("xmp"))
 }
 
 /// Write `bytes` to `target` through a temp file beside it, then rename —
@@ -112,10 +112,7 @@ fn commit_with(
     // items use their source path.
     let edited_paths: Vec<std::path::PathBuf> = items
         .iter()
-        .map(|item| match &item.data {
-            AbstractData::Album(album) => std::path::PathBuf::from(&album.metadata.dir_path),
-            _ => item.data.source_path(),
-        })
+        .map(|item| item.data.absolute_source_path().unwrap_or_default())
         .collect();
     let _lease = crate::tasks::path_epoch::lease_paths(edited_paths);
 
@@ -575,10 +572,7 @@ mod tests {
         let items = two_items(dir.path());
         let paths: Vec<std::path::PathBuf> = items
             .iter()
-            .map(|item| match &item.data {
-                AbstractData::Album(album) => std::path::PathBuf::from(&album.metadata.dir_path),
-                _ => item.data.source_path(),
-            })
+            .map(|item| item.data.absolute_source_path().unwrap_or_default())
             .collect();
         for p in &paths {
             assert_eq!(

@@ -234,34 +234,30 @@ pub fn asset_record_to_abstract_data(record: &crate::model::asset::AssetRecord) 
     // Media items use content hash as object.id (required for compressed
     // thumbnail path resolution). Albums use asset_id (no thumbnails).
     let display_id = record.content_hash.unwrap_or(record.asset_id);
-    // The record stores `(root, path)`; the wire view keeps the absolute form
-    // until the read paths are migrated. Lexical join, no syscall.
-    let absolute = record.absolute_path().map_or_else(
-        |_| record.path.clone(),
-        |p| p.to_string_lossy().into_owned(),
-    );
 
     match record.kind {
         AssetKind::Image => {
             let object = ObjectSchema::new(display_id, ObjectType::Image);
             let mut metadata = ImageMetadata::new(record.file_size, 0, 0, record.ext.clone());
             metadata.path = Some(FileEntry {
-                file: absolute.clone(),
+                file: record.path.clone(),
                 modified: record.modified,
                 scan_time: record.scan_time,
                 is_trashed: record.is_trashed,
             });
+            metadata.root = record.root.clone();
             AbstractData::Image(ImageCombined { object, metadata })
         }
         AssetKind::Video => {
             let object = ObjectSchema::new(display_id, ObjectType::Video);
             let mut metadata = VideoMetadata::new(record.file_size, 0, 0, record.ext.clone());
             metadata.path = Some(FileEntry {
-                file: absolute.clone(),
+                file: record.path.clone(),
                 modified: record.modified,
                 scan_time: record.scan_time,
                 is_trashed: record.is_trashed,
             });
+            metadata.root = record.root.clone();
             AbstractData::Video(VideoCombined { object, metadata })
         }
         AssetKind::Album => {
@@ -281,7 +277,8 @@ pub fn asset_record_to_abstract_data(record: &crate::model::asset::AssetRecord) 
                 item_count: 0,
                 item_size: 0,
                 share_list: std::collections::HashMap::new(),
-                dir_path: absolute,
+                dir_path: record.path.clone(),
+                root: record.root.clone(),
                 custom_title: None,
                 is_trashed: record.is_trashed,
             };

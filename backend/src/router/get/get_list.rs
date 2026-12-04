@@ -12,7 +12,6 @@ use crate::storage::db::share_visible_to;
 use rocket::serde::json::Json;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
 
 /// List every tag in the tree with the number of assets carrying it.
 ///
@@ -184,8 +183,16 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                 Vec::new()
             });
         for album in album_list {
-            let classification =
-                crate::storage::files::classify_path(Path::new(&album.metadata.dir_path));
+            // The stored record carries `(root, rel)`; rebuild the absolute
+            // form lexically for classification, grant checks and the
+            // dir-album cache lookup, then serve the already-relative path.
+            let dir_abs = crate::storage::asset_path::AssetLocation {
+                root: album.metadata.root.clone(),
+                rel: album.metadata.dir_path.clone(),
+            }
+            .absolute_path()
+            .unwrap_or_else(|_| std::path::PathBuf::from(&album.metadata.dir_path));
+            let classification = crate::storage::files::classify_path(&dir_abs);
             // Never expose the users root itself. Foreign personal albums are
             // listed only under a live read grant, marked with its grantor;
             // ungranted rows stay hidden (404-no-oracle for direct access).
@@ -196,10 +203,7 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                     if owner != &caller =>
                 {
                     if !crate::storage::grants::can_read_personal_path_with_grants(
-                        &caller,
-                        owner,
-                        Path::new(&album.metadata.dir_path),
-                        &grants,
+                        &caller, owner, &dir_abs, &grants,
                     ) {
                         continue;
                     }
@@ -208,17 +212,14 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                 _ => {}
             }
 
-            // parent_album_id lookup uses the raw absolute path stored in the DB
-            let parent_album_id =
-                get_parent_album_id(Path::new(&album.metadata.dir_path)).map(|id| id.to_string());
+            // The dir-album cache is keyed by absolute directory paths.
+            let parent_album_id = get_parent_album_id(&dir_abs).map(|id| id.to_string());
 
             let (root, owner, dir_path) = match &classification {
                 crate::storage::files::PathClassification::Personal { owner } => {
                     let rel = users_home
                         .as_ref()
-                        .and_then(|root| {
-                            Path::new(&album.metadata.dir_path).strip_prefix(root).ok()
-                        })
+                        .and_then(|root| dir_abs.strip_prefix(root).ok())
                         .map_or_else(
                             || album.metadata.dir_path.clone(),
                             |rel| rel.to_string_lossy().into_owned(),
@@ -226,11 +227,13 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                     (Some("personal".to_string()), Some(owner.clone()), Some(rel))
                 }
                 crate::storage::files::PathClassification::Public => {
-                    let dir = &album.metadata.dir_path;
                     let rel = image_home
                         .as_ref()
-                        .and_then(|root| Path::new(dir).strip_prefix(root).ok())
-                        .map_or_else(|| dir.clone(), |rel| rel.to_string_lossy().into_owned());
+                        .and_then(|root| dir_abs.strip_prefix(root).ok())
+                        .map_or_else(
+                            || album.metadata.dir_path.clone(),
+                            |rel| rel.to_string_lossy().into_owned(),
+                        );
                     (Some("global".to_string()), None, Some(rel))
                 }
                 _ => (None, None, None),
