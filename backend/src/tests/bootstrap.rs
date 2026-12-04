@@ -285,6 +285,22 @@ fn fence_intake_queue() {
     crate::tasks::queue::worker::clear_intake_cancel();
 }
 
+/// The revision table has a `u64` value type, so it cannot share the
+/// generic string-keyed drain loop with the other asset tables.
+fn clear_grants_revision(txn: &redb::WriteTransaction) {
+    let mut table = txn
+        .open_table(crate::storage::db::GRANTS_REVISION)
+        .expect("open GRANTS_REVISION for cleanup");
+    let keys: Vec<String> = table
+        .iter()
+        .expect("iterate GRANTS_REVISION")
+        .map(|r| r.expect("read row").0.value().to_string())
+        .collect();
+    for key in &keys {
+        table.remove(key.as_str()).expect("remove key");
+    }
+}
+
 /// Reset all shared backend state between scenario tests.
 /// This prevents data contamination across serialized scenarios
 /// by clearing the database, caches, filesystem, and config mutations.
@@ -351,6 +367,7 @@ pub fn reset_backend_state() {
         crate::storage::db::DUPE_INDEX,
         crate::storage::db::INVITES,
         crate::storage::db::REVOCATIONS,
+        crate::storage::db::PERSONAL_GRANTS,
     ] {
         let mut table = txn
             .open_table(table_def)
@@ -364,6 +381,7 @@ pub fn reset_backend_state() {
             table.remove(key.as_str()).expect("remove key");
         }
     }
+    clear_grants_revision(&txn);
     txn.commit().expect("commit asset table drain");
 
     // Wipe everything under DATA_PATH except the open `db/` directory.
