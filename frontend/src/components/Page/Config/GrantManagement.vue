@@ -124,9 +124,11 @@
     <AlbumPicker
       v-if="pickerOpen"
       v-model="pickerOpen"
-      title="Choose shared subject"
+      title="Choose Personal Album to share..."
       action="Select"
       mode="select"
+      conflict-mode="hidden"
+      scope="own-personal"
       :forbid-granted="true"
       @select="onPickSubject"
     />
