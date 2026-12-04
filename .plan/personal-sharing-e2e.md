@@ -37,10 +37,10 @@ through it.
 ### 1 — Root-grant base flow (UI end to end)
 
 Alice seeds a personal album + photo. In Settings Sharing she grants her
-personal root to bob (free-type user id + root subject). Bob logs in:
-shared-with-me section lists alice's tree, album opens, photo serves. Bob's
-timeline does not merge the granted photo; alice's views unchanged. Grantee
-display name shows the grantor.
+personal root to bob (user-list autocomplete + scoped personal picker). Bob
+logs in: shared-with-me section lists alice's tree, album opens, photo serves.
+Bob's timeline does not merge the granted photo; alice's views unchanged.
+Grantee display name shows the grantor.
 
 ### 2 — Sub-album scope (UI + API)
 

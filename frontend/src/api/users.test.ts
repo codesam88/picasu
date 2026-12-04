@@ -2,6 +2,7 @@ import { describe, expect, test, vi, beforeEach } from 'vitest'
 import axios from 'axios'
 import {
   listUsers,
+  listUserIds,
   createUser,
   bootstrapUser,
   login,
@@ -38,6 +39,26 @@ describe('listUsers', () => {
       { userId: 'root', admin: true }
     ])
     expect(mockedAxios.get).toHaveBeenCalledWith('/get/users')
+  })
+})
+
+describe('listUserIds', () => {
+  test('returns ids from ids-only entries (non-admin payload)', async () => {
+    mockedAxios.get = vi.fn().mockResolvedValue({
+      data: [{ userId: 'bob' }, { userId: 'root' }]
+    })
+    await expect(listUserIds()).resolves.toEqual(['bob', 'root'])
+    expect(mockedAxios.get).toHaveBeenCalledWith('/get/users')
+  })
+
+  test('tolerates full admin entries', async () => {
+    mockedAxios.get = vi.fn().mockResolvedValue({
+      data: [
+        { userId: 'bob', admin: false, disabled: false, sharesEnabled: true },
+        { userId: 'root', admin: true, disabled: false, sharesEnabled: true }
+      ]
+    })
+    await expect(listUserIds()).resolves.toEqual(['bob', 'root'])
   })
 })
 

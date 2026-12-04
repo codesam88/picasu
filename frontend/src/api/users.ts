@@ -11,11 +11,20 @@ export interface UserSummary {
 export const listUsers = async (): Promise<UserSummary[]> => {
   // Role-filtered wire shape: admin callers receive full entries; any other
   // session receives `{userId}` only (admin/disabled/sharesEnabled absent).
-  // The only caller today is the admin-only UserManagement panel, so
-  // UserSummary stays accurate here; a non-admin consumer must parse the
-  // ids-only shape instead.
+  // Callers needing only ids (any role) use listUserIds below.
   const response = await axios.get<UserSummary[]>('/get/users')
   return response.data
+}
+
+/// User ids visible to the caller, for selection controls (e.g. the grant
+/// target picker). Every logged-in session may list users; the payload is
+/// ids-only for non-admins, so this parses tolerantly and returns strings.
+const userIdSchema = z.object({ userId: z.string() })
+
+export const listUserIds = async (): Promise<string[]> => {
+  const response = await axios.get<unknown>('/get/users')
+  const entries = z.array(userIdSchema).parse(response.data)
+  return entries.map((entry) => entry.userId)
 }
 
 /// Register a standard user via `POST /post/users/register`. The backend
