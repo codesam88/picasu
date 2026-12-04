@@ -9,9 +9,17 @@
 //! the single place a stored `(root, rel)` becomes an absolute path again,
 //! via `get_resolved_image_home` / `users_dir_for`.
 //!
+//! Ingest is canonicalize-then-relativize: every stored key and `rel` is the
+//! canonical form, so comparisons between stored locations are consistent
+//! (a directory move only rewrites the `rel` prefix). A stored location is
+//! turned back into an absolute path either lexically, with
+//! [`AssetLocation::absolute_path`] (the exact inverse, no syscall, used when
+//! rebuilding a display/API path), or with [`AssetLocation::resolve`] at a
+//! real filesystem touch point where symlink containment must be re-checked.
+//!
 //! `rel` is a `String` with `/` separators: every existing path comparison
-//! in the codebase operates on `/`-joined strings (`list_asset_paths_under`
-//! prefix scans, the `AssetRecord.path` / `AlbumMetadata.dir_path` fields,
+//! in the codebase operates on `/`-joined strings (`AssetLocation::is_under`
+//! subtree checks, the `AssetRecord.path` / `AlbumMetadata.dir_path` fields,
 //! the tagged `uploadFolder` form) and redb keys are `&str`, so a `String`
 //! keeps byte-identity with today's keys and API rels. For `Personal`,
 //! `rel` includes the owner segment (`alice/vacation`), matching how
@@ -20,12 +28,13 @@
 //! `rel` component must be valid UTF-8 (non-UTF-8 names are refused rather
 //! than lossily aliased into one key).
 
-// No production reader or writer consumes this module yet; the unit tests
-// are its current callers. File-level allow matches the style in
-// `storage/grants.rs`.
+// Some helpers (encoding width checks, error variants) are only exercised by
+// the unit tests. File-level allow matches the style in `storage/grants.rs`.
 #![allow(dead_code, clippy::must_use_candidate)]
 
 use std::path::{Component, Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 
 use crate::auth::users::validate_user_id;
 use crate::storage::files::{
@@ -35,9 +44,17 @@ use crate::storage::files::{
 
 /// The owning root of an [`AssetLocation`]: which configured home the `rel`
 /// is relative to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `Global` is the default so a legacy `AssetRecord` written before this
+/// field existed deserializes without a migration; such a row is only
+/// meaningful as a `Global` location and is discarded by the rebuild path if
+/// its `rel` is not actually root-relative.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, bitcode::Encode, bitcode::Decode,
+)]
 pub enum AssetRoot {
     /// `IMAGE_HOME` — the shared gallery tree.
+    #[default]
     Global,
     /// `USERS_HOME/<owner>` — a user's personal tree. `owner` is a validated
     /// user id (see [`AssetLocation::validate`]).
@@ -188,6 +205,48 @@ impl AssetLocation {
             return Err(AssetPathError::Escape);
         }
         Ok(canonical)
+    }
+
+    /// Rebuild the absolute path by joining the configured root with `rel`.
+    ///
+    /// Unlike [`AssetLocation::resolve`] this is lexical and syscall-free:
+    /// `rel` was canonicalized when the location was ingested, so the join is
+    /// the exact inverse of [`AssetLocation::from_absolute`] for a stored
+    /// location. Use [`AssetLocation::resolve`] at a real filesystem touch
+    /// point (where symlink containment must be re-checked).
+    ///
+    /// # Errors
+    /// [`AssetPathError::RootNotConfigured`] when the owning home is unset,
+    /// plus the validation errors of [`AssetLocation::encode_key`].
+    pub fn absolute_path(&self) -> Result<PathBuf, AssetPathError> {
+        self.validate()?;
+        let base =
+            match &self.root {
+                AssetRoot::Global => get_resolved_image_home()
+                    .ok_or(AssetPathError::RootNotConfigured("IMAGE_HOME"))?,
+                AssetRoot::Personal { .. } => get_resolved_users_home()
+                    .ok_or(AssetPathError::RootNotConfigured("USERS_HOME"))?,
+            };
+        Ok(if self.rel.is_empty() {
+            base
+        } else {
+            base.join(&self.rel)
+        })
+    }
+
+    /// Whether this location is `ancestor` itself or sits below it. Both
+    /// locations must share the same root; `rel` components are compared by
+    /// segment so `a/b` does not match `a/bc`.
+    pub fn is_under(&self, ancestor: &Self) -> bool {
+        if self.root != ancestor.root {
+            return false;
+        }
+        ancestor.rel.is_empty()
+            || self.rel == ancestor.rel
+            || self
+                .rel
+                .strip_prefix(&ancestor.rel)
+                .is_some_and(|rest| rest.starts_with('/'))
     }
 
     /// Encode as the length-prefixed key form for `ASSET_BY_PATH`

@@ -772,13 +772,15 @@ mod tests {
 
         use crate::model::asset::{AssetKind, AssetRecord};
         use crate::storage::asset_store;
-        let old_dir = PathBuf::from("/split_old_dir");
-        let tmp = tempfile::tempdir().expect("tmp");
-        let new_dir = tmp.path().to_path_buf();
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let old_dir = image_home.join("split_old_dir");
+        let new_dir = image_home.join("split_new_dir");
+        std::fs::create_dir_all(&new_dir).expect("create new dir");
 
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            old_dir.join("photo.jpg").to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&old_dir.join("photo.jpg"))
+                .expect("old location"),
             None,
             10,
             "jpg".into(),
@@ -905,11 +907,13 @@ mod tests {
 
         use crate::model::asset::{AssetKind, AssetRecord};
         use crate::storage::asset_store;
-        let old_dir = PathBuf::from("/expired_pending_dir");
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let old_dir = image_home.join("expired_pending_dir");
         let hash = arrayvec::ArrayString::<64>::from("testhash").expect("valid hash");
         let record = AssetRecord::new_media(
             AssetKind::Image,
-            old_dir.join("photo.jpg").to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&old_dir.join("photo.jpg"))
+                .expect("old location"),
             Some(hash),
             10,
             "jpg".into(),

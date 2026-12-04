@@ -68,6 +68,9 @@ mod scan_abort;
 mod rotation;
 
 #[cfg(test)]
+mod root_relative_paths;
+
+#[cfg(test)]
 mod matrix_negatives;
 
 #[cfg(test)]

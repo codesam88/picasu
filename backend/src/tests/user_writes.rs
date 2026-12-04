@@ -949,8 +949,8 @@ fn assign_copies_sidecar_before_asset_move() {
         .expect("read asset record")
         .expect("asset record present");
     assert_eq!(
-        record.path,
-        source_photo.to_string_lossy(),
+        record.absolute_path().ok(),
+        Some(source_photo.clone()),
         "DB record path must be unchanged"
     );
 

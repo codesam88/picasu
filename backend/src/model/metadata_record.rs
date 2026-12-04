@@ -186,9 +186,16 @@ pub fn compose_abstract_data(record: &AssetRecord, meta: Option<&MetadataRecord>
     };
 
     // The media file entry is a view assembled from the record; the record
-    // is the sole stored owner of the trash flag.
+    // is the sole stored owner of the trash flag. The record stores a
+    // root-relative `(root, path)`; the wire view keeps the absolute form
+    // until the read paths are migrated, so the join is lexical (no syscall)
+    // and falls back to the stored rel when no root is configured.
+    let absolute = record.absolute_path().map_or_else(
+        |_| record.path.clone(),
+        |p| p.to_string_lossy().into_owned(),
+    );
     let file_entry = FileEntry {
-        file: record.path.clone(),
+        file: absolute.clone(),
         modified: record.modified,
         scan_time: record.scan_time,
         is_trashed: record.is_trashed,
@@ -237,7 +244,7 @@ pub fn compose_abstract_data(record: &AssetRecord, meta: Option<&MetadataRecord>
             let mut object = ObjectSchema::new(display_id, obj_type);
             let mut metadata = AlbumMetadata {
                 id: record.asset_id,
-                dir_path: record.path.clone(),
+                dir_path: absolute,
                 is_trashed: record.is_trashed,
                 ..Default::default()
             };

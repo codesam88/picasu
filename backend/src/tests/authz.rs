@@ -780,7 +780,11 @@ fn alice_personal_asset() -> (arrayvec::ArrayString<64>, arrayvec::ArrayString<6
     let assets = crate::storage::asset_store::get_all_assets().expect("assets");
     let rec = assets
         .iter()
-        .find(|r| r.path.ends_with("photo.jpg") && r.path.contains("users/alice"))
+        .find(|r| {
+            r.path.ends_with("photo.jpg")
+                && r.absolute_path()
+                    .is_ok_and(|p| p.to_string_lossy().contains("users/alice"))
+        })
         .expect("alice personal asset");
     let asset_id = rec.asset_id;
     let hash = rec.content_hash.unwrap_or(asset_id);

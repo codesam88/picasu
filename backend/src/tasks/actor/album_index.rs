@@ -1537,7 +1537,8 @@ mod tests {
             .expect("test content hash parses");
         let rec_scanned = AssetRecord::new_media(
             AssetKind::Image,
-            scanned_ghost.to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&scanned_ghost)
+                .expect("scanned location"),
             Some(scanned_hash),
             10,
             "jpg".into(),
@@ -1545,7 +1546,8 @@ mod tests {
         );
         let rec_outside = AssetRecord::new_media(
             AssetKind::Image,
-            outside_ghost.to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&outside_ghost)
+                .expect("outside location"),
             Some(outside_hash),
             10,
             "jpg".into(),
@@ -1615,7 +1617,8 @@ mod tests {
             "sharedghosthash".parse().expect("test content hash parses");
         let rec_scanned = AssetRecord::new_media(
             AssetKind::Image,
-            scanned_ghost.to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&scanned_ghost)
+                .expect("scanned location"),
             Some(shared_hash),
             10,
             "jpg".into(),
@@ -1623,7 +1626,8 @@ mod tests {
         );
         let rec_outside = AssetRecord::new_media(
             AssetKind::Image,
-            outside_ghost.to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&outside_ghost)
+                .expect("outside location"),
             Some(shared_hash),
             10,
             "jpg".into(),
@@ -1687,7 +1691,8 @@ mod tests {
         let hash: ArrayString<64> = "ghosthash".parse().expect("hash");
         let rec = AssetRecord::new_media(
             AssetKind::Image,
-            ghost.to_string_lossy().into_owned(),
+            crate::storage::asset_path::AssetLocation::from_absolute(&ghost)
+                .expect("ghost location"),
             Some(hash),
             10,
             "jpg".into(),

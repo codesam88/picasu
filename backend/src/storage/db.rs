@@ -172,8 +172,11 @@ pub const METADATA_TABLE: TableDefinition<&str, MetadataRecord> =
 // file or directory has exactly one independently addressable asset record.
 // See `.plan/asset-path-primary-index.md` for the design contract.
 
-/// Maps filesystem path → `asset_id`.
-/// One row per physical file or directory. Ensures path uniqueness.
+/// Maps a root-relative asset location key → `asset_id`. The key is
+/// [`crate::storage::asset_path::AssetLocation::encode_key`]
+/// (`G:{len}:{rel}` / `P:{olen}:{owner}:{len}:{rel}`), never a host absolute
+/// path, so locality survives a home move. One row per physical file or
+/// directory; uniqueness is per `(root, rel)`.
 pub const ASSET_BY_PATH: TableDefinition<&str, &str> = TableDefinition::new("asset_by_path");
 
 /// Maps `asset_id` → JSON-serialized `AssetRecord`.

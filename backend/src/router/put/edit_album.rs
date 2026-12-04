@@ -204,14 +204,16 @@ pub async fn set_album_cover(
             let cover_data = compose_abstract_data(&cover_record, Some(&cover_payload));
 
             // Write gate: album and cover must be writable/visible to caller.
-            crate::storage::files::write_gate(
-                &caller,
-                Some(&std::path::PathBuf::from(&cover_record.path)),
-                Some(&std::path::PathBuf::from(&record.path)),
-            )
-            .map_err(|_| {
-                AppError::new(ErrorKind::PermissionDenied, "Cover or album not writable")
-            })?;
+            let cover_path = cover_record
+                .absolute_path()
+                .map_err(|_| AppError::new(ErrorKind::PermissionDenied, "Cover not writable"))?;
+            let album_path = record
+                .absolute_path()
+                .map_err(|_| AppError::new(ErrorKind::PermissionDenied, "Album not writable"))?;
+            crate::storage::files::write_gate(&caller, Some(&cover_path), Some(&album_path))
+                .map_err(|_| {
+                    AppError::new(ErrorKind::PermissionDenied, "Cover or album not writable")
+                })?;
 
             album.set_cover(&cover_data, cover_asset_id);
             let abstract_data = AbstractData::Album(album);
@@ -321,9 +323,12 @@ pub async fn set_album_title(
                 ));
             }
             if !record.path.is_empty() {
-                write_gate(&caller, Some(&std::path::PathBuf::from(&record.path)), None).map_err(
-                    |_| AppError::new(ErrorKind::PermissionDenied, "Album not writable"),
-                )?;
+                let album_path = record.absolute_path().map_err(|_| {
+                    AppError::new(ErrorKind::PermissionDenied, "Album not writable")
+                })?;
+                write_gate(&caller, Some(&album_path), None).map_err(|_| {
+                    AppError::new(ErrorKind::PermissionDenied, "Album not writable")
+                })?;
             }
         }
 

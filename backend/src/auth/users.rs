@@ -317,7 +317,8 @@ fn prune_personal_album(user_id: &str) -> Result<(), AppError> {
             .ok()?
             .into_iter()
             .find(|r| {
-                r.kind == crate::model::asset::AssetKind::Album && r.path == dir.to_string_lossy()
+                r.kind == crate::model::asset::AssetKind::Album
+                    && r.absolute_path().is_ok_and(|p| p == dir)
             })
             .map(|r| r.asset_id)
     });

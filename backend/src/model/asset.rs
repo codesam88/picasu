@@ -5,6 +5,8 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
+use crate::storage::asset_path::{AssetLocation, AssetPathError, AssetRoot};
+
 /// The kind of asset: image, video, or album.
 ///
 /// Albums are typed assets in the same namespace as media files. They do not
@@ -60,10 +62,16 @@ pub struct AssetRecord {
     pub asset_id: ArrayString<64>,
     /// Whether this is an image, video, or album.
     pub kind: AssetKind,
-    /// Filesystem path. For media files this is the absolute path
-    /// to the file; for albums it is the directory path. Unique across all
-    /// assets.
+    /// Root-relative path (`/` separators). For media files this is the file
+    /// relative to [`Self::root`]; for albums it is the directory. For a
+    /// personal root it includes the owner segment (`alice/vacation`), the
+    /// same form the album listing serves. Unique per `(root, path)`.
     pub path: String,
+    /// Owning configured root for `path`. Stored with the record so a rel can
+    /// be resolved back to an absolute path without guessing which home it
+    /// belongs to (a global `alice/x` and personal `alice/x` are distinct).
+    #[serde(default)]
+    pub root: AssetRoot,
     /// Optional content hash (blake3). Albums do not have content hashes.
     pub content_hash: Option<ArrayString<64>>,
     /// File size in bytes. Zero for albums.
@@ -83,10 +91,10 @@ pub struct AssetRecord {
 
 impl AssetRecord {
     /// Create a new media asset record with a generated `asset_id`.
-    #[allow(dead_code)]
+    #[allow(dead_code)] // production flushes build the record inline; tests use this
     pub fn new_media(
         kind: AssetKind,
-        path: String,
+        location: AssetLocation,
         content_hash: Option<ArrayString<64>>,
         file_size: u64,
         ext: String,
@@ -98,7 +106,8 @@ impl AssetRecord {
         Self {
             asset_id,
             kind,
-            path,
+            path: location.rel,
+            root: location.root,
             content_hash,
             file_size,
             ext,
@@ -110,13 +119,14 @@ impl AssetRecord {
     }
 
     /// Create a new album asset record with a generated `asset_id`.
-    pub fn new_album(path: String) -> Self {
+    pub fn new_album(location: AssetLocation) -> Self {
         let asset_id = crate::process::hash::generate_random_hash();
         let now = chrono::Utc::now().timestamp_millis();
         Self {
             asset_id,
             kind: AssetKind::Album,
-            path,
+            path: location.rel,
+            root: location.root,
             content_hash: None,
             file_size: 0,
             ext: String::new(),
@@ -125,6 +135,20 @@ impl AssetRecord {
             is_trashed: false,
             album_id: None,
         }
+    }
+
+    /// The stored `(root, rel)` location for this record.
+    pub fn location(&self) -> AssetLocation {
+        AssetLocation {
+            root: self.root.clone(),
+            rel: self.path.clone(),
+        }
+    }
+
+    /// Absolute path rebuilt lexically from the stored location. See
+    /// [`AssetLocation::absolute_path`]; no filesystem access.
+    pub fn absolute_path(&self) -> Result<PathBuf, AssetPathError> {
+        self.location().absolute_path()
     }
 
     /// Returns `true` if this is a media asset (image or video).
@@ -193,6 +217,13 @@ impl PathClean for Path {
 mod tests {
     use super::*;
 
+    fn loc(rel: &str) -> AssetLocation {
+        AssetLocation {
+            root: AssetRoot::Global,
+            rel: rel.to_string(),
+        }
+    }
+
     #[test]
     fn asset_kind_is_media_for_image_and_video() {
         assert!(AssetKind::Image.is_media());
@@ -216,22 +247,8 @@ mod tests {
 
     #[test]
     fn new_media_generates_unique_ids() {
-        let a = AssetRecord::new_media(
-            AssetKind::Image,
-            "/a.jpg".into(),
-            None,
-            100,
-            "jpg".into(),
-            0,
-        );
-        let b = AssetRecord::new_media(
-            AssetKind::Image,
-            "/b.jpg".into(),
-            None,
-            200,
-            "jpg".into(),
-            0,
-        );
+        let a = AssetRecord::new_media(AssetKind::Image, loc("a.jpg"), None, 100, "jpg".into(), 0);
+        let b = AssetRecord::new_media(AssetKind::Image, loc("b.jpg"), None, 200, "jpg".into(), 0);
         assert_ne!(a.asset_id, b.asset_id, "asset IDs must be unique");
     }
 
@@ -239,7 +256,7 @@ mod tests {
     fn new_media_has_no_album() {
         let r = AssetRecord::new_media(
             AssetKind::Image,
-            "/test.jpg".into(),
+            loc("test.jpg"),
             None,
             100,
             "jpg".into(),
@@ -250,7 +267,7 @@ mod tests {
 
     #[test]
     fn new_album_has_no_hash() {
-        let r = AssetRecord::new_album("/photos/vacation".into());
+        let r = AssetRecord::new_album(loc("photos/vacation"));
         assert_eq!(r.content_hash, None);
         assert!(r.is_album());
         assert!(!r.is_media());
@@ -258,7 +275,7 @@ mod tests {
 
     #[test]
     fn new_album_has_zero_size_and_empty_ext() {
-        let r = AssetRecord::new_album("/photos".into());
+        let r = AssetRecord::new_album(loc("photos"));
         assert_eq!(r.file_size, 0);
         assert_eq!(r.ext, "");
     }
@@ -268,7 +285,7 @@ mod tests {
         let hash: ArrayString<64> = "abc123".parse().expect("valid ArrayString<64> value");
         let r = AssetRecord::new_media(
             AssetKind::Image,
-            "/img.jpg".into(),
+            loc("img.jpg"),
             Some(hash),
             500,
             "jpg".into(),
