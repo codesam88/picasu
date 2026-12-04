@@ -126,13 +126,15 @@ Path=/; Max-Age=14d`, plus `Secure` iff the request arrived via
    password and logs every device out. The same bump happens on a role change
    (`PUT /put/users/admin`): the role travels in the token, so the new role
    appears at the next sign-in.
-5. Users are managed through `GET /get/users`, `POST /post/users/register`,
+5. Users are managed through `POST /post/users/register`,
    `PUT /put/users/password`, `PUT /put/users/admin`,
    `PUT /put/users/disabled`, `PUT /put/users/sharing`, and
-   `DELETE /delete/users/{user_id}` (admin-only). The first administrator is
-   enrolled only by `POST /post/users/bootstrap` (`--bootstrap-admin` ∧ empty
-   store, forced admin); `register` always creates non-admin accounts —
-   elevation is `PUT /put/users/admin` alone.
+   `DELETE /delete/users/{user_id}` (admin-only), and listed through
+   `GET /get/users` (any session, role-filtered: admins receive full entries,
+   other sessions `userId` only). The first administrator is enrolled only by
+   `POST /post/users/bootstrap` (`--bootstrap-admin` ∧ empty store, forced
+   admin); `register` always creates non-admin accounts — elevation is
+   `PUT /put/users/admin` alone.
 
 **Credential-guess throttling (brute-force resistance):** two endpoints verify
 passwords, each with its own throttle instance so guesses on one never move
@@ -205,6 +207,15 @@ deliberately innocuous: the visitor may have arrived without any session (deep
 link, bookmark), so the banner asserts nothing about expiry. Repetition is
 safe by construction — the navigation call is a no-op once the router is on
 the login route.
+
+**Grant revocation is not a session denial:** a 401 whose body message is
+`grant revoked` comes from `GuardSnapshot` or a renewal endpoint when the
+caller's `grantsRevision` no longer matches the token (a grant was written or
+revoked since minting). The interceptor matches that message before the
+session-denial and share branches: it clears the snapshot token and notifies
+`onGrantRevoked` listeners instead of logging out, and `Gallery` re-runs its
+prefetch chain to re-seed tokens and rows. The session cookie stays valid —
+the next prefetch succeeds with whatever grants remain.
 
 **Serving-token lifecycle (frontend):** the gallery's serving tokens (snapshot
 and per-asset, 300 s TTL) are renewed on the main thread only — `tokenStore`
@@ -317,7 +328,7 @@ retry the delete.
 | Type             | ClaimsSession                                                                                      | TTL   | Minted by                        | Consumed by                                                   |
 | ---------------- | -------------------------------------------------------------------------------------------------- | ----- | -------------------------------- | ------------------------------------------------------------- |
 | `ClaimsSession`  | `role` (User{id, admin} / Share(resolved)), `exp`, `typ: session`                                  | 14 d  | login, share resolution          | `GuardAdmin`, `GuardPresenter` (cookie fallback), `GuardUser` |
-| `ClaimsSnapshot` | `caller`, `resolvedShareOpt`, `timestamp`, `exp`, `typ: snapshot`                                  | 300 s | `POST /get/prefetch`             | `GuardSnapshot`, `GuardRenewHash`                             |
+| `ClaimsSnapshot` | `caller`, `resolvedShareOpt`, `timestamp`, `grantsRev`, `exp`, `typ: snapshot`                     | 300 s | `POST /get/prefetch`             | `GuardSnapshot`, `GuardRenewHash`                             |
 | `ClaimsAsset`    | `allowOriginal`, `hash`, `assetId`, `timestamp`, `caller`, `resolvedShareOpt`, `exp`, `typ: asset` | 300 s | every row of `GET /get/get-data` | `GuardHash`, `GuardHashOriginal`                              |
 
 All three are plain JWTs signed with the same `auth_key`. Each carries a `typ`
@@ -397,16 +408,16 @@ expiry.
 
 ### Request guards (the authorization manifest)
 
-| Guard               | Accepts                                                                                   | Used by                                                                                                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GuardAdmin`        | cookie of a user with the admin role                                                      | config write/export, auth-key reset, user management (list/set-admin), invites, index jobs, fs completion, album-index status, test probes                                 |
-| `GuardUser`         | cookie of any authenticated user (admin or not); share tokens rejected                    | `PUT /put/users/password`, album/tag lists (`GET /get/get-tags`, `GET /get/get-albums`), content writes (upload, move, trash, delete, describe, cover, rotate, regenerate) |
-| `GuardPresenter`    | share headers/query, or cookie of any live authenticated user (admin or not)              | prefetch, get-config, image serving (with `GuardHash`); shares are read-only, so no mutating route takes it                                                                |
-| `GuardSnapshot`     | `ClaimsSnapshot` bearer whose `timestamp` claim equals the query parameter                | get-data, get-metadata, get-scroll-bar                                                                                                                                     |
-| `GuardHash`         | `ClaimsAsset` whose `hash` claim equals the URL path segment                              | `GET /object/compressed/...`                                                                                                                                               |
-| `GuardHashOriginal` | `ClaimsAsset` with `allowOriginal` + matching `asset_id` claim                            | `GET /object/imported/...`                                                                                                                                                 |
-| `GuardMutate`       | rejects with 405 when `readOnlyMode` is on                                                | every mutating route except `POST /post/admin/config/disable-read-only` (the read-only lift)                                                                               |
-| `GuardReauth`       | valid session plus the account password in the `X-Picasu-Password` header (403 otherwise) | `POST /post/admin/config/disable-read-only` (lift), `PUT /put/users/password` (self-change) and `PUT /put/users/admin` (role change) — re-auth for privileged operations   |
+| Guard               | Accepts                                                                                   | Used by                                                                                                                                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GuardAdmin`        | cookie of a user with the admin role                                                      | config write/export, auth-key reset, user administration (set-admin/disable/sharing), invites, index jobs, fs completion, album-index status, all-grants cleanup view, test probes                                                           |
+| `GuardUser`         | cookie of any authenticated user (admin or not); share tokens rejected                    | `GET /get/users` (role-filtered listing), `PUT /put/users/password`, grant CRUD/list routes, album/tag lists (`GET /get/get-tags`, `GET /get/get-albums`), content writes (upload, move, trash, delete, describe, cover, rotate, regenerate) |
+| `GuardPresenter`    | share headers/query, or cookie of any live authenticated user (admin or not)              | prefetch, get-config, image serving (with `GuardHash`); shares are read-only, so no mutating route takes it                                                                                                                                  |
+| `GuardSnapshot`     | `ClaimsSnapshot` bearer whose `timestamp` claim equals the query parameter                | get-data, get-metadata, get-scroll-bar                                                                                                                                                                                                       |
+| `GuardHash`         | `ClaimsAsset` whose `hash` claim equals the URL path segment                              | `GET /object/compressed/...`                                                                                                                                                                                                                 |
+| `GuardHashOriginal` | `ClaimsAsset` with `allowOriginal` + matching `asset_id` claim                            | `GET /object/imported/...`                                                                                                                                                                                                                   |
+| `GuardMutate`       | rejects with 405 when `readOnlyMode` is on                                                | every mutating route except `POST /post/admin/config/disable-read-only` (the read-only lift)                                                                                                                                                 |
+| `GuardReauth`       | valid session plus the account password in the `X-Picasu-Password` header (403 otherwise) | `POST /post/admin/config/disable-read-only` (lift), `PUT /put/users/password` (self-change) and `PUT /put/users/admin` (role change) — re-auth for privileged operations                                                                     |
 
 The OpenAPI contract now declares its four security schemes — `cookie_jwt`,
 `bearer_token`, `album_id` and `share_id` — in `backend/openapi.json`,
@@ -436,14 +447,14 @@ the code up with it. The `/users/` hierarchy is a resource grouping (user
 identity as a resource), not an authority split, and stays as is — no
 user/self rework.
 
-**Stays admin-only (21 routes).** Each row names the reason.
+**Stays admin-only.** Each row names the reason.
 
-| Group              | Routes                                                                                                                                                                                                                              | Why admin-only                                                                                                                                                                                                                                     |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity admin     | `GET /get/users`, `PUT /put/users/admin`, `PUT /put/users/disabled`, `PUT /put/users/sharing`, `POST /post/invites`, `GET /get/invites`, `DELETE /delete/invites/*`, `POST /post/users/bootstrap`, `DELETE /delete/users/{user_id}` | User enumeration, role elevation, account disable/enable, per-user share toggle, invite mint/revoke, first-admin enrollment, user-record destruction/remediation authority. Bootstrap is admin-by-construction (flag ∧ empty store, forced admin). |
-| Config and secrets | `PUT /put/admin/config`, `GET /get/admin/config`, `GET /get/admin/config/export`, `GET /get/config/export`, `POST /post/config/auth-key/reset`, `POST /post/admin/config/disable-read-only`                                         | Global config write/read, full export, signing-secret rotation (kills every session), kill-switch lift (AUTH-12 exception).                                                                                                                        |
-| Repository jobs    | `POST /post/index/album`, `POST /post/index/cancel`, `GET /get/index/status`                                                                                                                                                        | Filesystem-wide scan control and progress; viewers never trigger scans.                                                                                                                                                                            |
-| Host disclosure    | `GET /get/path-completion`, `GET /get/test/*` probes                                                                                                                                                                                | Absolute server paths; test internals.                                                                                                                                                                                                             |
+| Group              | Routes                                                                                                                                                                                                            | Why admin-only                                                                                                                                                                                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity admin     | `PUT /put/users/admin`, `PUT /put/users/disabled`, `PUT /put/users/sharing`, `POST /post/invites`, `GET /get/invites`, `DELETE /delete/invites/*`, `POST /post/users/bootstrap`, `DELETE /delete/users/{user_id}` | Role elevation, account disable/enable, per-user share toggle, invite mint/revoke, first-admin enrollment, user-record destruction/remediation authority. Bootstrap is admin-by-construction (flag ∧ empty store, forced admin). `GET /get/users` is no longer here — it is any-session, role-filtered (see below). |
+| Config and secrets | `PUT /put/admin/config`, `GET /get/admin/config`, `GET /get/admin/config/export`, `GET /get/config/export`, `POST /post/config/auth-key/reset`, `POST /post/admin/config/disable-read-only`                       | Global config write/read, full export, signing-secret rotation (kills every session), kill-switch lift (AUTH-12 exception).                                                                                                                                                                                         |
+| Repository jobs    | `POST /post/index/album`, `POST /post/index/cancel`, `GET /get/index/status`                                                                                                                                      | Filesystem-wide scan control and progress; viewers never trigger scans.                                                                                                                                                                                                                                             |
+| Host disclosure    | `GET /get/path-completion`, `GET /get/test/*` probes                                                                                                                                                              | Absolute server paths; test internals.                                                                                                                                                                                                                                                                              |
 
 **Demote to user-level (any live authenticated user).** Each row names the
 prerequisite that makes the demotion safe.
@@ -455,6 +466,7 @@ prerequisite that makes the demotion safe.
 | `GET /get/get-tags`                                                       | `GuardUser`                                                                                                    | Payload is tag counts; the tag filter UI needs it for every signed-in user.                                                                                                                                                                                                                                                                                                                                          |
 | `GET /get/get-albums`                                                     | `GuardUser`, after share passwords stop leaving the backend                                                    | Viewers need the album tree to navigate. `share_list` no longer carries `password` at any tier (presence stays visible as `hasPassword`) or the bearer token; entries are keyed by their non-secret `keyFingerprint`, and `edit_share` keeps the existing secret when the field is absent or `null` and sets it when a string is sent. The bearer is retrievable only by the creator through `GET /get/share/token`. |
 | Config reads (`GET /get/config`)                                          | `GuardPresenter` with the cookie fallback extended from admin-only to any live `User` — no payload work needed | The response now carries zero admin-only fields (`imagePath` is host-only and unreadable via the API, `uploadFolder` is relative, `hasAuthKey`/`disableImg` are deleted, the rest are operational flags). Demotion is a pure gate change; share path unchanged.                                                                                                                                                      |
+| `GET /get/users`                                                          | `GuardUser`, role-filtered payload                                                                             | The grantee picker needs a user list for every signed-in user. An admin caller receives the full `{userId, admin, disabled, sharesEnabled}` entry; any other session receives `{userId}` only, so enumeration is bounded to ids. Share tokens and anonymous callers are rejected (401, empty store included — enrollment state lives in `GET /get/server-info`). Password hashes are never exported.                 |
 | `PUT /put/edit_tag`, `PUT /put/edit_rating`                               | caller-can-read (authenticated user)                                                                           | User-authored metadata on visible assets; same tier as the `GuardUser`-gated title/description writes.                                                                                                                                                                                                                                                                                                               |
 | `POST /post/upload`                                                       | `GuardUser` (any live authenticated user; the share path was removed when shares became read-only)             | Users upload to the ingress flow. The `showUpload` share flag is recorded but no longer consulted.                                                                                                                                                                                                                                                                                                                   |
 | `PUT /put/assign_album` (files and albums)                                | `GuardUser`                                                                                                    | Moving files — and albums — between albums is an organizer act the design already grants users (`fs::rename` unit moves, never merges). Read-only mode still gates it.                                                                                                                                                                                                                                               |
@@ -462,7 +474,27 @@ prerequisite that makes the demotion safe.
 | `PUT /put/edit_flags` (trash flag)                                        | `GuardUser`                                                                                                    | Trash/untrash is the reversible half of the user delete flow. Caveat, recorded: the flag is shared gallery state, so one user's trash hides the asset from everyone — accepted as the shared-gallery semantic, same as delete.                                                                                                                                                                                       |
 | `POST /post/create_dir_album`, `PUT /put/set_album_cover`                 | `GuardUser`                                                                                                    | User organization: creating albums and setting covers (the design grants users pretty names and album images). Directory creation is cheap and non-destructive.                                                                                                                                                                                                                                                      |
 | `PUT /put/rotate-image`, `PUT /put/regenerate-thumbnail-with-frame`       | `GuardUser`                                                                                                    | Content manipulation (rotation) and derived-cache rebuild; both read-only-gated. Rotation rewrites original bytes — user-gated, same durability class as delete.                                                                                                                                                                                                                                                     |
-| `POST /post/create_share`, `PUT /put/edit_share`, `PUT /put/delete_share` | `GuardUser` + ownership (`visible_to`)                                                                         | Delegation authority; share management moved from admin-only to any live user with album visibility. Edit stays creator-only; delete is creator-or-admin (admin revoke); listings and export carry fingerprints only.                                                                                                                                                                                                |
+| `POST /post/create_share`, `PUT /put/edit_share`, `PUT /put/delete_share` | `GuardUser` + ownership (`share_mintable_to`: owner-only on personal albums)                                   | Delegation authority; share management moved from admin-only to any live user with album visibility. A live personal read grant never permits minting — a grantee on a foreign personal album gets 404, exactly like an invisible caller. Edit stays creator-only; delete is creator-or-admin (admin revoke); listings and export carry fingerprints only.                                                           |
+
+**Personal grants (identity-bound, v1 read-only).** The grantor is always the
+session caller; grants live only inside the grantor's personal space. Guards,
+effects and invariants below are the routes' `x-picasu-auth` annotations,
+mirrored in `docs/auth-matrix.md`:
+
+| Route                         | Guards                      | Effect | Invariants       | Behavior                                                                                                                                                                                                                                                                                                                |
+| ----------------------------- | --------------------------- | ------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /post/grants`           | `GuardUser`, `GuardMutate`  | write  | AUTH-12          | Body `{grantee, subject}` — no `grantor` field (unknown fields rejected, 400/422), so a caller cannot grant on another user's tree. Self-grant → 400; unknown grantee, missing album, or a subject outside the caller's tree → 404 (no oracle); duplicate → idempotent 200 with no revision bump; read-only mode → 405. |
+| `GET /get/grants/outgoing`    | `GuardUser`                 | read   | AUTH-17          | Grants issued by the caller.                                                                                                                                                                                                                                                                                            |
+| `GET /get/grants/incoming`    | `GuardUser`                 | read   | AUTH-17          | Grants held by the caller.                                                                                                                                                                                                                                                                                              |
+| `GET /get/admin/grants`       | `GuardAdmin`                | read   | AUTH-11          | Every grant (admin cleanup view, e.g. disabled grantors); non-admin or share credential → 401.                                                                                                                                                                                                                          |
+| `DELETE /delete/grants`       | `GuardUser`, `GuardMutate`  | write  | AUTH-12          | Caller-keyed revoke of one of the caller's own grants; a non-grantor or unknown row answers the same 404 (no oracle). A successful revoke bumps the grantee's `grantsRevision`, killing their next prefetch and outstanding snapshots (401 `grant revoked` → refetch, not logout).                                      |
+| `DELETE /delete/admin/grants` | `GuardAdmin`, `GuardMutate` | manage | AUTH-11, AUTH-12 | Admin delete of any row addressed by full key; v1 grants carry no adjustable permission, so delete is the only remediation. 404 no row; 405 read-only.                                                                                                                                                                  |
+
+Lifecycle: permanent delete and out-of-scope moves prune the affected
+subjects, user delete prunes rows on both sides, disabling an account is a
+no-op, and trash/restore and Scan Now change nothing
+(`backend/src/tests/personal_grant_lifecycle.rs`; model: AUTH-17/AUTH-18 in
+[authz-model.md](authz-model.md)).
 
 **Explicitly unchanged.**
 `register`/`bootstrap`/`authenticate`/`logout`/`server-info`/`self/profile`/`users/password`
@@ -477,7 +509,8 @@ gates and the trash-first flow.
 payload), the content-write demotions (`upload`, `assign`, `delete-data`,
 `edit_flags`, `create_dir_album`, `set_album_cover`, `rotate-image`,
 `regenerate-thumbnail`, `edit_tag`, `edit_rating`), share passwords leaving
-the backend only as presence (see [Share resolution](#share-resolution)), and
+the backend only as presence (see [Share resolution](#share-resolution)), the
+role-filtered `GET /get/users` and the personal-grant routes (rows above), and
 removal of the frontend viewer-skip workarounds in favor of the open routes.
 The model denotations in `authz-model.md` §4/§7 carry the same boundary;
 nothing else is outstanding.
@@ -515,13 +548,13 @@ must.** A credential that the server keeps no state for can be checked on its
 own; a credential whose server-side record exists can be listed and revoked by
 id.
 
-| Credential                                               | Carries                                                                     | Server state about it                            |
-| -------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
-| identity token (`ClaimsSession` with `Role::User`, 14 d) | role, `exp`, `jti`, `ver`                                                   | the identity record + the revocation list        |
-| share token (`ClaimsSession` with `Role::Share`, 14 d)   | the share record and its album                                              | the album's `shareList`                          |
-| snapshot token (`ClaimsSnapshot`, 300 s)                 | the caller, the share policy, the timestamp, `exp`                          | none                                             |
-| serving token (`ClaimsAsset`, 300 s)                     | the hash, the asset id, `allowOriginal`, the caller, the share scope, `exp` | none                                             |
-| invite token (128-bit bearer, 7 d by default)            | nothing — it _is_ the credential                                            | the invite record (hash-keyed, until it expires) |
+| Credential                                               | Carries                                                                     | Server state about it                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| identity token (`ClaimsSession` with `Role::User`, 14 d) | role, `exp`, `jti`, `ver`                                                   | the identity record + the revocation list                           |
+| share token (`ClaimsSession` with `Role::Share`, 14 d)   | the share record and its album                                              | the album's `shareList`                                             |
+| snapshot token (`ClaimsSnapshot`, 300 s)                 | the caller, the share policy, the timestamp, the grants revision, `exp`     | none (the caller's current `grantsRevision` is re-read per request) |
+| serving token (`ClaimsAsset`, 300 s)                     | the hash, the asset id, `allowOriginal`, the caller, the share scope, `exp` | none                                                                |
+| invite token (128-bit bearer, 7 d by default)            | nothing — it _is_ the credential                                            | the invite record (hash-keyed, until it expires)                    |
 
 **The identity token is stateless.** The server keeps no session list: a token
 is accepted because it carries the role, the expiry and the user's token
@@ -540,7 +573,12 @@ thing it revokes.
 **The snapshot and serving tokens are stateless.** They live for minutes and
 are scoped to one artifact. The share policy they carry is re-read from the
 album record on every request (`revalidate_share_record`), so a share that was
-disabled stops yielding refreshed capabilities.
+disabled stops yielding refreshed capabilities. A snapshot additionally pins
+the caller's `grantsRev` (per-grantee grant revision; `0` for share snapshots
+and for tokens minted before the claim existed): `GuardSnapshot` and both
+renewal endpoints reject a mismatch with the distinct 401 `grant revoked`, so
+a grant write or revoke takes effect on the next request instead of after the
+token's 300 s life, and the prefetch cache key includes the revision.
 
 **The invite token is memorized.** An invite is a random 128-bit bearer shown
 to its bearer exactly once; only its blake3 hash is stored, keyed by the hash

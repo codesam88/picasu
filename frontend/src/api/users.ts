@@ -9,6 +9,11 @@ export interface UserSummary {
 }
 
 export const listUsers = async (): Promise<UserSummary[]> => {
+  // Role-filtered wire shape: admin callers receive full entries; any other
+  // session receives `{userId}` only (admin/disabled/sharesEnabled absent).
+  // The only caller today is the admin-only UserManagement panel, so
+  // UserSummary stays accurate here; a non-admin consumer must parse the
+  // ids-only shape instead.
   const response = await axios.get<UserSummary[]>('/get/users')
   return response.data
 }
