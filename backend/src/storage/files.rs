@@ -206,7 +206,7 @@ pub(crate) fn canonicalize_if_exists(p: &Path) -> PathBuf {
     }
 }
 
-fn is_safe_segment(s: &str) -> bool {
+pub(crate) fn is_safe_segment(s: &str) -> bool {
     use unicode_normalization::UnicodeNormalization;
     if s.is_empty() || s == "." || s == ".." {
         return false;
