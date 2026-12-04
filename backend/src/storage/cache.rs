@@ -795,9 +795,11 @@ mod row_size_tests {
     #[test]
     fn snapshot_row_sizes_match_the_documented_anchors() {
         assert_eq!(std::mem::size_of::<ReducedData>(), 168);
+        // 680 B after the composed view started carrying its owning root
+        // (`AssetRoot`) internally for root-relative wire paths.
         assert_eq!(
             std::mem::size_of::<crate::model::response::DatabaseTimestamp>(),
-            656
+            680
         );
     }
 }

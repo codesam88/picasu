@@ -231,7 +231,6 @@ pub(crate) fn handle_removed_file(removed: &Path) -> Option<RemovalAction> {
     use crate::process::path::prune_asset_path;
 
     // Scan in-memory tree to find the record that owns this path.
-    let removed_str = removed.to_string_lossy();
     let matching: Option<AbstractData> = {
         // Short watcher-side scan on the blocking pool; no Rayon work is
         // nested while the guard is held.
@@ -239,9 +238,8 @@ pub(crate) fn handle_removed_file(removed: &Path) -> Option<RemovalAction> {
         tree.iter()
             .find(|dt| {
                 dt.abstract_data
-                    .path()
-                    .iter()
-                    .any(|a| a.file == removed_str.as_ref())
+                    .absolute_source_path()
+                    .is_some_and(|path| path == removed)
             })
             .map(|dt| dt.abstract_data.clone())
     };

@@ -1565,13 +1565,13 @@ mod tests {
         let tree = crate::storage::db::snapshot_tree();
         let scanned_survives = tree.iter().any(|dt| {
             dt.abstract_data
-                .path()
-                .is_some_and(|p| p.file == scanned_ghost.to_string_lossy())
+                .absolute_source_path()
+                .is_some_and(|p| p == scanned_ghost)
         });
         let outside_survives = tree.iter().any(|dt| {
             dt.abstract_data
-                .path()
-                .is_some_and(|p| p.file == outside_ghost.to_string_lossy())
+                .absolute_source_path()
+                .is_some_and(|p| p == outside_ghost)
         });
         drop(tree);
 
@@ -1645,13 +1645,13 @@ mod tests {
         let tree = crate::storage::db::snapshot_tree();
         let scanned_survives = tree.iter().any(|dt| {
             dt.abstract_data
-                .path()
-                .is_some_and(|p| p.file == scanned_ghost.to_string_lossy())
+                .absolute_source_path()
+                .is_some_and(|p| p == scanned_ghost)
         });
         let outside_survives = tree.iter().any(|dt| {
             dt.abstract_data
-                .path()
-                .is_some_and(|p| p.file == outside_ghost.to_string_lossy())
+                .absolute_source_path()
+                .is_some_and(|p| p == outside_ghost)
         });
         drop(tree);
 
@@ -1719,8 +1719,8 @@ mod tests {
         let survives = |path: &std::path::Path| {
             crate::storage::db::snapshot_tree().iter().any(|dt| {
                 dt.abstract_data
-                    .path()
-                    .is_some_and(|p| p.file == path.to_string_lossy())
+                    .absolute_source_path()
+                    .is_some_and(|p| p == path)
             })
         };
         assert!(
@@ -1829,8 +1829,8 @@ mod tests {
         let tree = crate::storage::db::snapshot_tree();
         let indexed = tree.iter().any(|dt| {
             dt.abstract_data
-                .path()
-                .is_some_and(|p| p.file == tmp_path.to_string_lossy())
+                .absolute_source_path()
+                .is_some_and(|p| p == tmp_path)
         });
         drop(tree);
         assert!(!indexed, "upload tmp residue must not be indexed");

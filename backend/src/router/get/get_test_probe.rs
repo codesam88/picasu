@@ -139,10 +139,7 @@ pub fn probe_record(
     let path = match record.kind {
         AssetKind::Album => None,
         AssetKind::Image | AssetKind::Video => Some(FileEntry {
-            file: record.absolute_path().map_or_else(
-                |_| record.path.clone(),
-                |p| p.to_string_lossy().into_owned(),
-            ),
+            file: record.path.clone(),
             modified: record.modified,
             scan_time: record.scan_time,
             is_trashed: record.is_trashed,

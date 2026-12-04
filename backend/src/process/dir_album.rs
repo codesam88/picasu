@@ -338,6 +338,7 @@ fn write_album_to_db(dir_path: &Path) -> Result<ArrayString<64>> {
         item_size: 0,
         share_list: std::collections::HashMap::new(),
         dir_path: dir_path_str.clone(),
+        root: location.root.clone(),
         custom_title,
         // A dir-album whose `.albuminfo.xmp` carries the trash marker comes
         // back trashed after a rebuild, the same rule media records follow.

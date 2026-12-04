@@ -26,6 +26,6 @@ when:
   - call: GET /get/test/record/${p_asset}
 then:
   - response.status: 200
-  - response.json.path.file: "${data_path}/e2e_self/a/photo.jpg"
+  - response.json.path.file: "e2e_self/a/photo.jpg"
   - file_exists: /e2e_self/a/photo.jpg
   - file_absent: /e2e_self/a/photo-001.jpg

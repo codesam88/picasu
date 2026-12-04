@@ -71,6 +71,9 @@ mod rotation;
 mod root_relative_paths;
 
 #[cfg(test)]
+mod wire_paths;
+
+#[cfg(test)]
 mod matrix_negatives;
 
 #[cfg(test)]

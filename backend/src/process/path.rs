@@ -27,14 +27,18 @@ fn remove_asset_file(file: &str) {
 pub fn prune_asset_path(data: &mut AbstractData, target: &Path) -> bool {
     remove_asset_file(target.to_string_lossy().as_ref());
 
+    // The wire path is root-relative; compare the rebuilt absolute form to the
+    // watcher-observed filesystem path.
+    let matches = data
+        .absolute_source_path()
+        .as_deref()
+        .is_some_and(|path| path == target);
+
     let Some(path_slot) = data.path_mut() else {
         return false;
     };
 
-    if path_slot
-        .as_ref()
-        .is_some_and(|a| Path::new(&a.file) == target)
-    {
+    if matches {
         *path_slot = None;
     }
 

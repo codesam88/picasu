@@ -991,7 +991,7 @@ pub fn refresh_album_derived_if_dirty(album_id: &str) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let album_dir = album.metadata.dir_path.clone();
+    let album_dir = album.metadata.absolute_dir_path();
     let old_start = album.metadata.start_time;
     let old_end = album.metadata.end_time;
     let old_cover = album.metadata.cover;
@@ -1112,7 +1112,7 @@ pub fn refresh_album_derived_if_dirty(album_id: &str) -> anyhow::Result<()> {
                     continue;
                 }
                 let rec_abs = rec.absolute_path().ok();
-                if rec_abs.as_deref().and_then(Path::parent) != Some(Path::new(&album_dir)) {
+                if rec_abs.as_deref().and_then(Path::parent) != Some(album_dir.as_path()) {
                     continue;
                 }
                 // Heal a dirty child before reading its stored cover.

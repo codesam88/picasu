@@ -30,7 +30,6 @@ use arrayvec::ArrayString;
 
 use log::warn;
 use rocket::serde::{Deserialize, Serialize, json::Json};
-use std::path::Path;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -216,7 +215,12 @@ pub(crate) fn cleanup_album_descendants(
                 continue;
             }
             deleted_album_ids.push(alb.object.id);
-            let dir_path = Path::new(&alb.metadata.dir_path);
+            // Rebuild the absolute directory from the view's internal root;
+            // the wire path is root-relative.
+            let Some(dir_path_buf) = abstract_data.absolute_source_path() else {
+                continue;
+            };
+            let dir_path = dir_path_buf.as_path();
             // A directory equal to its owner's personal root ends the scope
             // of that owner's root grants. Descendant albums can never match
             // (they sit strictly below the root), so this only fires for a
@@ -231,14 +235,14 @@ pub(crate) fn cleanup_album_descendants(
             }
 
             // Find and remove all descendant assets.
-            let descendants =
-                crate::storage::asset_store::get_assets_under_path(&alb.metadata.dir_path)
-                    .or_raise(|| {
-                        (
-                            ErrorKind::Database,
-                            "Failed to list descendant assets for album",
-                        )
-                    })?;
+            let dir_path_str = dir_path.to_string_lossy();
+            let descendants = crate::storage::asset_store::get_assets_under_path(&dir_path_str)
+                .or_raise(|| {
+                    (
+                        ErrorKind::Database,
+                        "Failed to list descendant assets for album",
+                    )
+                })?;
             for desc in &descendants {
                 // Delete file + sidecar from disk. Records store `(root, rel)`;
                 // resolve lexically for the filesystem touch.
@@ -284,7 +288,7 @@ pub(crate) fn cleanup_album_descendants(
             }
 
             // Remove the directory tree itself.
-            let _ = std::fs::remove_dir_all(dir_path);
+            let _ = std::fs::remove_dir_all(&dir_path_buf);
         }
     }
 
@@ -328,11 +332,13 @@ fn lease_deleted_paths(
             crate::model::abstract_data::AbstractData::Album(album)
                 if !album.metadata.dir_path.is_empty() =>
             {
-                subtrees.push(std::path::PathBuf::from(&album.metadata.dir_path));
+                if let Some(dir) = data.absolute_source_path() {
+                    subtrees.push(dir);
+                }
             }
             _ => {
-                if let Some(entry) = data.path() {
-                    exact.push(std::path::PathBuf::from(&entry.file));
+                if let Some(path) = data.absolute_source_path() {
+                    exact.push(path);
                 }
             }
         }
@@ -357,10 +363,10 @@ fn validate_paths_unchanged(
         let record: crate::model::asset::AssetRecord = serde_json::from_str(record_json.value())
             .or_raise(|| (ErrorKind::Database, "Failed to deserialize AssetRecord"))?;
         let current_path = match abstract_data {
-            AbstractData::Album(a) if !a.metadata.dir_path.is_empty() => {
-                a.metadata.dir_path.clone()
-            }
-            _ => abstract_data.path().map_or_default(|e| e.file.clone()),
+            AbstractData::Album(a) if a.metadata.dir_path.is_empty() => String::new(),
+            _ => abstract_data
+                .absolute_source_path()
+                .map_or_default(|p| p.to_string_lossy().into_owned()),
         };
         let current_location = record
             .absolute_path()
@@ -463,8 +469,10 @@ fn process_deletes(
             AbstractData::Image(img) => img.metadata.album.iter().copied().collect(),
             AbstractData::Video(vid) => vid.metadata.album.iter().copied().collect(),
             AbstractData::Album(alb) => {
-                if !alb.metadata.dir_path.is_empty() {
-                    album_dirs_to_evict.push(std::path::PathBuf::from(&alb.metadata.dir_path));
+                if !alb.metadata.dir_path.is_empty()
+                    && let Some(dir) = abstract_data.absolute_source_path()
+                {
+                    album_dirs_to_evict.push(dir);
                 }
                 vec![alb.object.id]
             }
@@ -497,10 +505,12 @@ fn process_deletes(
 
     // Second pass: perform deletions now that all entries validated.
     for (_, abstract_data, affected_albums) in collected {
-        // Delete asset file + sidecar from disk.
-        if let Some(file_entry) = abstract_data.path() {
-            let original = Path::new(&file_entry.file);
-            if let Err(e) = std::fs::remove_file(original)
+        // Delete asset file + sidecar from disk. The view's path is
+        // root-relative; rebuild the absolute form for the filesystem touch.
+        if abstract_data.path().is_some()
+            && let Some(original) = abstract_data.absolute_source_path()
+        {
+            if let Err(e) = std::fs::remove_file(&original)
                 && e.kind() != std::io::ErrorKind::NotFound
             {
                 warn!("Failed to delete file {}: {e}", original.display());

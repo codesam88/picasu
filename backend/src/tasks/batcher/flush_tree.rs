@@ -113,17 +113,30 @@ pub(crate) fn flush_tables(
         // Canonicalize-then-relativize at the ingest boundary. A path outside
         // both configured roots (or the users root itself) never becomes a
         // stored location.
+        // A filesystem-fresh input carries an absolute path; a composed view
+        // (rotate / regenerate / metadata rewrite) carries the stored
+        // `(root, rel)` form.
         let location = if raw_path.is_empty() {
             AssetLocation {
                 root: AssetRoot::Global,
                 rel: String::new(),
             }
-        } else {
+        } else if std::path::Path::new(&raw_path).is_absolute() {
             match AssetLocation::from_absolute(std::path::Path::new(&raw_path)) {
                 Ok(location) => location,
                 Err(err) => {
                     log::warn!(
                         "flush_tree: refusing to index path outside configured roots {raw_path:?}: {err}"
+                    );
+                    continue;
+                }
+            }
+        } else {
+            match abstract_data.stored_location() {
+                Some(location) => location,
+                None => {
+                    log::warn!(
+                        "flush_tree: ignoring relative path without a stored location {raw_path:?}"
                     );
                     continue;
                 }
@@ -447,29 +460,38 @@ pub(crate) fn flush_tables(
                     });
                 }
             }
-        } else if let Ok(location) = AssetLocation::from_absolute(std::path::Path::new(&path))
-            && let Some(asset_id) = asset_store::get_asset_id_by_location(&location)?
-        {
-            let record = asset_store::get_asset_by_id(asset_id.as_str())?;
-            let (album_id, is_trashed, file_size, kind) = match &record {
-                Some(r) => (r.album_id, r.is_trashed, r.file_size, r.kind),
-                None => (None, false, 0, AssetKind::Image),
+        } else {
+            // A removal carries either a filesystem-fresh absolute path or the
+            // stored `(root, rel)` form from a composed view.
+            let location = if std::path::Path::new(&path).is_absolute() {
+                AssetLocation::from_absolute(std::path::Path::new(&path)).ok()
+            } else {
+                abstract_data.stored_location()
             };
-            let other_refs = asset_store::get_dupe_ids(&content_hash)
-                .map(|v| v.len())
-                .unwrap_or(0);
-            if other_refs <= 1 {
-                delete_thumbnail(&content_hash, kind);
+            if let Some(location) = location
+                && let Some(asset_id) = asset_store::get_asset_id_by_location(&location)?
+            {
+                let record = asset_store::get_asset_by_id(asset_id.as_str())?;
+                let (album_id, is_trashed, file_size, kind) = match &record {
+                    Some(r) => (r.album_id, r.is_trashed, r.file_size, r.kind),
+                    None => (None, false, 0, AssetKind::Image),
+                };
+                let other_refs = asset_store::get_dupe_ids(&content_hash)
+                    .map(|v| v.len())
+                    .unwrap_or(0);
+                if other_refs <= 1 {
+                    delete_thumbnail(&content_hash, kind);
+                }
+                let path_key = location.encode_key().context("encode remove location")?;
+                items.push(RemoveItem {
+                    asset_id,
+                    path_key,
+                    content_hash,
+                    album_id,
+                    is_trashed,
+                    file_size,
+                });
             }
-            let path_key = location.encode_key().context("encode remove location")?;
-            items.push(RemoveItem {
-                asset_id,
-                path_key,
-                content_hash,
-                album_id,
-                is_trashed,
-                file_size,
-            });
         }
     }
 

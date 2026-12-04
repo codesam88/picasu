@@ -379,9 +379,17 @@ fn viewer_trash_and_permanent_delete() {
         .body(json!({ "assetIds": [target], "timestamp": ts }).to_string())
         .dispatch();
     assert_eq!(resp.status(), Status::Ok, "viewer delete-data");
+    // The wire path is root-relative; resolve it against the configured home
+    // before checking the deletion.
+    let resolved = if std::path::Path::new(&path).is_absolute() {
+        std::path::PathBuf::from(&path)
+    } else {
+        test_image_home().join(&path)
+    };
     assert!(
-        !std::path::Path::new(&path).exists(),
-        "deleted file must be gone: {path}"
+        !resolved.exists(),
+        "deleted file must be gone: {}",
+        resolved.display()
     );
 }
 

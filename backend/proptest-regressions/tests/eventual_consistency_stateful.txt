@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 9c92309648641b7a16d7029769f0bf636f0a46fa0df2d8979bec4515a9b00637 # shrinks to ops = [174, 19, 170, 12, 229, 175]
+cc 6d2f63142b4f377c50f9c636c5318e4b50745915eef01392c2761cee33dbaea5 # shrinks to ops = [51, 165, 124, 93, 18]

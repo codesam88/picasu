@@ -35,21 +35,6 @@ pub enum Expression {
 
 use crate::model::abstract_data::AbstractData;
 
-/// Normalize a file path and return its parent directory.
-/// Handles both absolute and relative paths by resolving relative paths
-/// against the configured image home.
-fn normalize_parent(file_path: &str) -> Option<std::path::PathBuf> {
-    let p = std::path::Path::new(file_path);
-    let abs = if p.is_absolute() {
-        p.to_path_buf()
-    } else if let Some(image_home) = crate::storage::files::get_resolved_image_home() {
-        image_home.join(p)
-    } else {
-        p.to_path_buf()
-    };
-    abs.parent().map(std::path::Path::to_path_buf)
-}
-
 impl Expression {
     /// Whether this expression selects root albums (a `RootAlbum(true)`
     /// condition anywhere inside it). Used by prefetch to scope the
@@ -231,13 +216,17 @@ impl Expression {
             }
             Expression::Path(path) => {
                 let path_lower = path.to_ascii_lowercase();
+                // Match against the absolute source path: the wire path is
+                // root-relative, but callers (and the frontend folder filter)
+                // still query with the host-absolute form.
                 Box::new(move |abstract_data: &AbstractData| match abstract_data {
-                    AbstractData::Image(img) => img.metadata.path.iter().any(|file_entry| {
-                        file_entry.file.to_ascii_lowercase().contains(&path_lower)
-                    }),
-                    AbstractData::Video(vid) => vid.metadata.path.iter().any(|file_entry| {
-                        file_entry.file.to_ascii_lowercase().contains(&path_lower)
-                    }),
+                    AbstractData::Image(_) | AbstractData::Video(_) => {
+                        abstract_data.absolute_source_path().is_some_and(|p| {
+                            p.to_string_lossy()
+                                .to_ascii_lowercase()
+                                .contains(&path_lower)
+                        })
+                    }
                     AbstractData::Album(_) => false,
                 })
             }
@@ -255,16 +244,12 @@ impl Expression {
                             // Files in sub-directories belong to the corresponding child album.
                             // Normalize both paths to handle relative vs absolute mismatches.
                             Box::new(move |abstract_data: &AbstractData| match abstract_data {
-                                AbstractData::Image(img) => img
-                                    .metadata
-                                    .path
-                                    .iter()
-                                    .any(|a| normalize_parent(&a.file) == Some(dir.clone())),
-                                AbstractData::Video(vid) => vid
-                                    .metadata
-                                    .path
-                                    .iter()
-                                    .any(|a| normalize_parent(&a.file) == Some(dir.clone())),
+                                AbstractData::Image(_) | AbstractData::Video(_) => {
+                                    abstract_data
+                                        .absolute_source_path()
+                                        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+                                        == Some(dir.clone())
+                                }
                                 AbstractData::Album(_) => false,
                             })
                         }
@@ -283,7 +268,7 @@ impl Expression {
                 Box::new(move |abstract_data: &AbstractData| match abstract_data {
                     AbstractData::Album(alb) => {
                         let is_root = crate::process::dir_album::get_parent_album_id(
-                            std::path::Path::new(&alb.metadata.dir_path),
+                            &alb.metadata.absolute_dir_path(),
                         )
                         .is_none();
                         is_root == value
@@ -310,92 +295,95 @@ impl Expression {
                 Box::new(move |abstract_data: &AbstractData| match abstract_data {
                     AbstractData::Image(_) | AbstractData::Video(_) => false,
                     AbstractData::Album(alb) => {
+                        // The root record itself has no path entry and never
+                        // matches a parent query.
+                        if alb.metadata.dir_path.is_empty() {
+                            return false;
+                        }
+                        let dir = alb.metadata.absolute_dir_path();
                         if let Some(root_dir) = synthetic_root.clone() {
-                            let p = std::path::Path::new(&alb.metadata.dir_path);
-                            let parent = if p.is_absolute() {
-                                p.parent().map(std::path::Path::to_path_buf)
-                            } else if p.as_os_str().is_empty() {
-                                None
-                            } else {
-                                root_dir.join(p).parent().map(std::path::Path::to_path_buf)
-                            };
-                            parent.is_some_and(|par| par == root_dir)
+                            dir.parent() == Some(root_dir.as_path())
                         } else {
-                            crate::process::dir_album::get_parent_album_id(std::path::Path::new(
-                                &alb.metadata.dir_path,
-                            )) == Some(parent_id)
+                            crate::process::dir_album::get_parent_album_id(&dir) == Some(parent_id)
                         }
                     }
                 })
             }
             Expression::Any(any_identifier) => {
                 let any_lower = any_identifier.to_ascii_lowercase();
-                Box::new(move |abstract_data: &AbstractData| match abstract_data {
-                    AbstractData::Image(img) => {
-                        img.object.tags.contains(&any_identifier)
-                            || "image".contains(&any_identifier)
-                            || img
-                                .object
-                                .id
-                                .as_str()
-                                .to_ascii_lowercase()
-                                .contains(&any_lower)
-                            || img.metadata.ext.to_ascii_lowercase().contains(&any_lower)
-                            || img
-                                .metadata
-                                .exif_vec
-                                .get("Make")
-                                .is_some_and(|make_of_exif| {
-                                    make_of_exif.to_ascii_lowercase().contains(&any_lower)
-                                })
-                            || img
-                                .metadata
-                                .exif_vec
-                                .get("Model")
-                                .is_some_and(|model_of_exif| {
-                                    model_of_exif.to_ascii_lowercase().contains(&any_lower)
-                                })
-                            || img.metadata.path.iter().any(|file_entry| {
-                                file_entry.file.to_ascii_lowercase().contains(&any_lower)
-                            })
-                    }
-                    AbstractData::Video(vid) => {
-                        vid.object.tags.contains(&any_identifier)
-                            || "video".contains(&any_identifier)
-                            || vid
-                                .object
-                                .id
-                                .as_str()
-                                .to_ascii_lowercase()
-                                .contains(&any_lower)
-                            || vid.metadata.ext.to_ascii_lowercase().contains(&any_lower)
-                            || vid
-                                .metadata
-                                .exif_vec
-                                .get("Make")
-                                .is_some_and(|make_of_exif| {
-                                    make_of_exif.to_ascii_lowercase().contains(&any_lower)
-                                })
-                            || vid
-                                .metadata
-                                .exif_vec
-                                .get("Model")
-                                .is_some_and(|model_of_exif| {
-                                    model_of_exif.to_ascii_lowercase().contains(&any_lower)
-                                })
-                            || vid.metadata.path.iter().any(|file_entry| {
-                                file_entry.file.to_ascii_lowercase().contains(&any_lower)
-                            })
-                    }
-                    AbstractData::Album(alb) => {
-                        alb.object.tags.contains(&any_identifier)
-                            || "album".to_ascii_lowercase().contains(&any_lower)
-                            || alb
-                                .object
-                                .id
-                                .as_str()
-                                .to_ascii_lowercase()
-                                .contains(&any_lower)
+                Box::new(move |abstract_data: &AbstractData| {
+                    // Path matching uses the absolute source path; the wire
+                    // path is root-relative.
+                    let absolute_path = abstract_data
+                        .absolute_source_path()
+                        .map(|p| p.to_string_lossy().to_ascii_lowercase());
+                    match abstract_data {
+                        AbstractData::Image(img) => {
+                            img.object.tags.contains(&any_identifier)
+                                || "image".contains(&any_identifier)
+                                || img
+                                    .object
+                                    .id
+                                    .as_str()
+                                    .to_ascii_lowercase()
+                                    .contains(&any_lower)
+                                || img.metadata.ext.to_ascii_lowercase().contains(&any_lower)
+                                || img
+                                    .metadata
+                                    .exif_vec
+                                    .get("Make")
+                                    .is_some_and(|make_of_exif| {
+                                        make_of_exif.to_ascii_lowercase().contains(&any_lower)
+                                    })
+                                || img
+                                    .metadata
+                                    .exif_vec
+                                    .get("Model")
+                                    .is_some_and(|model_of_exif| {
+                                        model_of_exif.to_ascii_lowercase().contains(&any_lower)
+                                    })
+                                || absolute_path
+                                    .as_deref()
+                                    .is_some_and(|p| p.contains(&any_lower))
+                        }
+                        AbstractData::Video(vid) => {
+                            vid.object.tags.contains(&any_identifier)
+                                || "video".contains(&any_identifier)
+                                || vid
+                                    .object
+                                    .id
+                                    .as_str()
+                                    .to_ascii_lowercase()
+                                    .contains(&any_lower)
+                                || vid.metadata.ext.to_ascii_lowercase().contains(&any_lower)
+                                || vid
+                                    .metadata
+                                    .exif_vec
+                                    .get("Make")
+                                    .is_some_and(|make_of_exif| {
+                                        make_of_exif.to_ascii_lowercase().contains(&any_lower)
+                                    })
+                                || vid
+                                    .metadata
+                                    .exif_vec
+                                    .get("Model")
+                                    .is_some_and(|model_of_exif| {
+                                        model_of_exif.to_ascii_lowercase().contains(&any_lower)
+                                    })
+                                || absolute_path
+                                    .as_deref()
+                                    .is_some_and(|p| p.contains(&any_lower))
+                        }
+                        AbstractData::Album(alb) => {
+                            alb.object.tags.contains(&any_identifier)
+                                || "album".to_ascii_lowercase().contains(&any_lower)
+                                || alb
+                                    .object
+                                    .id
+                                    .as_str()
+                                    .to_ascii_lowercase()
+                                    .contains(&any_lower)
+                        }
                     }
                 })
             }

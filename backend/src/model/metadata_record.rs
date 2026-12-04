@@ -152,8 +152,9 @@ pub fn to_metadata_record(data: &AbstractData) -> MetadataRecord {
 /// [`AssetRecord`] plus its optional stored [`MetadataRecord`] payload.
 ///
 /// Identity is always taken from the record: the media file entry
-/// (`FileEntry { file: path, modified, scan_time, is_trashed }`),
-/// album `metadata.id`/`dir_path`/`is_trashed`, `object.id` (display rule:
+/// (`FileEntry { file: path, modified, scan_time, is_trashed }`, where `path`
+/// is root-relative), album `metadata.id`/`dir_path`/`is_trashed`
+/// (`dir_path` likewise root-relative), `object.id` (display rule:
 /// `content_hash.unwrap_or(asset_id)` for media, `asset_id` for albums),
 /// `obj_type` from `record.kind`, and size/ext/album membership. Metadata
 /// fields come from `meta` when present and matching; otherwise they get
@@ -186,16 +187,11 @@ pub fn compose_abstract_data(record: &AssetRecord, meta: Option<&MetadataRecord>
     };
 
     // The media file entry is a view assembled from the record; the record
-    // is the sole stored owner of the trash flag. The record stores a
-    // root-relative `(root, path)`; the wire view keeps the absolute form
-    // until the read paths are migrated, so the join is lexical (no syscall)
-    // and falls back to the stored rel when no root is configured.
-    let absolute = record.absolute_path().map_or_else(
-        |_| record.path.clone(),
-        |p| p.to_string_lossy().into_owned(),
-    );
+    // is the sole stored owner of the trash flag. The wire serves the stored
+    // root-relative path; `root` rides along internally so visibility and
+    // filesystem touches can rebuild the absolute form.
     let file_entry = FileEntry {
-        file: absolute.clone(),
+        file: record.path.clone(),
         modified: record.modified,
         scan_time: record.scan_time,
         is_trashed: record.is_trashed,
@@ -205,6 +201,7 @@ pub fn compose_abstract_data(record: &AssetRecord, meta: Option<&MetadataRecord>
         AssetKind::Image => {
             let mut object = ObjectSchema::new(display_id, obj_type);
             let mut metadata = ImageMetadata::new(record.file_size, 0, 0, record.ext.clone());
+            metadata.root = record.root.clone();
             if let Some(MetadataRecord::Image(payload)) = matching {
                 object.tags.clone_from(&payload.tags);
                 object.description.clone_from(&payload.description);
@@ -224,6 +221,7 @@ pub fn compose_abstract_data(record: &AssetRecord, meta: Option<&MetadataRecord>
         AssetKind::Video => {
             let mut object = ObjectSchema::new(display_id, obj_type);
             let mut metadata = VideoMetadata::new(record.file_size, 0, 0, record.ext.clone());
+            metadata.root = record.root.clone();
             if let Some(MetadataRecord::Video(payload)) = matching {
                 object.tags.clone_from(&payload.tags);
                 object.description.clone_from(&payload.description);
@@ -244,7 +242,8 @@ pub fn compose_abstract_data(record: &AssetRecord, meta: Option<&MetadataRecord>
             let mut object = ObjectSchema::new(display_id, obj_type);
             let mut metadata = AlbumMetadata {
                 id: record.asset_id,
-                dir_path: absolute,
+                dir_path: record.path.clone(),
+                root: record.root.clone(),
                 is_trashed: record.is_trashed,
                 ..Default::default()
             };

@@ -17,6 +17,7 @@ use arrayvec::ArrayString;
 use std::collections::BTreeMap;
 
 use crate::model::response::FileEntry;
+use crate::storage::asset_path::AssetRoot;
 
 /// Image-specific metadata
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Encode, Decode)]
@@ -33,6 +34,11 @@ pub struct ImageMetadata {
     /// path was pruned (file gone / stale sweep); path-primary records hold
     /// at most one path.
     pub path: Option<FileEntry>,
+    /// Owning configured root for `path`. Never serialized: the wire serves
+    /// the root-relative path, and composition carries the root alongside so
+    /// visibility and filesystem touches can rebuild the absolute form.
+    #[serde(skip)]
+    pub root: AssetRoot,
 }
 
 impl ImageMetadata {
@@ -46,6 +52,7 @@ impl ImageMetadata {
             album: None,
             exif_vec: BTreeMap::new(),
             path: None,
+            root: AssetRoot::default(),
         }
     }
 }

@@ -128,13 +128,21 @@ pub fn get_export(auth: GuardResult<GuardAdmin>) -> AppResult<ByteStream![Vec<u8
     Ok(byte_stream)
 }
 
-/// Redact secrets and absolute paths from an exported record.
+/// Redact secrets and host-absolute paths from an exported record.
+///
+/// Composed views already carry the root-relative form, so a relative path is
+/// kept verbatim. An absolute path (a legacy record, or a view built outside
+/// the read-path composition) is reduced to its configured-root relative form
+/// or omitted when no root matches, so no host path can reach the export.
 fn censor_for_export(data: &mut AbstractData) {
     let image_home = crate::model::config::with_config(|c| c.image_home.clone());
     let users_home = crate::storage::files::get_resolved_users_home();
 
     let relativize = |p: &str| -> String {
         let path = std::path::Path::new(p);
+        if !path.is_absolute() {
+            return p.to_string();
+        }
         for root in [image_home.as_deref(), users_home.as_deref()] {
             if let Some(root) = root
                 && let Ok(rel) = path.strip_prefix(root)
