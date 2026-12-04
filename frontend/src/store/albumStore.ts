@@ -28,6 +28,10 @@ export const useAlbumStore = (isolationId: IsolationId) =>
 
           const albums = z.array(albumInfoSchema).parse(response.data)
 
+          // Full re-sync: the endpoint returns the complete visible set, so
+          // rows deleted or unshared since the last fetch must drop out
+          // (revoked grants, permanent deletes) instead of lingering.
+          this.albums.clear()
           const currentUserId = useSessionStore('mainId').profile?.userId ?? null
           albums.forEach((album) => {
             // Defensive: never retain another user's personal album unless it

@@ -11,37 +11,18 @@ use crate::router::put::users_password::caller_identity;
 use crate::router::{AppResult, GuardResult};
 use crate::storage::grants::create_grant;
 
-/// Wire form of a grant subject: `{ "type": "root" }` for the grantor's
-/// whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one
-/// personal sub-album. V1 carries no expiry, password, or group flags.
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub(crate) enum GrantSubjectRequest {
-    Root,
-    Album {
-        #[serde(rename = "albumId")]
-        album_id: String,
-    },
-}
-
-impl From<GrantSubjectRequest> for GrantSubject {
-    fn from(req: GrantSubjectRequest) -> Self {
-        match req {
-            GrantSubjectRequest::Root => GrantSubject::Root,
-            GrantSubjectRequest::Album { album_id } => GrantSubject::Album(album_id),
-        }
-    }
-}
-
 /// Body for `POST /post/grants`. There is deliberately no `grantor` field:
 /// the grantor is always the session caller (creation requires
 /// caller == grantor), so a caller cannot mint a grant on another user's
 /// tree. A body naming `grantor` is rejected by `deny_unknown_fields`.
+/// The subject uses the shared [`GrantSubject`] wire form
+/// (`{"type": "root"}` or `{"type": "album", "albumId": "<id>"}`); V1
+/// carries no expiry, password, or group flags.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateGrantRequest {
     pub grantee: String,
-    pub subject: GrantSubjectRequest,
+    pub subject: GrantSubject,
 }
 
 /// Grant the caller-owned personal subject to `grantee` (read-only, v1).
@@ -94,7 +75,7 @@ pub fn create_grant_handler(
     let grant = PersonalGrant {
         grantor: caller,
         grantee: validate_user_id(&req.grantee)?,
-        subject: req.subject.into(),
+        subject: req.subject,
         permission: GrantPermission::Read,
     };
     // An out-of-scope album subject fails closed as `PermissionDenied` in

@@ -1,0 +1,148 @@
+name: Personal grant survives trash and restore
+server:
+  bootstrap_admin: false
+given:
+  - cli_user:
+      user_id: admin
+      password: e2e_test_pwd
+      admin: true
+  - cli_user:
+      user_id: alice
+      password: e2e_test_pwd
+  - cli_user:
+      user_id: bob
+      password: e2e_test_pwd
+  - dir_album: ../users/alice/vault
+  - photo: ../users/alice/vault/granted.jpg
+  - index: '/'
+steps:
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: Vault
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $vault
+    assert:
+      - ui.visible: main/
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/grants
+          method: POST
+          body:
+            grantee: bob
+            subject:
+              type: album
+              albumId: ${vault}
+          status: 200
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 1
+  # ── alice trashes the shared album: bob sees no contents while trashed ──
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.select_text: Vault
+      - click.testid: batch-menu
+      - click: option/Delete
+    assert:
+      - ui.toast:
+          type: success
+          contains: Successfully updated
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 0
+  # ── restore returns the album to bob: the grant was never revoked ───────
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /trashed
+      - click.select_text: Vault
+      - click.testid: batch-menu
+      - click: option/Restore
+    assert:
+      - ui.visible: main/
+  # Restore mutates the flag; the trashed grid only re-seeds on a fresh load.
+  - when:
+      - navigate: /trashed
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 0
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 1

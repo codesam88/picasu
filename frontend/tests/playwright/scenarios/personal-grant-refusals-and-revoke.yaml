@@ -1,0 +1,174 @@
+name: Personal grant refusals and revoke while viewing
+server:
+  bootstrap_admin: false
+given:
+  - cli_user:
+      user_id: admin
+      password: e2e_test_pwd
+      admin: true
+  - cli_user:
+      user_id: alice
+      password: e2e_test_pwd
+  - cli_user:
+      user_id: bob
+      password: e2e_test_pwd
+  - dir_album: ../users/alice/vault
+  - photo: ../users/alice/vault/granted.jpg
+  - index: '/'
+steps:
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: Vault
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $vault
+    assert:
+      - ui.visible: main/
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/grants
+          method: POST
+          body:
+            grantee: bob
+            subject:
+              type: root
+          status: 200
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  # ── bob: a granted album offers no Share album control ──────────────────
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.select_text: Vault
+      - click.testid: batch-menu
+    assert:
+      - ui.text_visible: Album Info
+      - ui.text_hidden: Share album
+  - when:
+      - keyboard: Escape
+    assert:
+      - ui.visible: main/
+  # ── a granted album is refused as a move destination, with no request ───
+  - when:
+      - navigate: /my-albums
+      - click.select_text: Bob
+      - click.testid: batch-menu
+      - click: option/Assign Album
+    assert:
+      - ui.modal: open
+  - when:
+      - click.testid: picker-tab-personal
+      - click: treeitem/Vault
+      - click: button/Move
+    assert:
+      - ui.toast:
+          type: error
+          contains: Cannot move into an album shared with you
+      - ui.modal: open
+  - when:
+      - click.testid: picker-cancel
+    assert:
+      - ui.modal: closed
+  # ── a granted album is never offered as a grant subject ─────────────────
+  # The scoped picker renders only the caller's own personal tree: foreign
+  # (granted) roots and albums are absent, so the refusal message in
+  # `forbidGranted` stays a defence-in-depth path with no UI surface.
+  - when:
+      - navigate: /config
+      - click: tab/Sharing
+      - click.testid: grant-pick-subject
+    assert:
+      - ui.modal: open
+      - ui.text_visible: My Albums
+      - ui.hidden: tab/Global Albums
+      # Scoped to the caller's own tree: alice's root node and her albums
+      # have no picker testids at all. (Page-wide text assertions are wrong
+      # here — the background Sharing page legitimately shows the live
+      # incoming grant as "From alice".)
+      - ui.hidden: testid/picker-node-root:personal:alice
+      - ui.hidden: testid/picker-node-${vault}
+  - when:
+      - click.testid: picker-cancel
+    assert:
+      - ui.modal: closed
+  # ── bob opens the granted photo, alice revokes, bob's next access re-seeds ─
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 1
+  - when:
+      - click.first: true
+    assert:
+      - ui.route: /view/
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /delete/grants
+          method: DELETE
+          body:
+            grantee: bob
+            subject:
+              type: root
+          status: 200
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  # Revoked content must not bounce the still-authenticated session to login
+  # or raise the share-password modal.
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.route: /album/${vault}
+      - ui.count: .desktop-small-image
+        equals: 0
+      - ui.modal: closed
+  - when:
+      - navigate: /my-albums
+    assert:
+      - ui.text_hidden: Alice
+      - ui.text_hidden: Vault

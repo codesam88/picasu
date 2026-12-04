@@ -1,0 +1,132 @@
+name: Personal grant album scope stays confined to the granted album
+server:
+  bootstrap_admin: false
+given:
+  - cli_user:
+      user_id: admin
+      password: e2e_test_pwd
+      admin: true
+  - cli_user:
+      user_id: alice
+      password: e2e_test_pwd
+  - cli_user:
+      user_id: bob
+      password: e2e_test_pwd
+  - dir_album: ../users/alice/vault
+  - photo: ../users/alice/vault/granted.jpg
+  - dir_album: ../users/alice/sibling
+  - photo: ../users/alice/sibling/other.jpg
+  - photo: ../users/alice/root-level.jpg
+  - index: '/'
+steps:
+  # Capture alice's album ids, then grant only Vault to bob.
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: Vault
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $vault
+    assert:
+      - ui.visible: main/
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: Sibling
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $sibling
+    assert:
+      - ui.visible: main/
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/grants
+          method: POST
+          body:
+            grantee: bob
+            subject:
+              type: album
+              albumId: ${vault}
+          status: 200
+  # ── bob: the granted album serves, the sibling and root file stay hidden ──
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.route: /album/${vault}
+      - ui.count: .desktop-small-image
+        equals: 1
+  - when:
+      - navigate: /album/${sibling}
+    assert:
+      - ui.route: /album/${sibling}
+      - ui.count: .desktop-small-image
+        equals: 0
+      - ui.modal: closed
+  # A scoped grant surfaces no foreign personal root in the caller's My Albums.
+  - when:
+      - navigate: /my-albums
+    assert:
+      - ui.text_visible: Bob
+      - ui.text_hidden: Alice
+      - ui.text_hidden: Vault
+      - ui.text_hidden: Sibling
+  # The picker offers only the granted sub-album under alice's root.
+  - when:
+      - click.select_text: Bob
+      - click.testid: batch-menu
+      - click: option/Assign Album
+    assert:
+      - ui.modal: open
+  - when:
+      - click.testid: picker-tab-personal
+    assert:
+      - ui.text_visible: Vault
+      - ui.text_hidden: Sibling
+  - when:
+      - click.testid: picker-cancel
+    assert:
+      - ui.modal: closed
+  # The root-level photo is not merged into the timeline even when personal is on.
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Settings
+    assert:
+      - ui.modal: open
+  - when:
+      - click.testid: frontend-show-filename-chip-switch
+      - click.testid: frontend-include-personal-switch
+      - click.testid: modal-close
+    assert:
+      - ui.modal: closed
+  - when:
+      - navigate: /timeline
+    assert:
+      - ui.text_hidden: root-level.jpg
+      - ui.text_hidden: granted.jpg

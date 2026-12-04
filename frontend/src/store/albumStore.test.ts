@@ -65,4 +65,22 @@ describe('fetchAlbums foreign-row filter', () => {
     expect(groups[0]?.albums.map((a) => a.albumId).sort()).toEqual(['a1', 'a2'])
     expect(groups[1]?.albums.map((a) => a.albumId)).toEqual(['c1'])
   })
+
+  test('re-sync drops rows absent from the latest listing (revoke/delete)', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      data: [row('own', 'bob'), row('granted', 'alice', 'alice')]
+    })
+
+    const store = useAlbumStore('mainId')
+    await store.fetchAlbums()
+    expect([...store.albums.keys()]).toEqual(['own', 'granted'])
+
+    // The grant is revoked server-side: the next listing omits the row.
+    get.mockResolvedValue({ status: 200, data: [row('own', 'bob')] })
+    await store.fetchAlbums()
+
+    expect([...store.albums.keys()]).toEqual(['own'])
+    expect(store.sharedWithMe).toEqual([])
+  })
 })

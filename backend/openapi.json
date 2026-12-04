@@ -68,7 +68,7 @@
             "type": "string"
           },
           "subject": {
-            "$ref": "#/components/schemas/GrantSubjectRequest"
+            "$ref": "#/components/schemas/GrantSubject"
           }
         },
         "required": [
@@ -553,13 +553,13 @@
       },
       "CreateGrantRequest": {
         "additionalProperties": false,
-        "description": "Body for `POST /post/grants`. There is deliberately no `grantor` field:\nthe grantor is always the session caller (creation requires\ncaller == grantor), so a caller cannot mint a grant on another user's\ntree. A body naming `grantor` is rejected by `deny_unknown_fields`.",
+        "description": "Body for `POST /post/grants`. There is deliberately no `grantor` field:\nthe grantor is always the session caller (creation requires\ncaller == grantor), so a caller cannot mint a grant on another user's\ntree. A body naming `grantor` is rejected by `deny_unknown_fields`.\nThe subject uses the shared [`GrantSubject`] wire form\n(`{\"type\": \"root\"}` or `{\"type\": \"album\", \"albumId\": \"<id>\"}`); V1\ncarries no expiry, password, or group flags.",
         "properties": {
           "grantee": {
             "type": "string"
           },
           "subject": {
-            "$ref": "#/components/schemas/GrantSubjectRequest"
+            "$ref": "#/components/schemas/GrantSubject"
           }
         },
         "required": [
@@ -884,29 +884,7 @@
         "type": "string"
       },
       "GrantSubject": {
-        "description": "What a grant covers. `Album` carries the stable dir-album id, never a path.",
-        "oneOf": [
-          {
-            "enum": [
-              "root"
-            ],
-            "type": "string"
-          },
-          {
-            "properties": {
-              "album": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "album"
-            ],
-            "type": "object"
-          }
-        ]
-      },
-      "GrantSubjectRequest": {
-        "description": "Wire form of a grant subject: `{ \"type\": \"root\" }` for the grantor's\nwhole personal tree, or `{ \"type\": \"album\", \"albumId\": \"<id>\" }` for one\npersonal sub-album. V1 carries no expiry, password, or group flags.",
+        "description": "What a grant covers. `Album` carries the stable dir-album id, never a path.\n\nThe wire form is adjacently tagged (`{\"type\": \"root\"}` /\n`{\"type\": \"album\", \"albumId\": \"<id>\"}`): the same shape the grant routes\naccept and return, so request and response never diverge. Rows written\nbefore the unification (external tagging) are still readable through the\nlegacy fallback in `storage::grants::decode_grant`; new rows are always\nwritten in this form.",
         "oneOf": [
           {
             "properties": {
@@ -1430,7 +1408,7 @@
             "type": "string"
           },
           "subject": {
-            "$ref": "#/components/schemas/GrantSubjectRequest"
+            "$ref": "#/components/schemas/GrantSubject"
           }
         },
         "required": [

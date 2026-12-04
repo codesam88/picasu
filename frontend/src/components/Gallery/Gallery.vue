@@ -166,8 +166,9 @@ watch(
   }
 )
 
-/// A revoked grant invalidates the snapshot behind the current grid. Re-run
-/// the same query to re-seed tokens and rows; the session stays signed in.
+/// A revoked grant invalidates the snapshot behind the current grid, and the
+/// album tree that listed the granted rows. Re-run the same query to re-seed
+/// tokens and rows and re-sync the tree; the session stays signed in.
 let refetchingAfterGrantRevoke = false
 const refetchAfterGrantRevoke = async () => {
   if (refetchingAfterGrantRevoke) return
@@ -175,6 +176,7 @@ const refetchAfterGrantRevoke = async () => {
   try {
     const basicString = prefetchStore.filterBasicString
     if (basicString === null) return
+    await useAlbumStore('mainId').fetchAlbums()
     await processPrefetchChain(
       filterStore.generateFilterJsonString(basicString),
       typeof route.query.priority_id === 'string' ? route.query.priority_id : '',

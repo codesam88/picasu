@@ -1,0 +1,147 @@
+name: Permanent delete prunes the grant and recreation does not revive it
+server:
+  bootstrap_admin: false
+given:
+  - cli_user:
+      user_id: admin
+      password: e2e_test_pwd
+      admin: true
+  - cli_user:
+      user_id: alice
+      password: e2e_test_pwd
+  - cli_user:
+      user_id: bob
+      password: e2e_test_pwd
+  - dir_album: ../users/alice/vault
+  - photo: ../users/alice/vault/granted.jpg
+  - index: '/'
+steps:
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: Vault
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $vault
+    assert:
+      - ui.visible: main/
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/grants
+          method: POST
+          body:
+            grantee: bob
+            subject:
+              type: album
+              albumId: ${vault}
+          status: 200
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 1
+  # ── alice permanently deletes the shared album ──────────────────────────
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.select_text: Vault
+      - click.testid: batch-menu
+      - click: option/Delete
+    assert:
+      - ui.toast:
+          type: success
+          contains: Successfully updated
+  - when:
+      - navigate: /trashed
+      - click.select_text: Vault
+      - click.testid: batch-menu
+      - click: option/Permanently Delete
+    assert:
+      - ui.toast:
+          type: success
+          contains: Successfully deleted data
+  # Recreate the same path. A fresh album id is minted; the pruned grant is
+  # keyed on the deleted id, so it cannot come back with the path.
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/create_dir_album
+          method: POST
+          body:
+            parentAlbumId: root:personal
+            name: vault
+          status: 200
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+    assert:
+      - ui.text_visible: Vault
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  # ── bob: old album id is dead, recreated album is not granted ───────────
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /album/${vault}
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 0
+  - when:
+      - navigate: /my-albums
+      - click.select_text: Bob
+      - click.testid: batch-menu
+      - click: option/Assign Album
+    assert:
+      - ui.modal: open
+  - when:
+      - click.testid: picker-tab-personal
+    assert:
+      - ui.text_hidden: Vault
+  - when:
+      - click.testid: picker-cancel
+    assert:
+      - ui.modal: closed
