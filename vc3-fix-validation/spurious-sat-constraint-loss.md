@@ -1,5 +1,19 @@
 # Spurious `state invariant N violated` verdicts with satisfying counterexamples (constraint-loss pattern)
 
+**RESOLVED 2026-12-04 — classification corrected.** Not spurious SAT /
+constraint loss: this is a **filtered-check mislabeling** on states
+that break multiple verification conditions. Every instance
+decomposes as: a real violation of a *different* conjunct (mp-domain /
+IdBudget), reported under the filtered label. See
+`RESOLVED-filter-mislabeling.md` in this directory for the
+discriminator trace, the suspected defect sites
+(`FilteredTransitionExecutor.mayChangeAssertion` `prevExcluded ||`
+clause; `SeqModelChecker.checkInvariants` index bookkeeping), and the
+corrected classification. The original report below is retained as
+the observation record.
+
+---
+
 A consecution check (`--max-steps 2`, single `invariantFilter`
 `1->state(N)`) reports `State 1: state invariant N violated` while the
 reported counterexample trace SATISFIES the checked conjunct on both
