@@ -3891,7 +3891,9 @@ direct parent directory album and is `null` for top-level dir albums and all
 manually created albums. Share entries carry `hasPassword` presence only — the
 stored password is never returned by an album read. Each album's `shareList`
 is scoped to the caller: only shares they created are listed (see
-[`crate::storage::db::share_visible_to`]).
+[`crate::storage::db::share_visible_to`]). A foreign personal album appears
+only while a read grant is live, marked by `grantedBy`; ungranted foreign
+albums are omitted.
 
 Errors: 401 missing, invalid or share-role session — 403 no enrolled users —
 500 storage failure.
@@ -3906,6 +3908,7 @@ Errors: 401 missing, invalid or share-role session — 403 no enrolled users —
     "albumId": "string",
     "albumName": "string",
     "dirPath": "string",
+    "grantedBy": "string",
     "owner": "string",
     "parentAlbumId": "string",
     "root": "string",
@@ -3962,6 +3965,7 @@ Status Code **200**
 | » albumId                   | string                          | true     | none         | none                                                                                                                                                              |
 | » albumName                 | string,null                     | false    | none         | none                                                                                                                                                              |
 | » dirPath                   | string,null                     | false    | none         | none                                                                                                                                                              |
+| » grantedBy                 | string,null                     | false    | none         | Grantor id when this is a foreign personal album kept solely because<br>of a live read grant; `null` for the caller's own and global albums.                      |
 | » owner                     | string,null                     | false    | none         | Owner user id for personal albums; `None` for global albums.                                                                                                      |
 | » parentAlbumId             | string,null                     | false    | none         | Album ID of the direct parent directory album, or `None` for top-level<br>dir albums and all user-created albums.                                                 |
 | » root                      | string,null                     | false    | none         | Root namespace of the album: `"global"` for the public tree or<br>`"personal"` for a per-user area. `None` when the album lives outside<br>both configured roots. |
@@ -15689,6 +15693,7 @@ This operation does not require authentication
   "albumId": "string",
   "albumName": "string",
   "dirPath": "string",
+  "grantedBy": "string",
   "owner": "string",
   "parentAlbumId": "string",
   "root": "string",
@@ -15723,6 +15728,7 @@ This operation does not require authentication
 | albumId                    | string                        | true     | none         | none                                                                                                                                                              |
 | albumName                  | string,null                   | false    | none         | none                                                                                                                                                              |
 | dirPath                    | string,null                   | false    | none         | none                                                                                                                                                              |
+| grantedBy                  | string,null                   | false    | none         | Grantor id when this is a foreign personal album kept solely because<br>of a live read grant; `null` for the caller's own and global albums.                      |
 | owner                      | string,null                   | false    | none         | Owner user id for personal albums; `None` for global albums.                                                                                                      |
 | parentAlbumId              | string,null                   | false    | none         | Album ID of the direct parent directory album, or `None` for top-level<br>dir albums and all user-created albums.                                                 |
 | root                       | string,null                   | false    | none         | Root namespace of the album: `"global"` for the public tree or<br>`"personal"` for a per-user area. `None` when the album lives outside<br>both configured roots. |

@@ -150,6 +150,13 @@
               "null"
             ]
           },
+          "grantedBy": {
+            "description": "Grantor id when this is a foreign personal album kept solely because\nof a live read grant; `null` for the caller's own and global albums.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "owner": {
             "description": "Owner user id for personal albums; `None` for global albums.",
             "type": [
@@ -2292,7 +2299,7 @@
     },
     "/get/get-albums": {
       "get": {
-        "description": "Returns one entry per album with `albumId`, `albumName`, the album's\n`shareList` share definitions, `dirPath` and `parentAlbumId`.\n\nCorner cases: `dirPath` is reported relative to the configured `imagePath`\n(or `users_home` for personal albums); albums outside both roots have a\nnull `dirPath` so no host absolute path crosses the API. `parentAlbumId`\nnames the direct parent directory album and is `null` for top-level dir\nalbums and all manually created albums. Share entries carry `hasPassword`\npresence only — the stored password is never returned by an album read.\nEach album's\n`shareList` is scoped to the caller: only shares they created are listed\n(see [`crate::storage::db::share_visible_to`]).\n\nErrors: 401 missing, invalid or share-role session — 403 no enrolled\nusers — 500 storage failure.",
+        "description": "Returns one entry per album with `albumId`, `albumName`, the album's\n`shareList` share definitions, `dirPath` and `parentAlbumId`.\n\nCorner cases: `dirPath` is reported relative to the configured `imagePath`\n(or `users_home` for personal albums); albums outside both roots have a\nnull `dirPath` so no host absolute path crosses the API. `parentAlbumId`\nnames the direct parent directory album and is `null` for top-level dir\nalbums and all manually created albums. Share entries carry `hasPassword`\npresence only — the stored password is never returned by an album read.\nEach album's\n`shareList` is scoped to the caller: only shares they created are listed\n(see [`crate::storage::db::share_visible_to`]). A foreign personal album\nappears only while a read grant is live, marked by `grantedBy`; ungranted\nforeign albums are omitted.\n\nErrors: 401 missing, invalid or share-role session — 403 no enrolled\nusers — 500 storage failure.",
         "operationId": "get_albums",
         "responses": {
           "200": {

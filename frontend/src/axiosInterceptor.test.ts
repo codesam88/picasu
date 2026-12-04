@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
-import { setupMainAxiosInterceptor } from './axiosInterceptor'
+import { onGrantRevoked, setupMainAxiosInterceptor } from './axiosInterceptor'
 import { useMessageStore } from '@/store/messageStore'
 import { useModalStore } from '@/store/modalStore'
 import { useSessionStore } from '@/store/sessionStore'
@@ -156,6 +156,31 @@ describe('429 handling', () => {
 })
 
 describe('401 handling', () => {
+  test('grant-revoked 401 keeps the session and asks for a snapshot refetch', async () => {
+    useSessionStore('mainId').setProfile({ userId: 'alice', admin: false })
+    const redirectionStore = useRedirectionStore('mainId')
+    const redirectSpy = vi.spyOn(redirectionStore, 'redirectionToLogin')
+    const refetch = vi.fn()
+    const stop = onGrantRevoked(refetch)
+    rejectWith(
+      401,
+      {},
+      {
+        kind: 'Authentication Error',
+        message: 'grant revoked',
+        context: []
+      }
+    )
+
+    await expect(axios.get('/get/get-data')).rejects.toBeTruthy()
+
+    expect(useSessionStore('mainId').profile).toEqual({ userId: 'alice', admin: false })
+    expect(redirectSpy).not.toHaveBeenCalled()
+    expect(mockedRouter.push).not.toHaveBeenCalled()
+    expect(refetch).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   test('authenticate 401 keeps the profile and redirects nowhere', async () => {
     useSessionStore('mainId').setProfile({ userId: 'alice', admin: true })
     const redirectionStore = useRedirectionStore('mainId')

@@ -74,6 +74,9 @@ pub struct AlbumInfo {
     /// Album ID of the direct parent directory album, or `None` for top-level
     /// dir albums and all user-created albums.
     pub parent_album_id: Option<String>,
+    /// Grantor id when this is a foreign personal album kept solely because
+    /// of a live read grant; `null` for the caller's own and global albums.
+    pub granted_by: Option<String>,
 }
 
 /// One album's share entry as served to clients: the policy plus presence of
@@ -122,7 +125,9 @@ impl From<&Share> for ShareInfo {
 /// presence only — the stored password is never returned by an album read.
 /// Each album's
 /// `shareList` is scoped to the caller: only shares they created are listed
-/// (see [`crate::storage::db::share_visible_to`]).
+/// (see [`crate::storage::db::share_visible_to`]). A foreign personal album
+/// appears only while a read grant is live, marked by `grantedBy`; ungranted
+/// foreign albums are omitted.
 ///
 /// Errors: 401 missing, invalid or share-role session — 403 no enrolled
 /// users — 500 storage failure.
@@ -171,17 +176,34 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
             .read_albums()
             .map_err(|e| e.context("Failed to read albums"))?;
         let mut album_info_list = Vec::new();
+        // One grant-list fetch for the whole listing; per-row checks use the
+        // batch predicate so a large personal tree does not re-read storage.
+        let grants =
+            crate::storage::grants::list_grants_for_grantee(&caller).unwrap_or_else(|err| {
+                log::warn!("Failed to read grant list for album listing: {err}");
+                Vec::new()
+            });
         for album in album_list {
             let classification =
                 crate::storage::files::classify_path(Path::new(&album.metadata.dir_path));
-            // Never expose the users root itself, nor another user's personal
-            // albums.
+            // Never expose the users root itself. Foreign personal albums are
+            // listed only under a live read grant, marked with its grantor;
+            // ungranted rows stay hidden (404-no-oracle for direct access).
+            let mut granted_by = None;
             match &classification {
                 crate::storage::files::PathClassification::UsersRoot => continue,
                 crate::storage::files::PathClassification::Personal { owner }
                     if owner != &caller =>
                 {
-                    continue;
+                    if !crate::storage::grants::can_read_personal_path_with_grants(
+                        &caller,
+                        owner,
+                        Path::new(&album.metadata.dir_path),
+                        &grants,
+                    ) {
+                        continue;
+                    }
+                    granted_by = Some(owner.clone());
                 }
                 _ => {}
             }
@@ -228,6 +250,7 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                 root,
                 owner,
                 parent_album_id,
+                granted_by,
             });
         }
         Ok(Json(album_info_list))
