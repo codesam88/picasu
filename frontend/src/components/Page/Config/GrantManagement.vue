@@ -4,13 +4,16 @@
       <v-card-text>
         <v-row dense>
           <v-col cols="12" sm="5">
-            <v-text-field
+            <v-autocomplete
               v-model="newGrantee"
+              :items="grantableUsers"
               label="Share with (user ID)"
               variant="outlined"
               density="comfortable"
               hide-details
-            ></v-text-field>
+              auto-select-first
+              clearable
+            ></v-autocomplete>
           </v-col>
           <v-col cols="12" sm="5" class="d-flex align-center">
             <v-btn
@@ -27,7 +30,7 @@
               color="primary"
               variant="flat"
               block
-              :disabled="newGrantee.trim() === '' || pendingSubject === null"
+              :disabled="(newGrantee ?? '').trim() === '' || pendingSubject === null"
               :loading="creating"
               data-testid="grant-create"
               @click="createAction"
@@ -149,6 +152,7 @@ import {
   type PersonalGrant,
   type GrantSubject
 } from '@/api/grants'
+import { listUserIds } from '@/api/users'
 import { useAlbumStore } from '@/store/albumStore'
 import { useMessageStore } from '@/store/messageStore'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
@@ -164,7 +168,8 @@ const isAdmin = computed(() => canSeeUserPanel(me.value))
 const outgoing = ref<PersonalGrant[]>([])
 const incoming = ref<PersonalGrant[]>([])
 const all = ref<PersonalGrant[]>([])
-const newGrantee = ref('')
+const newGrantee = ref<string | null>('')
+const grantableUsers = ref<string[]>([])
 const pendingSubject = ref<GrantSubject | null>(null)
 const creating = ref(false)
 const saving = ref(false)
@@ -200,6 +205,10 @@ const describeSubject = (subject: GrantSubject): string => {
 const refresh = async () => {
   await tryWithMessageStore('mainId', async () => {
     if (!albumStore.fetched) await albumStore.fetchAlbums()
+    // Grant targets come from the user list (ids only for non-admins); the
+    // caller cannot grant to themselves, so their own id is not offered.
+    const meId = me.value?.id
+    grantableUsers.value = (await listUserIds()).filter((id) => id !== meId)
     outgoing.value = await listOutgoingGrants()
     incoming.value = await listIncomingGrants()
     if (isAdmin.value) all.value = await listAllGrants()
@@ -234,9 +243,13 @@ const onPickSubject = (albumId: string | null) => {
 }
 
 const createAction = async () => {
-  const grantee = newGrantee.value.trim()
+  const grantee = (newGrantee.value ?? '').trim()
   const subject = pendingSubject.value
   if (grantee === '' || subject === null) return
+  if (!grantableUsers.value.includes(grantee)) {
+    messageStore.error('Select a user from the list.')
+    return
+  }
   creating.value = true
   try {
     await createGrant(grantee, subject)

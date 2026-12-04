@@ -3,7 +3,7 @@ covers:
   api:
     - POST /post/grants
   ui:
-    - textbox/Share with (user ID)
+    - combobox/Share with (user ID)
     - testid/grant-row-bob
     - testid/incoming-row-alice
 server:
@@ -35,10 +35,12 @@ steps:
       - navigate: /config
       - click: tab/Sharing
     assert:
-      - ui.visible: textbox/Share with (user ID)
+      - ui.visible: combobox/Share with (user ID)
   - when:
-      - fill: textbox/Share with (user ID)
+      - fill: combobox/Share with (user ID)
         value: bob
+      # Autocomplete: accept the filtered user option.
+      - keyboard: Enter
       - click.testid: grant-pick-subject
     assert:
       - ui.modal: open
