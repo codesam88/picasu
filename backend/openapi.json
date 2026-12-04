@@ -1740,6 +1740,27 @@
         ],
         "type": "object"
       },
+      "UserListEntry": {
+        "description": "One entry of `GET /get/users`. An admin caller receives the full record;\na non-admin caller receives `userId` only (role-filtered listing).",
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "sharesEnabled": {
+            "type": "boolean"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "type": "object"
+      },
       "UserSummary": {
         "description": "Summary of a user record. Password hashes are never exported.",
         "properties": {
@@ -3147,7 +3168,7 @@
     },
     "/get/share/token": {
       "get": {
-        "description": "The album must be visible to the caller (invisible albums answer 404,\nsame no-oracle canon as the other share endpoints). The entry is then\nlocated by its non-secret fingerprint; the bearer is returned only when\nthe entry's `created_by` equals the caller. Any other case — unknown\nfingerprint, foreign creator, including an admin who did not create the\nshare — answers 404 with the same message, so existence is never\ndisclosed to non-creators. Retrieval is logged at info level without\nthe token value.",
+        "description": "The album must be manageable by the caller — owned when personal,\nvisible when public (invisible or foreign-personal albums answer 404,\nsame no-oracle canon as the other share endpoints). The entry is then\nlocated by its non-secret fingerprint; the bearer is returned only when\nthe entry's `created_by` equals the caller. Any other case — unknown\nfingerprint, foreign creator, including an admin who did not create the\nshare — answers 404 with the same message, so existence is never\ndisclosed to non-creators. Retrieval is logged at info level without\nthe token value.",
         "operationId": "get_share_token",
         "parameters": [
           {
@@ -3222,7 +3243,7 @@
     },
     "/get/users": {
       "get": {
-        "description": "Password hashes are never exported. Admin-only: a non-admin or missing\ncredential is denied at dispatch with 401.\n\nErrors: 401 missing or invalid admin credentials; share tokens are not\naccepted — 500 storage failure.",
+        "description": "An admin receives the full `{userId, admin, disabled, sharesEnabled}`\nrecord per user; any other session receives `{userId}` only.\n\nPassword hashes are never exported. Share tokens are rejected with 401.\nAn empty store refuses with the window-aware enrollment hint (401 in all\nstates); enrollment state is served by GET /get/server-info.\n\nErrors: 401 missing or invalid session, share token, or empty store —\n500 storage failure.",
         "operationId": "list_users_handler",
         "responses": {
           "200": {
@@ -3230,16 +3251,19 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/UserSummary"
+                    "$ref": "#/components/schemas/UserListEntry"
                   },
                   "type": "array"
                 }
               }
             },
-            "description": "User list"
+            "description": "User list (admin: full entries; non-admin: userId only)"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "500": {
             "description": "Internal error"
@@ -3250,12 +3274,12 @@
             "cookie_jwt": []
           }
         ],
-        "summary": "List all users as `{ userId, admin }` pairs ordered by id.",
+        "summary": "List all users ordered by id, role-filtered by the caller.",
         "tags": [
           "auth"
         ],
         "x-picasu-auth": {
-          "admin": "admin",
+          "admin": "any",
           "credentials": [
             "session"
           ],
@@ -3263,7 +3287,7 @@
             "read"
           ],
           "guards": [
-            "GuardAdmin"
+            "GuardUser"
           ],
           "invariants": [
             "AUTH-11"

@@ -52,7 +52,7 @@ steps:
           status: 200
       - api.response:
           url: /get/users
-          status: 401
+          status: 200
 
   - when:
       - navigate: /timeline

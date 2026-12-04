@@ -1187,7 +1187,7 @@ To perform this operation, you must be authenticated by means of one of the foll
 None
 </aside>
 
-## List all users as `{ userId, admin }` pairs ordered by id.
+## List all users ordered by id, role-filtered by the caller.
 
 <a id="opIdlist_users_handler"></a>
 
@@ -1330,11 +1330,15 @@ func main() {
 
 `GET /get/users`
 
-Password hashes are never exported. Admin-only: a non-admin or missing
-credential is denied at dispatch with 401.
+An admin receives the full `{userId, admin, disabled, sharesEnabled}` record
+per user; any other session receives `{userId}` only.
 
-Errors: 401 missing or invalid admin credentials; share tokens are not
-accepted — 500 storage failure.
+Password hashes are never exported. Share tokens are rejected with 401. An
+empty store refuses with the window-aware enrollment hint (401 in all states);
+enrollment state is served by GET /get/server-info.
+
+Errors: 401 missing or invalid session, share token, or empty store — 500
+storage failure.
 
 > Example responses
 
@@ -1361,25 +1365,26 @@ accepted — 500 storage failure.
 }
 ```
 
-<h3 id="list-all-users-as-`{-userid,-admin-}`-pairs-ordered-by-id.-responses">Responses</h3>
+<h3 id="list-all-users-ordered-by-id,-role-filtered-by-the-caller.-responses">Responses</h3>
 
 | Status | Meaning                                                                    | Description                                                                                | Schema                                      |
 | ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | User list                                                                                  | Inline                                      |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | User list (admin: full entries; non-admin: userId only)                                    | Inline                                      |
 | 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 403    | [Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)             | Forbidden                                                                                  | None                                        |
 | 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
 
-<h3 id="list-all-users-as-`{-userid,-admin-}`-pairs-ordered-by-id.-responseschema">Response Schema</h3>
+<h3 id="list-all-users-ordered-by-id,-role-filtered-by-the-caller.-responseschema">Response Schema</h3>
 
 Status Code **200**
 
-| Name            | Type                                | Required | Restrictions | Description                                                     |
-| --------------- | ----------------------------------- | -------- | ------------ | --------------------------------------------------------------- |
-| *anonymous*     | [[UserSummary](#schemausersummary)] | false    | none         | [Summary of a user record. Password hashes are never exported.] |
-| » admin         | boolean                             | true     | none         | none                                                            |
-| » disabled      | boolean                             | false    | none         | none                                                            |
-| » sharesEnabled | boolean                             | false    | none         | none                                                            |
-| » userId        | string                              | true     | none         | none                                                            |
+| Name            | Type                                    | Required | Restrictions | Description                                                                                                                                      |
+| --------------- | --------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| *anonymous*     | [[UserListEntry](#schemauserlistentry)] | false    | none         | [One entry of `GET /get/users`. An admin caller receives the full record;<br>a non-admin caller receives `userId` only (role-filtered listing).] |
+| » admin         | boolean                                 | false    | none         | none                                                                                                                                             |
+| » disabled      | boolean                                 | false    | none         | none                                                                                                                                             |
+| » sharesEnabled | boolean                                 | false    | none         | none                                                                                                                                             |
+| » userId        | string                                  | true     | none         | none                                                                                                                                             |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -4131,13 +4136,14 @@ func main() {
 
 `GET /get/share/token`
 
-The album must be visible to the caller (invisible albums answer 404, same
-no-oracle canon as the other share endpoints). The entry is then located by
-its non-secret fingerprint; the bearer is returned only when the entry's
-`created_by` equals the caller. Any other case — unknown fingerprint, foreign
-creator, including an admin who did not create the share — answers 404 with
-the same message, so existence is never disclosed to non-creators. Retrieval
-is logged at info level without the token value.
+The album must be manageable by the caller — owned when personal, visible when
+public (invisible or foreign-personal albums answer 404, same no-oracle canon
+as the other share endpoints). The entry is then located by its non-secret
+fingerprint; the bearer is returned only when the entry's `created_by` equals
+the caller. Any other case — unknown fingerprint, foreign creator, including
+an admin who did not create the share — answers 404 with the same message, so
+existence is never disclosed to non-creators. Retrieval is logged at info
+level without the token value.
 
 <h3 id="reveal-the-bearer-token-for-one-of-an-album's-shares.-parameters">Parameters</h3>
 
@@ -17383,6 +17389,35 @@ reason for credential rejections raised in a handler body.
 | context | [string] | true     | none         | Empty on framework rejections; handler context otherwise.                                                                          |
 | kind    | string   | true     | none         | The error kind, always `"Auth"` on a 401.                                                                                          |
 | message | string   | true     | none         | The fixed `"Unauthorized"` string for framework rejections; the<br>handler's reason for credential rejections raised in a handler. |
+
+<h2 id="tocS_UserListEntry">UserListEntry</h2>
+<!-- backwards compatibility -->
+<a id="schemauserlistentry"></a>
+<a id="schema_UserListEntry"></a>
+<a id="tocSuserlistentry"></a>
+<a id="tocsuserlistentry"></a>
+
+```json
+{
+  "admin": true,
+  "disabled": true,
+  "sharesEnabled": true,
+  "userId": "string"
+}
+
+```
+
+One entry of `GET /get/users`. An admin caller receives the full record; a
+non-admin caller receives `userId` only (role-filtered listing).
+
+### Properties
+
+| Name          | Type    | Required | Restrictions | Description |
+| ------------- | ------- | -------- | ------------ | ----------- |
+| admin         | boolean | false    | none         | none        |
+| disabled      | boolean | false    | none         | none        |
+| sharesEnabled | boolean | false    | none         | none        |
+| userId        | string  | true     | none         | none        |
 
 <h2 id="tocS_UserSummary">UserSummary</h2>
 <!-- backwards compatibility -->

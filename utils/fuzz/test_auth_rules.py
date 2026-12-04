@@ -64,7 +64,10 @@ class RealMatrixDerivations(unittest.TestCase):
     def test_test_plan_covers_every_admin_session_op(self):
         plan = auth_rules.test_plan(MATRIX)
         admin_ops = auth_rules.admin_session_ops(MATRIX)
-        self.assertIn(("GET", "/get/users"), admin_ops)
+        # GET /get/users is intentionally absent: I3 made it role-filtered
+        # (any session; non-admin callers receive userId only), so the
+        # demoted-session check no longer applies to it.
+        self.assertNotIn(("GET", "/get/users"), admin_ops)
         # New admin operations join the demoted check by derivation; the anchors
         # below pin the guard on specific routes instead of the set's size, so
         # growing the matrix never trips a count.

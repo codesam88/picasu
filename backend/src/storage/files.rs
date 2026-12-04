@@ -313,6 +313,18 @@ pub fn visible_to(caller: &str, path: &Path) -> bool {
     }
 }
 
+/// Whether `caller` may manage (create, edit, delete, reveal) shares on the
+/// album at `path`. Personal paths are owner-only: a live grant confers
+/// read access, never share management (AUTH-19), so a grantee on a foreign
+/// personal album is refused exactly like an invisible one. Public, outside
+/// and users-root paths keep the [`visible_to`] rule.
+pub fn share_mintable_to(caller: &str, path: &Path) -> bool {
+    match classify_path(path) {
+        PathClassification::Personal { owner } => owner == caller,
+        _ => visible_to(caller, path),
+    }
+}
+
 /// Batch form of [`visible_to`] for read paths that classify many rows in one
 /// request: pass a grantee grant list fetched once for the whole request.
 /// Public/outside paths and the users root need no grant list at all.

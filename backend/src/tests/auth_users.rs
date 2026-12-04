@@ -83,11 +83,11 @@ fn bootstrap_window_refuses_login_and_first_user_forced_admin() {
 // ── Row 2: two users ─────────────────────────────────────────────────────
 
 /// Admin `root` + non-admin `bob`: each login mints a correctly-flagged
-/// token; the admin route admits root and rejects bob (401); unknown users
-/// and wrong passwords are 401.
+/// token; the list gives root the full records and bob `{userId}` only;
+/// unknown users and wrong passwords are 401.
 ///
-/// The bob-is-401 assertion doubles as the falsification pin: any
-/// authenticated user must not satisfy the admin guard.
+/// The ids-only shape for bob doubles as the falsification pin: a
+/// non-admin session must never receive admin fields.
 #[test]
 fn two_users_admin_route_distinguishes_roles() {
     let _g = lock();
@@ -121,7 +121,8 @@ fn two_users_admin_route_distinguishes_roles() {
     assert_eq!(id, "matrix-bob");
     assert!(!admin, "bob login must mint a non-admin token");
 
-    // Admin route: OK for root, 401 for bob.
+    // The role-filtered list: root gets the full records, bob gets
+    // `{userId}` entries only.
     let resp = client
         .get("/get/users")
         .cookie(cookie("matrix-root", true))
@@ -131,7 +132,16 @@ fn two_users_admin_route_distinguishes_roles() {
         .get("/get/users")
         .cookie(cookie("matrix-bob", false))
         .dispatch();
-    assert_eq!(resp.status(), Status::Unauthorized);
+    assert_eq!(resp.status(), Status::Ok, "non-admin session is admitted");
+    let body = resp.into_string().expect("bob list body");
+    let listed: Vec<Value> = serde_json::from_str(&body).expect("bob list json");
+    assert!(!listed.is_empty(), "bob sees the user ids, got {body}");
+    for entry in &listed {
+        assert!(
+            entry.get("admin").is_none(),
+            "non-admin must not receive admin fields, got {body}"
+        );
+    }
 
     // Unknown user and wrong password are 401 (generic, no oracle).
     let (status, _, _) = login(&client, "matrix-ghost", &test_password("t-ghost"));
@@ -420,15 +430,21 @@ fn password_change_and_demotion_take_effect() {
     );
 
     // A token minted while non-admin gains nothing on promotion on its own:
-    // the token-embedded flag still gates — but a fresh login after
-    // promotion mints an admin token, and that token loses access on
-    // demotion without re-login (role re-read per request).
+    // the token-embedded flag still gates — a fresh login after promotion
+    // mints an admin token with the full records, and that token reverts to
+    // the ids-only shape on demotion without re-login (role re-read per
+    // request).
     let member_cookie = cookie("matrix-member", false);
     let resp = client
         .get("/get/users")
         .cookie(member_cookie.clone())
         .dispatch();
-    assert_eq!(resp.status(), Status::Unauthorized);
+    assert_eq!(resp.status(), Status::Ok, "non-admin session is admitted");
+    let body = resp.into_string().expect("member list body");
+    assert!(
+        !body.contains("\"admin\""),
+        "non-admin must not receive admin fields, got {body}"
+    );
 
     crate::auth::users::set_admin("matrix-member", true).expect("promote member");
     let (status, _, token) = login(&client, "matrix-member", &test_password("t-member-new"));
@@ -441,13 +457,33 @@ fn password_change_and_demotion_take_effect() {
         .cookie(promoted_cookie.clone())
         .dispatch();
     assert_eq!(resp.status(), Status::Ok, "promotion must take effect");
+    let body = resp.into_string().expect("promoted list body");
+    assert!(
+        body.contains("\"admin\""),
+        "admin receives the full records, got {body}"
+    );
 
     crate::auth::users::set_admin("matrix-member", false).expect("demote member");
+    // The role change bumps the token version, so the promoted cookie dies
+    // with the demotion — access is lost before token expiry.
     let resp = client.get("/get/users").cookie(promoted_cookie).dispatch();
     assert_eq!(
         resp.status(),
         Status::Unauthorized,
         "demotion must take effect before token expiry"
+    );
+
+    // A fresh session for the demoted user is admitted again, now with the
+    // ids-only shape the non-admin role receives.
+    let (status, _, token) = login(&client, "matrix-member", &test_password("t-member-new"));
+    assert_eq!(status, Status::Ok, "demoted user can log in again");
+    let demoted_cookie = Cookie::new("jwt", token.expect("demoted token"));
+    let resp = client.get("/get/users").cookie(demoted_cookie).dispatch();
+    assert_eq!(resp.status(), Status::Ok);
+    let body = resp.into_string().expect("demoted list body");
+    assert!(
+        !body.contains("\"admin\""),
+        "demoted user gets ids only, got {body}"
     );
 }
 
