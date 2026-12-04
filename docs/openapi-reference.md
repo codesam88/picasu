@@ -47,6 +47,426 @@ Web: <a href="https://github.com/codesam88/picasu">picasu</a> License: MIT
 
 Authentication and token renewal
 
+## Delete any grant (admin cleanup).
+
+<a id="opIddelete_admin_grant"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X DELETE /delete/admin/grants \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+
+```
+
+```http
+DELETE /delete/admin/grants HTTP/1.1
+
+Content-Type: application/json
+Accept: application/json
+
+```
+
+```javascript
+const inputBody = '{
+  "grantee": "string",
+  "grantor": "string",
+  "subject": {
+    "type": "root"
+  }
+}';
+const headers = {
+  'Content-Type':'application/json',
+  'Accept':'application/json'
+};
+
+fetch('/delete/admin/grants',
+{
+  method: 'DELETE',
+  body: inputBody,
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Content-Type' => 'application/json',
+  'Accept' => 'application/json'
+}
+
+result = RestClient.delete '/delete/admin/grants',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Content-Type': 'application/json',
+  'Accept': 'application/json'
+}
+
+r = requests.delete('/delete/admin/grants', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Content-Type' => 'application/json',
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('DELETE','/delete/admin/grants', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/delete/admin/grants");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("DELETE");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Content-Type": []string{"application/json"},
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("DELETE", "/delete/admin/grants", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`DELETE /delete/admin/grants`
+
+Admin-only: a non-admin, share, or missing credential is denied at dispatch
+with 401.
+
+Errors: 400 invalid ids — 401 missing or invalid credentials, non-admin
+caller, or share credentials — 404 no such grant — 405 read-only mode — 500
+storage failure.
+
+> Body parameter
+
+```json
+{
+  "grantee": "string",
+  "grantor": "string",
+  "subject": {
+    "type": "root"
+  }
+}
+```
+
+<h3 id="delete-any-grant-(admin-cleanup).-parameters">Parameters</h3>
+
+| Name | In   | Type                                                      | Required | Description |
+| ---- | ---- | --------------------------------------------------------- | -------- | ----------- |
+| body | body | [AdminDeleteGrantRequest](#schemaadmindeletegrantrequest) | true     | none        |
+
+> Example responses
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="delete-any-grant-(admin-cleanup).-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Grant deleted                                                                              | None                                        |
+| 400    | [Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)           | Invalid input                                                                              | None                                        |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 404    | [Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)             | No such grant                                                                              | None                                        |
+| 405    | [Method Not Allowed](https://tools.ietf.org/html/rfc7231#section-6.5.5)    | Read-only mode                                                                             | None                                        |
+| 422    | [Unprocessable Entity](https://tools.ietf.org/html/rfc2518#section-10.3)   | Unprocessable entity                                                                       | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+cookie_jwt
+</aside>
+
+## Revoke one of the caller's own grants.
+
+<a id="opIddelete_grant"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X DELETE /delete/grants \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+
+```
+
+```http
+DELETE /delete/grants HTTP/1.1
+
+Content-Type: application/json
+Accept: application/json
+
+```
+
+```javascript
+const inputBody = '{
+  "grantee": "string",
+  "subject": {
+    "type": "root"
+  }
+}';
+const headers = {
+  'Content-Type':'application/json',
+  'Accept':'application/json'
+};
+
+fetch('/delete/grants',
+{
+  method: 'DELETE',
+  body: inputBody,
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Content-Type' => 'application/json',
+  'Accept' => 'application/json'
+}
+
+result = RestClient.delete '/delete/grants',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Content-Type': 'application/json',
+  'Accept': 'application/json'
+}
+
+r = requests.delete('/delete/grants', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Content-Type' => 'application/json',
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('DELETE','/delete/grants', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/delete/grants");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("DELETE");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Content-Type": []string{"application/json"},
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("DELETE", "/delete/grants", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`DELETE /delete/grants`
+
+Caller-keyed: only a row issued by the session caller can match, so a
+non-grantor (or a nonexistent row) answers the same 404 — no oracle about
+other users' grants. A successful revoke bumps the grantee's `grantsRevision`,
+killing their next prefetch and outstanding snapshots.
+
+Errors: 400 invalid `grantee` — 401 missing or invalid credentials — 404 no
+such grant of the caller — 405 read-only mode — 500 storage failure.
+
+> Body parameter
+
+```json
+{
+  "grantee": "string",
+  "subject": {
+    "type": "root"
+  }
+}
+```
+
+<h3 id="revoke-one-of-the-caller's-own-grants.-parameters">Parameters</h3>
+
+| Name | In   | Type                                            | Required | Description |
+| ---- | ---- | ----------------------------------------------- | -------- | ----------- |
+| body | body | [RevokeGrantRequest](#schemarevokegrantrequest) | true     | none        |
+
+> Example responses
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="revoke-one-of-the-caller's-own-grants.-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Grant revoked                                                                              | None                                        |
+| 400    | [Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)           | Invalid input                                                                              | None                                        |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 403    | [Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)             | Forbidden                                                                                  | None                                        |
+| 404    | [Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)             | No such grant of the caller                                                                | None                                        |
+| 405    | [Method Not Allowed](https://tools.ietf.org/html/rfc7231#section-6.5.5)    | Read-only mode                                                                             | None                                        |
+| 422    | [Unprocessable Entity](https://tools.ietf.org/html/rfc2518#section-10.3)   | Unprocessable entity                                                                       | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+cookie_jwt
+</aside>
+
 ## Revoke an invite token.
 
 <a id="opIddelete_invite"></a>
@@ -424,6 +844,657 @@ admins, or the user still has personal photos — 500 storage failure.
 | 405    | [Method Not Allowed](https://tools.ietf.org/html/rfc7231#section-6.5.5)    | Read-only mode                                                                             | None                                        |
 | 409    | [Conflict](https://tools.ietf.org/html/rfc7231#section-6.5.8)              | Deletion would leave zero admins or user still has personal photos                         | None                                        |
 | 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+cookie_jwt
+</aside>
+
+## List every grant (admin cleanup view, e.g. for disabled grantors).
+
+<a id="opIdlist_all_grants_handler"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /get/admin/grants \
+  -H 'Accept: application/json'
+
+```
+
+```http
+GET /get/admin/grants HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json'
+};
+
+fetch('/get/admin/grants',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json'
+}
+
+result = RestClient.get '/get/admin/grants',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json'
+}
+
+r = requests.get('/get/admin/grants', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/get/admin/grants', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/get/admin/grants");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/get/admin/grants", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /get/admin/grants`
+
+Admin-only: a non-admin, share, or missing credential is denied at dispatch
+with 401.
+
+Errors: 401 missing or invalid credentials, non-admin caller, or share
+credentials — 500 storage failure.
+
+> Example responses
+
+> 200 Response
+
+```json
+[
+  {
+    "grantee": "string",
+    "grantor": "string",
+    "permission": "read",
+    "subject": "root"
+  }
+]
+```
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="list-every-grant-(admin-cleanup-view,-e.g.-for-disabled-grantors).-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | All grants                                                                                 | Inline                                      |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<h3 id="list-every-grant-(admin-cleanup-view,-e.g.-for-disabled-grantors).-responseschema">Response Schema</h3>
+
+Status Code **200**
+
+| Name         | Type                                      | Required | Restrictions | Description                                                                                                                           |
+| ------------ | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                              |
+| » grantee    | string                                    | true     | none         | none                                                                                                                                  |
+| » grantor    | string                                    | true     | none         | none                                                                                                                                  |
+| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
+| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+
+*oneOf*
+
+| Name           | Type   | Required | Restrictions | Description |
+| -------------- | ------ | -------- | ------------ | ----------- |
+| »» *anonymous* | string | false    | none         | none        |
+
+*xor*
+
+| Name           | Type   | Required | Restrictions | Description |
+| -------------- | ------ | -------- | ------------ | ----------- |
+| »» *anonymous* | object | false    | none         | none        |
+| »»» album      | string | true     | none         | none        |
+
+#### Enumerated Values
+
+| Property    | Value |
+| ----------- | ----- |
+| permission  | read  |
+| *anonymous* | root  |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+cookie_jwt
+</aside>
+
+## List the grants the caller holds (incoming).
+
+<a id="opIdlist_incoming_grants"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /get/grants/incoming \
+  -H 'Accept: application/json'
+
+```
+
+```http
+GET /get/grants/incoming HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json'
+};
+
+fetch('/get/grants/incoming',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json'
+}
+
+result = RestClient.get '/get/grants/incoming',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json'
+}
+
+r = requests.get('/get/grants/incoming', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/get/grants/incoming', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/get/grants/incoming");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/get/grants/incoming", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /get/grants/incoming`
+
+Errors: 401 missing or invalid credentials — 500 storage failure.
+
+> Example responses
+
+> 200 Response
+
+```json
+[
+  {
+    "grantee": "string",
+    "grantor": "string",
+    "permission": "read",
+    "subject": "root"
+  }
+]
+```
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="list-the-grants-the-caller-holds-(incoming).-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Grants held by the caller                                                                  | Inline                                      |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 403    | [Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)             | Forbidden                                                                                  | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<h3 id="list-the-grants-the-caller-holds-(incoming).-responseschema">Response Schema</h3>
+
+Status Code **200**
+
+| Name         | Type                                      | Required | Restrictions | Description                                                                                                                           |
+| ------------ | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                              |
+| » grantee    | string                                    | true     | none         | none                                                                                                                                  |
+| » grantor    | string                                    | true     | none         | none                                                                                                                                  |
+| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
+| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+
+*oneOf*
+
+| Name           | Type   | Required | Restrictions | Description |
+| -------------- | ------ | -------- | ------------ | ----------- |
+| »» *anonymous* | string | false    | none         | none        |
+
+*xor*
+
+| Name           | Type   | Required | Restrictions | Description |
+| -------------- | ------ | -------- | ------------ | ----------- |
+| »» *anonymous* | object | false    | none         | none        |
+| »»» album      | string | true     | none         | none        |
+
+#### Enumerated Values
+
+| Property    | Value |
+| ----------- | ----- |
+| permission  | read  |
+| *anonymous* | root  |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+cookie_jwt
+</aside>
+
+## List the grants the caller issued (outgoing).
+
+<a id="opIdlist_outgoing_grants"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /get/grants/outgoing \
+  -H 'Accept: application/json'
+
+```
+
+```http
+GET /get/grants/outgoing HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json'
+};
+
+fetch('/get/grants/outgoing',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json'
+}
+
+result = RestClient.get '/get/grants/outgoing',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json'
+}
+
+r = requests.get('/get/grants/outgoing', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/get/grants/outgoing', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/get/grants/outgoing");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/get/grants/outgoing", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /get/grants/outgoing`
+
+Errors: 401 missing or invalid credentials — 500 storage failure.
+
+> Example responses
+
+> 200 Response
+
+```json
+[
+  {
+    "grantee": "string",
+    "grantor": "string",
+    "permission": "read",
+    "subject": "root"
+  }
+]
+```
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="list-the-grants-the-caller-issued-(outgoing).-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Grants issued by the caller                                                                | Inline                                      |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 403    | [Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)             | Forbidden                                                                                  | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
+
+<h3 id="list-the-grants-the-caller-issued-(outgoing).-responseschema">Response Schema</h3>
+
+Status Code **200**
+
+| Name         | Type                                      | Required | Restrictions | Description                                                                                                                           |
+| ------------ | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                              |
+| » grantee    | string                                    | true     | none         | none                                                                                                                                  |
+| » grantor    | string                                    | true     | none         | none                                                                                                                                  |
+| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
+| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+
+*oneOf*
+
+| Name           | Type   | Required | Restrictions | Description |
+| -------------- | ------ | -------- | ------------ | ----------- |
+| »» *anonymous* | string | false    | none         | none        |
+
+*xor*
+
+| Name           | Type   | Required | Restrictions | Description |
+| -------------- | ------ | -------- | ------------ | ----------- |
+| »» *anonymous* | object | false    | none         | none        |
+| »»» album      | string | true     | none         | none        |
+
+#### Enumerated Values
+
+| Property    | Value |
+| ----------- | ----- |
+| permission  | read  |
+| *anonymous* | root  |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -1385,6 +2456,228 @@ Status Code **200**
 | » disabled      | boolean                                 | false    | none         | none                                                                                                                                             |
 | » sharesEnabled | boolean                                 | false    | none         | none                                                                                                                                             |
 | » userId        | string                                  | true     | none         | none                                                                                                                                             |
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+cookie_jwt
+</aside>
+
+## Grant the caller-owned personal subject to `grantee` (read-only, v1).
+
+<a id="opIdcreate_grant_handler"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X POST /post/grants \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
+
+```
+
+```http
+POST /post/grants HTTP/1.1
+
+Content-Type: application/json
+Accept: application/json
+
+```
+
+```javascript
+const inputBody = '{
+  "grantee": "string",
+  "subject": {
+    "type": "root"
+  }
+}';
+const headers = {
+  'Content-Type':'application/json',
+  'Accept':'application/json'
+};
+
+fetch('/post/grants',
+{
+  method: 'POST',
+  body: inputBody,
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Content-Type' => 'application/json',
+  'Accept' => 'application/json'
+}
+
+result = RestClient.post '/post/grants',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Content-Type': 'application/json',
+  'Accept': 'application/json'
+}
+
+r = requests.post('/post/grants', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Content-Type' => 'application/json',
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('POST','/post/grants', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/post/grants");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("POST");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Content-Type": []string{"application/json"},
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("POST", "/post/grants", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`POST /post/grants`
+
+The grantor is the session caller; the subject must resolve inside the
+caller's own personal space (a root grant covers the caller's tree, an album
+grant must name the caller's personal album). A duplicate grant is an
+idempotent 200 with no revision bump.
+
+Errors: 400 self-grant or invalid `grantee` — 401 missing or invalid
+credentials — 404 unknown `grantee`, missing album, or an album outside the
+caller's personal tree (no oracle) — 405 read-only mode — 500 storage failure.
+
+> Body parameter
+
+```json
+{
+  "grantee": "string",
+  "subject": {
+    "type": "root"
+  }
+}
+```
+
+<h3 id="grant-the-caller-owned-personal-subject-to-`grantee`-(read-only,-v1).-parameters">Parameters</h3>
+
+| Name | In   | Type                                            | Required | Description |
+| ---- | ---- | ----------------------------------------------- | -------- | ----------- |
+| body | body | [CreateGrantRequest](#schemacreategrantrequest) | true     | none        |
+
+> Example responses
+
+> 200 Response
+
+```json
+{
+  "grantee": "string",
+  "grantor": "string",
+  "permission": "read",
+  "subject": "root"
+}
+```
+
+> 401 Response
+
+```json
+{
+  "context": [],
+  "kind": "Auth",
+  "message": "Unauthorized"
+}
+```
+
+<h3 id="grant-the-caller-owned-personal-subject-to-`grantee`-(read-only,-v1).-responses">Responses</h3>
+
+| Status | Meaning                                                                    | Description                                                                                | Schema                                      |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| 200    | [OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)                    | Grant created (or already present)                                                         | [PersonalGrant](#schemapersonalgrant)       |
+| 400    | [Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)           | Invalid input                                                                              | None                                        |
+| 401    | [Unauthorized](https://tools.ietf.org/html/rfc7235#section-3.1)            | Authentication credentials are missing, malformed, expired, or invalid for this operation. | [UnauthorizedBody](#schemaunauthorizedbody) |
+| 403    | [Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)             | Forbidden                                                                                  | None                                        |
+| 404    | [Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)             | Unknown grantee or album outside the caller's tree                                         | None                                        |
+| 405    | [Method Not Allowed](https://tools.ietf.org/html/rfc7231#section-6.5.5)    | Read-only mode                                                                             | None                                        |
+| 422    | [Unprocessable Entity](https://tools.ietf.org/html/rfc2518#section-10.3)   | Unprocessable entity                                                                       | None                                        |
+| 500    | [Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | None                                        |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -15619,6 +16912,36 @@ This operation does not require authentication
 | config          | [RuntimeConfigDocument](#schemaruntimeconfigdocument) | true     | none         | The runtime-tier subset of the configuration, shared by the admin PUT<br>response and the versioned export envelope. |
 | restartRequired | [string]                                              | true     | none         | none                                                                                                                 |
 
+<h2 id="tocS_AdminDeleteGrantRequest">AdminDeleteGrantRequest</h2>
+<!-- backwards compatibility -->
+<a id="schemaadmindeletegrantrequest"></a>
+<a id="schema_AdminDeleteGrantRequest"></a>
+<a id="tocSadmindeletegrantrequest"></a>
+<a id="tocsadmindeletegrantrequest"></a>
+
+```json
+{
+  "grantee": "string",
+  "grantor": "string",
+  "subject": {
+    "type": "root"
+  }
+}
+
+```
+
+Body for `DELETE /delete/admin/grants`: the full grant key. Admins may remove
+any row (cleanup for disabled grantors); v1 grants carry no adjustable
+permission, so delete is the only remediation.
+
+### Properties
+
+| Name    | Type                                              | Required | Restrictions | Description                                                                                                                                                                                                             |
+| ------- | ------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee | string                                            | true     | none         | none                                                                                                                                                                                                                    |
+| grantor | string                                            | true     | none         | none                                                                                                                                                                                                                    |
+| subject | [GrantSubjectRequest](#schemagrantsubjectrequest) | true     | none         | Wire form of a grant subject: `{ "type": "root" }` for the grantor's<br>whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one<br>personal sub-album. V1 carries no expiry, password, or group flags. |
+
 <h2 id="tocS_AlbumIndexState">AlbumIndexState</h2>
 <!-- backwards compatibility -->
 <a id="schemaalbumindexstate"></a>
@@ -16063,6 +17386,35 @@ One annotated configuration field as returned by `GET /get/admin/config`.
 | name          | string | true     | none         | none        |
 | parentAlbumId | string | true     | none         | none        |
 
+<h2 id="tocS_CreateGrantRequest">CreateGrantRequest</h2>
+<!-- backwards compatibility -->
+<a id="schemacreategrantrequest"></a>
+<a id="schema_CreateGrantRequest"></a>
+<a id="tocScreategrantrequest"></a>
+<a id="tocscreategrantrequest"></a>
+
+```json
+{
+  "grantee": "string",
+  "subject": {
+    "type": "root"
+  }
+}
+
+```
+
+Body for `POST /post/grants`. There is deliberately no `grantor` field: the
+grantor is always the session caller (creation requires caller == grantor), so
+a caller cannot mint a grant on another user's tree. A body naming `grantor`
+is rejected by `deny_unknown_fields`.
+
+### Properties
+
+| Name    | Type                                              | Required | Restrictions | Description                                                                                                                                                                                                             |
+| ------- | ------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee | string                                            | true     | none         | none                                                                                                                                                                                                                    |
+| subject | [GrantSubjectRequest](#schemagrantsubjectrequest) | true     | none         | Wire form of a grant subject: `{ "type": "root" }` for the grantor's<br>whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one<br>personal sub-album. V1 carries no expiry, password, or group flags. |
+
 <h2 id="tocS_CreateInviteRequest">CreateInviteRequest</h2>
 <!-- backwards compatibility -->
 <a id="schemacreateinviterequest"></a>
@@ -16416,6 +17768,110 @@ edit/delete/reveal.
 | is_default | boolean  | true     | none         | none        |
 | roots      | [string] | true     | none         | none        |
 
+<h2 id="tocS_GrantPermission">GrantPermission</h2>
+<!-- backwards compatibility -->
+<a id="schemagrantpermission"></a>
+<a id="schema_GrantPermission"></a>
+<a id="tocSgrantpermission"></a>
+<a id="tocsgrantpermission"></a>
+
+```json
+"read"
+
+```
+
+Access a grant conveys. V1 has exactly one value; a stored write permission
+cannot be decoded, so it cannot be created or revived.
+
+### Properties
+
+| Name        | Type   | Required | Restrictions | Description                                                                                                                           |
+| ----------- | ------ | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous* | string | false    | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
+
+#### Enumerated Values
+
+| Property    | Value |
+| ----------- | ----- |
+| *anonymous* | read  |
+
+<h2 id="tocS_GrantSubject">GrantSubject</h2>
+<!-- backwards compatibility -->
+<a id="schemagrantsubject"></a>
+<a id="schema_GrantSubject"></a>
+<a id="tocSgrantsubject"></a>
+<a id="tocsgrantsubject"></a>
+
+```json
+"root"
+
+```
+
+What a grant covers. `Album` carries the stable dir-album id, never a path.
+
+### Properties
+
+oneOf
+
+| Name        | Type   | Required | Restrictions | Description |
+| ----------- | ------ | -------- | ------------ | ----------- |
+| *anonymous* | string | false    | none         | none        |
+
+xor
+
+| Name        | Type   | Required | Restrictions | Description |
+| ----------- | ------ | -------- | ------------ | ----------- |
+| *anonymous* | object | false    | none         | none        |
+| » album     | string | true     | none         | none        |
+
+#### Enumerated Values
+
+| Property    | Value |
+| ----------- | ----- |
+| *anonymous* | root  |
+
+<h2 id="tocS_GrantSubjectRequest">GrantSubjectRequest</h2>
+<!-- backwards compatibility -->
+<a id="schemagrantsubjectrequest"></a>
+<a id="schema_GrantSubjectRequest"></a>
+<a id="tocSgrantsubjectrequest"></a>
+<a id="tocsgrantsubjectrequest"></a>
+
+```json
+{
+  "type": "root"
+}
+
+```
+
+Wire form of a grant subject: `{ "type": "root" }` for the grantor's whole
+personal tree, or `{ "type": "album", "albumId": "<id>" }` for one personal
+sub-album. V1 carries no expiry, password, or group flags.
+
+### Properties
+
+oneOf
+
+| Name        | Type   | Required | Restrictions | Description |
+| ----------- | ------ | -------- | ------------ | ----------- |
+| *anonymous* | object | false    | none         | none        |
+| » type      | string | true     | none         | none        |
+
+xor
+
+| Name        | Type   | Required | Restrictions | Description |
+| ----------- | ------ | -------- | ------------ | ----------- |
+| *anonymous* | object | false    | none         | none        |
+| » albumId   | string | true     | none         | none        |
+| » type      | string | true     | none         | none        |
+
+#### Enumerated Values
+
+| Property | Value |
+| -------- | ----- |
+| type     | root  |
+| type     | album |
+
 <h2 id="tocS_IndexAlbumRequest">IndexAlbumRequest</h2>
 <!-- backwards compatibility -->
 <a id="schemaindexalbumrequest"></a>
@@ -16621,6 +18077,34 @@ on assign with no default; upload defaults to `rename`.
 | uploadFolder             | string,null         | false    | none         | `None` = don't touch; `Some("")` resets to the default ("uploads").                                                                                                                                     |
 | useClientTimestampInfo   | boolean,null        | false    | none         | none                                                                                                                                                                                                    |
 | validateUploadContent    | boolean,null        | false    | none         | none                                                                                                                                                                                                    |
+
+<h2 id="tocS_PersonalGrant">PersonalGrant</h2>
+<!-- backwards compatibility -->
+<a id="schemapersonalgrant"></a>
+<a id="schema_PersonalGrant"></a>
+<a id="tocSpersonalgrant"></a>
+<a id="tocspersonalgrant"></a>
+
+```json
+{
+  "grantee": "string",
+  "grantor": "string",
+  "permission": "read",
+  "subject": "root"
+}
+
+```
+
+A durable read permission from `grantor` to `grantee`.
+
+### Properties
+
+| Name       | Type                                      | Required | Restrictions | Description                                                                                                                           |
+| ---------- | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee    | string                                    | true     | none         | none                                                                                                                                  |
+| grantor    | string                                    | true     | none         | none                                                                                                                                  |
+| permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
+| subject    | [GrantSubject](#schemagrantsubject)       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
 
 <h2 id="tocS_Prefetch">Prefetch</h2>
 <!-- backwards compatibility -->
@@ -16844,6 +18328,34 @@ registration always creates standard users; elevation is
 | albumId    | string                | true     | none         | none        |
 | albumTitle | string,null           | false    | none         | none        |
 | share      | [Share](#schemashare) | true     | none         | none        |
+
+<h2 id="tocS_RevokeGrantRequest">RevokeGrantRequest</h2>
+<!-- backwards compatibility -->
+<a id="schemarevokegrantrequest"></a>
+<a id="schema_RevokeGrantRequest"></a>
+<a id="tocSrevokegrantrequest"></a>
+<a id="tocsrevokegrantrequest"></a>
+
+```json
+{
+  "grantee": "string",
+  "subject": {
+    "type": "root"
+  }
+}
+
+```
+
+Body for `DELETE /delete/grants`: the grantee and subject of the caller's own
+grant to revoke. There is no `grantor` field — revocation is caller-keyed, so
+only the caller's own row can match.
+
+### Properties
+
+| Name    | Type                                              | Required | Restrictions | Description                                                                                                                                                                                                             |
+| ------- | ------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee | string                                            | true     | none         | none                                                                                                                                                                                                                    |
+| subject | [GrantSubjectRequest](#schemagrantsubjectrequest) | true     | none         | Wire form of a grant subject: `{ "type": "root" }` for the grantor's<br>whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one<br>personal sub-album. V1 carries no expiry, password, or group flags. |
 
 <h2 id="tocS_RotateImageRequest">RotateImageRequest</h2>
 <!-- backwards compatibility -->

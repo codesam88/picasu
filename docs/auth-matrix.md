@@ -5,8 +5,8 @@ edit by hand.
 
 ## Summary
 
-- Operations: 82
-- Modeled: 57
+- Operations: 88
+- Modeled: 63
 - Public: 3
 - Unmodeled (page shells): 25
 
@@ -59,11 +59,14 @@ edit by hand.
 
 | Op                                          | Name                              | Role                    | Credentials           | Scope | Fallback                                | Guards                               | Effects |
 | ------------------------------------------- | --------------------------------- | ----------------------- | --------------------- | ----- | --------------------------------------- | ------------------------------------ | ------- |
+| `DELETE /delete/admin/grants`               | `delete_admin_grant`              | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate              | manage  |
 | `DELETE /delete/delete-data`                | `delete_data`                     | any(admin, user)        | session               | —     | —                                       | GuardUser, GuardMutate               | write   |
+| `DELETE /delete/grants`                     | `delete_grant`                    | any(admin, user)        | session               | —     | —                                       | GuardUser, GuardMutate               | write   |
 | `DELETE /delete/invites/{invite_id}`        | `delete_invite`                   | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate              | manage  |
 | `DELETE /delete/users/{user_id}`            | `delete_user_handler`             | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate, GuardReauth | manage  |
 | `GET /get/admin/config`                     | `get_admin_config_handler`        | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `GET /get/admin/config/export`              | `get_admin_config_export_handler` | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
+| `GET /get/admin/grants`                     | `list_all_grants_handler`         | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `GET /get/config`                           | `get_config_handler`              | any(admin, user, share) | session, share        | —     | —                                       | GuardPresenter                       | read    |
 | `GET /get/config/export`                    | `export_config_handler`           | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `GET /get/get-albums`                       | `get_albums`                      | any(admin, user)        | session               | —     | —                                       | GuardUser                            | read    |
@@ -72,6 +75,8 @@ edit by hand.
 | `GET /get/get-rows`                         | `get_rows`                        | none(snapshot)          | snapshot              | —     | —                                       | GuardSnapshot                        | read    |
 | `GET /get/get-scroll-bar`                   | `get_scroll_bar`                  | none(snapshot)          | snapshot              | —     | —                                       | GuardSnapshot                        | read    |
 | `GET /get/get-tags`                         | `get_tags`                        | any(admin, user)        | session               | —     | —                                       | GuardUser                            | read    |
+| `GET /get/grants/incoming`                  | `list_incoming_grants`            | any(admin, user)        | session               | —     | —                                       | GuardUser                            | read    |
+| `GET /get/grants/outgoing`                  | `list_outgoing_grants`            | any(admin, user)        | session               | —     | —                                       | GuardUser                            | read    |
 | `GET /get/index/status`                     | `get_album_index_status`          | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `GET /get/invites`                          | `list_invites_handler`            | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `GET /get/invites/limits`                   | `invite_limits_handler`           | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
@@ -90,6 +95,7 @@ edit by hand.
 | `POST /post/config/auth-key/reset`          | `reset_auth_key_handler`          | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate              | manage  |
 | `POST /post/create_dir_album`               | `create_dir_album`                | any(admin, user)        | session               | —     | —                                       | GuardUser, GuardMutate               | write   |
 | `POST /post/create_share`                   | `create_share`                    | any(admin, user)        | session               | —     | —                                       | GuardUser, GuardMutate               | write   |
+| `POST /post/grants`                         | `create_grant_handler`            | any(admin, user)        | session               | —     | —                                       | GuardUser, GuardMutate               | write   |
 | `POST /post/index/album`                    | `index_album_handler`             | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate              | manage  |
 | `POST /post/index/cancel`                   | `cancel_album_index_handler`      | admin                   | session               | —     | —                                       | GuardAdmin                           | read    |
 | `POST /post/invites`                        | `create_invite_handler`           | admin                   | session               | —     | —                                       | GuardAdmin, GuardMutate              | manage  |

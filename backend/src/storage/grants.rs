@@ -386,6 +386,30 @@ pub fn prune_grants_involving_user(user_id: &str) -> Result<usize, AppError> {
     Ok(count)
 }
 
+/// All grants in the table, ordered by grantee key. Used by the admin
+/// cleanup view; the read gate never calls this (it scopes by grantee).
+///
+/// # Errors
+/// Returns `Database`/`Serialization` for storage failures.
+pub fn list_all_grants() -> Result<Vec<PersonalGrant>, AppError> {
+    let txn = TREE
+        .in_disk
+        .begin_read()
+        .or_raise(|| (ErrorKind::Database, "Failed to begin grant read"))?;
+    let Some(table) = open_grants(&txn)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for row in table
+        .iter()
+        .or_raise(|| (ErrorKind::Database, "Failed to iterate grants"))?
+    {
+        let (_, value) = row.or_raise(|| (ErrorKind::Database, "Failed to read grant row"))?;
+        out.push(decode_grant(value.value())?);
+    }
+    Ok(out)
+}
+
 /// Whether `caller` has a live grant from `owner` covering `path`. Both a
 /// root grant and any album grant for the current resolved directory work;
 /// a moved/out-of-scope album no longer covers its old or new path.
