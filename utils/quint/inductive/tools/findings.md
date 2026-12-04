@@ -37,6 +37,26 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   record existed — applied 2026-12-04, gates in flight). Verification
   of F3 reduces to F1's probe: if the pre-shape is unreachable, F3 has
   no reachable instances.
-- F1: **OPEN**. Reachability probe of the pre-shape owed; answer
-  decides quotient-widening vs row-ownership conjunct. This is now
-  the only blocker for the Round-2 ladder.
+- F1: **RECLASSIFIED 2026-12-04 — the F1 "model gap" is void; the
+  witness pre-shape is NOT reachable.** The reachability probe
+  (`tools/f1-probe.qnt`, committed) found the duplicate-path shape
+  "violated" — but the decoded counterexample state has ONE media
+  record per path (shape false), and an `--max-steps 0` initiation
+  run violates too (init cannot even produce media records). Spurious
+  SAT at initiation on a minimal spec: one 15-variable state, a
+  two-line invariant, no universes/folds/setOfMaps. Encoding-
+  independent (oopsla19 AND arrays, both with satisfying posts).
+  Traces: `w-f1-relaxed-dup-path`, `w-f1-init-spurious`,
+  `w-f1-init-spurious-arrays` (all committed). Consequence chain:
+  (a) the F1 witness pre-shape's "reachability" question is moot —
+  the same false-SAT class produced the F1 _witness_ itself, so F1
+  downgrades to a solver-puzzle instance, not a model gap;
+  (b) the row-ownership conjunct is unproven as inductive support
+  until the puzzle is resolved (its Round-1-era greens are suspect
+  under the same class); (c) the campaign's cheapest, sharpest
+  reproducer for the fork is now this probe: minimal spec + one-step
+  initiation violation with a satisfying decoded state.
+- F1 (probe outcome): **BLOCKED on the solver puzzle.** The ladder
+  cannot credit Round-2/Round-3 greens while false SAT can fabricate
+  witnesses. Disposition: the puzzle (fork issue #2) is now THE
+  blocker for the proof campaign, not a side record.
