@@ -614,7 +614,7 @@ pub fn delete_invite(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RevokeGrantRequest {
     pub grantee: String,
-    pub subject: crate::router::post::create_grant::GrantSubjectRequest,
+    pub subject: crate::model::personal_grant::GrantSubject,
 }
 
 /// Revoke one of the caller's own grants.
@@ -661,7 +661,7 @@ pub fn delete_grant(
     let _ = mutation?;
     let (caller, _) = crate::router::put::users_password::caller_identity(&claims);
     let req = body.into_inner();
-    if !crate::storage::grants::revoke_grant(&caller, &req.grantee, &req.subject.into())? {
+    if !crate::storage::grants::revoke_grant(&caller, &req.grantee, &req.subject)? {
         return Err(AppError::new(ErrorKind::NotFound, "Grant not found"));
     }
     Ok(())
@@ -675,7 +675,7 @@ pub fn delete_grant(
 pub struct AdminDeleteGrantRequest {
     pub grantor: String,
     pub grantee: String,
-    pub subject: crate::router::post::create_grant::GrantSubjectRequest,
+    pub subject: crate::model::personal_grant::GrantSubject,
 }
 
 /// Delete any grant (admin cleanup).
@@ -718,7 +718,7 @@ pub fn delete_admin_grant(
     let _ = auth?;
     let _ = mutation?;
     let req = body.into_inner();
-    if !crate::storage::grants::revoke_grant(&req.grantor, &req.grantee, &req.subject.into())? {
+    if !crate::storage::grants::revoke_grant(&req.grantor, &req.grantee, &req.subject)? {
         return Err(AppError::new(ErrorKind::NotFound, "Grant not found"));
     }
     Ok(())

@@ -1009,7 +1009,9 @@ credentials — 500 storage failure.
     "grantee": "string",
     "grantor": "string",
     "permission": "read",
-    "subject": "root"
+    "subject": {
+      "type": "root"
+    }
   }
 ]
 ```
@@ -1036,33 +1038,36 @@ credentials — 500 storage failure.
 
 Status Code **200**
 
-| Name         | Type                                      | Required | Restrictions | Description                                                                                                                           |
-| ------------ | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                              |
-| » grantee    | string                                    | true     | none         | none                                                                                                                                  |
-| » grantor    | string                                    | true     | none         | none                                                                                                                                  |
-| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
-| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+| Name         | Type                                      | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ----------------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| » grantee    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| » grantor    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived.                                                                                                                                                                                                                                                                                                                                             |
+| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 *oneOf*
 
 | Name           | Type   | Required | Restrictions | Description |
 | -------------- | ------ | -------- | ------------ | ----------- |
-| »» *anonymous* | string | false    | none         | none        |
+| »» *anonymous* | object | false    | none         | none        |
+| »»» type       | string | true     | none         | none        |
 
 *xor*
 
 | Name           | Type   | Required | Restrictions | Description |
 | -------------- | ------ | -------- | ------------ | ----------- |
 | »» *anonymous* | object | false    | none         | none        |
-| »»» album      | string | true     | none         | none        |
+| »»» albumId    | string | true     | none         | none        |
+| »»» type       | string | true     | none         | none        |
 
 #### Enumerated Values
 
-| Property    | Value |
-| ----------- | ----- |
-| permission  | read  |
-| *anonymous* | root  |
+| Property   | Value |
+| ---------- | ----- |
+| permission | read  |
+| type       | root  |
+| type       | album |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -1224,7 +1229,9 @@ Errors: 401 missing or invalid credentials — 500 storage failure.
     "grantee": "string",
     "grantor": "string",
     "permission": "read",
-    "subject": "root"
+    "subject": {
+      "type": "root"
+    }
   }
 ]
 ```
@@ -1252,33 +1259,36 @@ Errors: 401 missing or invalid credentials — 500 storage failure.
 
 Status Code **200**
 
-| Name         | Type                                      | Required | Restrictions | Description                                                                                                                           |
-| ------------ | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                              |
-| » grantee    | string                                    | true     | none         | none                                                                                                                                  |
-| » grantor    | string                                    | true     | none         | none                                                                                                                                  |
-| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
-| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+| Name         | Type                                      | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ----------------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| » grantee    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| » grantor    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived.                                                                                                                                                                                                                                                                                                                                             |
+| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 *oneOf*
 
 | Name           | Type   | Required | Restrictions | Description |
 | -------------- | ------ | -------- | ------------ | ----------- |
-| »» *anonymous* | string | false    | none         | none        |
+| »» *anonymous* | object | false    | none         | none        |
+| »»» type       | string | true     | none         | none        |
 
 *xor*
 
 | Name           | Type   | Required | Restrictions | Description |
 | -------------- | ------ | -------- | ------------ | ----------- |
 | »» *anonymous* | object | false    | none         | none        |
-| »»» album      | string | true     | none         | none        |
+| »»» albumId    | string | true     | none         | none        |
+| »»» type       | string | true     | none         | none        |
 
 #### Enumerated Values
 
-| Property    | Value |
-| ----------- | ----- |
-| permission  | read  |
-| *anonymous* | root  |
+| Property   | Value |
+| ---------- | ----- |
+| permission | read  |
+| type       | root  |
+| type       | album |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -1440,7 +1450,9 @@ Errors: 401 missing or invalid credentials — 500 storage failure.
     "grantee": "string",
     "grantor": "string",
     "permission": "read",
-    "subject": "root"
+    "subject": {
+      "type": "root"
+    }
   }
 ]
 ```
@@ -1468,33 +1480,36 @@ Errors: 401 missing or invalid credentials — 500 storage failure.
 
 Status Code **200**
 
-| Name         | Type                                      | Required | Restrictions | Description                                                                                                                           |
-| ------------ | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                              |
-| » grantee    | string                                    | true     | none         | none                                                                                                                                  |
-| » grantor    | string                                    | true     | none         | none                                                                                                                                  |
-| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
-| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+| Name         | Type                                      | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ----------------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| *anonymous*  | [[PersonalGrant](#schemapersonalgrant)]   | false    | none         | [A durable read permission from `grantor` to `grantee`.]                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| » grantee    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| » grantor    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| » permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived.                                                                                                                                                                                                                                                                                                                                             |
+| » subject    | any                                       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 *oneOf*
 
 | Name           | Type   | Required | Restrictions | Description |
 | -------------- | ------ | -------- | ------------ | ----------- |
-| »» *anonymous* | string | false    | none         | none        |
+| »» *anonymous* | object | false    | none         | none        |
+| »»» type       | string | true     | none         | none        |
 
 *xor*
 
 | Name           | Type   | Required | Restrictions | Description |
 | -------------- | ------ | -------- | ------------ | ----------- |
 | »» *anonymous* | object | false    | none         | none        |
-| »»» album      | string | true     | none         | none        |
+| »»» albumId    | string | true     | none         | none        |
+| »»» type       | string | true     | none         | none        |
 
 #### Enumerated Values
 
-| Property    | Value |
-| ----------- | ----- |
-| permission  | read  |
-| *anonymous* | root  |
+| Property   | Value |
+| ---------- | ----- |
+| permission | read  |
+| type       | root  |
+| type       | album |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -2652,7 +2667,9 @@ caller's personal tree (no oracle) — 405 read-only mode — 500 storage failur
   "grantee": "string",
   "grantor": "string",
   "permission": "read",
-  "subject": "root"
+  "subject": {
+    "type": "root"
+  }
 }
 ```
 
@@ -16936,11 +16953,11 @@ permission, so delete is the only remediation.
 
 ### Properties
 
-| Name    | Type                                              | Required | Restrictions | Description                                                                                                                                                                                                             |
-| ------- | ------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| grantee | string                                            | true     | none         | none                                                                                                                                                                                                                    |
-| grantor | string                                            | true     | none         | none                                                                                                                                                                                                                    |
-| subject | [GrantSubjectRequest](#schemagrantsubjectrequest) | true     | none         | Wire form of a grant subject: `{ "type": "root" }` for the grantor's<br>whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one<br>personal sub-album. V1 carries no expiry, password, or group flags. |
+| Name    | Type                                | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------- | ----------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee | string                              | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| grantor | string                              | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| subject | [GrantSubject](#schemagrantsubject) | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 <h2 id="tocS_AlbumIndexState">AlbumIndexState</h2>
 <!-- backwards compatibility -->
@@ -17406,14 +17423,17 @@ One annotated configuration field as returned by `GET /get/admin/config`.
 Body for `POST /post/grants`. There is deliberately no `grantor` field: the
 grantor is always the session caller (creation requires caller == grantor), so
 a caller cannot mint a grant on another user's tree. A body naming `grantor`
-is rejected by `deny_unknown_fields`.
+is rejected by `deny_unknown_fields`. The subject uses the shared
+[`GrantSubject`] wire form (`{"type": "root"}` or
+`{"type": "album", "albumId": "<id>"}`); V1 carries no expiry, password, or
+group flags.
 
 ### Properties
 
-| Name    | Type                                              | Required | Restrictions | Description                                                                                                                                                                                                             |
-| ------- | ------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| grantee | string                                            | true     | none         | none                                                                                                                                                                                                                    |
-| subject | [GrantSubjectRequest](#schemagrantsubjectrequest) | true     | none         | Wire form of a grant subject: `{ "type": "root" }` for the grantor's<br>whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one<br>personal sub-album. V1 carries no expiry, password, or group flags. |
+| Name    | Type                                | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------- | ----------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee | string                              | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| subject | [GrantSubject](#schemagrantsubject) | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 <h2 id="tocS_CreateInviteRequest">CreateInviteRequest</h2>
 <!-- backwards compatibility -->
@@ -17803,50 +17823,20 @@ cannot be decoded, so it cannot be created or revived.
 <a id="tocsgrantsubject"></a>
 
 ```json
-"root"
-
-```
-
-What a grant covers. `Album` carries the stable dir-album id, never a path.
-
-### Properties
-
-oneOf
-
-| Name        | Type   | Required | Restrictions | Description |
-| ----------- | ------ | -------- | ------------ | ----------- |
-| *anonymous* | string | false    | none         | none        |
-
-xor
-
-| Name        | Type   | Required | Restrictions | Description |
-| ----------- | ------ | -------- | ------------ | ----------- |
-| *anonymous* | object | false    | none         | none        |
-| » album     | string | true     | none         | none        |
-
-#### Enumerated Values
-
-| Property    | Value |
-| ----------- | ----- |
-| *anonymous* | root  |
-
-<h2 id="tocS_GrantSubjectRequest">GrantSubjectRequest</h2>
-<!-- backwards compatibility -->
-<a id="schemagrantsubjectrequest"></a>
-<a id="schema_GrantSubjectRequest"></a>
-<a id="tocSgrantsubjectrequest"></a>
-<a id="tocsgrantsubjectrequest"></a>
-
-```json
 {
   "type": "root"
 }
 
 ```
 
-Wire form of a grant subject: `{ "type": "root" }` for the grantor's whole
-personal tree, or `{ "type": "album", "albumId": "<id>" }` for one personal
-sub-album. V1 carries no expiry, password, or group flags.
+What a grant covers. `Album` carries the stable dir-album id, never a path.
+
+The wire form is adjacently tagged (`{"type": "root"}` /
+`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes
+accept and return, so request and response never diverge. Rows written before
+the unification (external tagging) are still readable through the legacy
+fallback in `storage::grants::decode_grant`; new rows are always written in
+this form.
 
 ### Properties
 
@@ -18090,7 +18080,9 @@ on assign with no default; upload defaults to `rename`.
   "grantee": "string",
   "grantor": "string",
   "permission": "read",
-  "subject": "root"
+  "subject": {
+    "type": "root"
+  }
 }
 
 ```
@@ -18099,12 +18091,12 @@ A durable read permission from `grantor` to `grantee`.
 
 ### Properties
 
-| Name       | Type                                      | Required | Restrictions | Description                                                                                                                           |
-| ---------- | ----------------------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| grantee    | string                                    | true     | none         | none                                                                                                                                  |
-| grantor    | string                                    | true     | none         | none                                                                                                                                  |
-| permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived. |
-| subject    | [GrantSubject](#schemagrantsubject)       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.                                                           |
+| Name       | Type                                      | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | ----------------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| grantor    | string                                    | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| permission | [GrantPermission](#schemagrantpermission) | true     | none         | Access a grant conveys. V1 has exactly one value; a stored write<br>permission cannot be decoded, so it cannot be created or revived.                                                                                                                                                                                                                                                                                                                                             |
+| subject    | [GrantSubject](#schemagrantsubject)       | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 <h2 id="tocS_Prefetch">Prefetch</h2>
 <!-- backwards compatibility -->
@@ -18352,10 +18344,10 @@ only the caller's own row can match.
 
 ### Properties
 
-| Name    | Type                                              | Required | Restrictions | Description                                                                                                                                                                                                             |
-| ------- | ------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| grantee | string                                            | true     | none         | none                                                                                                                                                                                                                    |
-| subject | [GrantSubjectRequest](#schemagrantsubjectrequest) | true     | none         | Wire form of a grant subject: `{ "type": "root" }` for the grantor's<br>whole personal tree, or `{ "type": "album", "albumId": "<id>" }` for one<br>personal sub-album. V1 carries no expiry, password, or group flags. |
+| Name    | Type                                | Required | Restrictions | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------- | ----------------------------------- | -------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| grantee | string                              | true     | none         | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| subject | [GrantSubject](#schemagrantsubject) | true     | none         | What a grant covers. `Album` carries the stable dir-album id, never a path.<br><br>The wire form is adjacently tagged (`{"type": "root"}` /<br>`{"type": "album", "albumId": "<id>"}`): the same shape the grant routes<br>accept and return, so request and response never diverge. Rows written<br>before the unification (external tagging) are still readable through the<br>legacy fallback in `storage::grants::decode_grant`; new rows are always<br>written in this form. |
 
 <h2 id="tocS_RotateImageRequest">RotateImageRequest</h2>
 <!-- backwards compatibility -->

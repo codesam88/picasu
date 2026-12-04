@@ -13,8 +13,15 @@ pub enum GrantPermission {
 }
 
 /// What a grant covers. `Album` carries the stable dir-album id, never a path.
+///
+/// The wire form is adjacently tagged (`{"type": "root"}` /
+/// `{"type": "album", "albumId": "<id>"}`): the same shape the grant routes
+/// accept and return, so request and response never diverge. Rows written
+/// before the unification (external tagging) are still readable through the
+/// legacy fallback in `storage::grants::decode_grant`; new rows are always
+/// written in this form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(tag = "type", content = "albumId", rename_all = "lowercase")]
 pub enum GrantSubject {
     Root,
     Album(String),
@@ -27,4 +34,31 @@ pub struct PersonalGrant {
     pub grantee: String,
     pub subject: GrantSubject,
     pub permission: GrantPermission,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_shape_is_adjacently_tagged_like_the_grant_routes() {
+        assert_eq!(
+            serde_json::to_value(GrantSubject::Root).expect("serialize root"),
+            serde_json::json!({"type": "root"})
+        );
+        assert_eq!(
+            serde_json::to_value(GrantSubject::Album("a".to_string())).expect("serialize album"),
+            serde_json::json!({"type": "album", "albumId": "a"})
+        );
+        // Request and response bodies share this shape: a response must parse
+        // with the request schema and vice versa.
+        let response = serde_json::json!({
+            "grantor": "alice", "grantee": "bob",
+            "subject": {"type": "album", "albumId": "a"},
+            "permission": "read",
+        });
+        let grant: PersonalGrant =
+            serde_json::from_value(response).expect("response parses as a grant");
+        assert_eq!(grant.subject, GrantSubject::Album("a".to_string()));
+    }
 }

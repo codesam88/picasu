@@ -47,8 +47,43 @@ fn subject_key(subject: &GrantSubject) -> String {
     }
 }
 
+/// Pre-unification external tagging (`"root"` / `{"album": "<id>"}`), accepted
+/// only by [`decode_grant`] for rows written before the wire shape was
+/// unified. New rows are always written in the canonical adjacently-tagged
+/// form.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum LegacyGrantSubject {
+    Root,
+    Album(String),
+}
+
+#[derive(serde::Deserialize)]
+struct LegacyGrant {
+    grantor: String,
+    grantee: String,
+    subject: LegacyGrantSubject,
+    permission: crate::model::personal_grant::GrantPermission,
+}
+
 fn decode_grant(value: &str) -> Result<PersonalGrant, AppError> {
-    serde_json::from_str(value).map_err(|e| AppError::from_err(ErrorKind::Serialization, e.into()))
+    if let Ok(grant) = serde_json::from_str::<PersonalGrant>(value) {
+        return Ok(grant);
+    }
+    // Fall back to the pre-unification external form so an old row degrades
+    // to its stored grant instead of failing every listing and prune that
+    // scans past it.
+    let legacy: LegacyGrant = serde_json::from_str(value)
+        .map_err(|e| AppError::from_err(ErrorKind::Serialization, e.into()))?;
+    Ok(PersonalGrant {
+        grantor: legacy.grantor,
+        grantee: legacy.grantee,
+        subject: match legacy.subject {
+            LegacyGrantSubject::Root => GrantSubject::Root,
+            LegacyGrantSubject::Album(id) => GrantSubject::Album(id),
+        },
+        permission: legacy.permission,
+    })
 }
 
 /// A missing table holds no rows; every other open failure is a database error.
@@ -488,4 +523,42 @@ pub fn can_read_personal_path_with_grants(
             }
         }
     })
+}
+
+#[cfg(test)]
+mod decode_tests {
+    use super::*;
+
+    fn stored(grantor: &str, grantee: &str, subject: GrantSubject) -> PersonalGrant {
+        PersonalGrant {
+            grantor: grantor.to_string(),
+            grantee: grantee.to_string(),
+            subject,
+            permission: crate::model::personal_grant::GrantPermission::Read,
+        }
+    }
+
+    #[test]
+    fn decode_accepts_canonical_and_legacy_wire_forms() {
+        // Canonical adjacently-tagged form (what new rows store).
+        let canonical = serde_json::to_string(&stored("alice", "bob", GrantSubject::Root))
+            .expect("serialize canonical");
+        assert_eq!(
+            decode_grant(&canonical).expect("decode canonical"),
+            stored("alice", "bob", GrantSubject::Root)
+        );
+        // Pre-unification external tagging still reads back to the same grant.
+        for legacy in [
+            r#"{"grantor":"alice","grantee":"bob","subject":"root","permission":"read"}"#,
+            r#"{"grantor":"alice","grantee":"carol","subject":{"album":"a"},"permission":"read"}"#,
+        ] {
+            let grant = decode_grant(legacy).expect("legacy row must decode");
+            assert_eq!(grant.grantor, "alice");
+            assert!(matches!(
+                grant.subject,
+                GrantSubject::Root | GrantSubject::Album(_)
+            ));
+        }
+        assert!(decode_grant(r#"{"grantor":"alice"}"#).is_err());
+    }
 }

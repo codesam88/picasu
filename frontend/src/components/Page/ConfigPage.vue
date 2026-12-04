@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useConfigStore } from '@/store/configStore'
 import { useInitializedStore } from '@/store/initializedStore'
 import { useMessageStore } from '@/store/messageStore'
@@ -237,6 +237,17 @@ onMounted(initData)
 onBeforeUnmount(() => {
   initializedStore.initialized = false
 })
+
+// Non-admins land on the Sharing tab: it is their only section on this
+// page (every other tab is admin-gated above), and nothing else links here
+// for them.
+watch(
+  () => currentUser.value,
+  (user) => {
+    if (user !== null && !canSeeUserPanel(user)) activeTab.value = 'sharing'
+  },
+  { immediate: true }
+)
 </script>
 
 <style>

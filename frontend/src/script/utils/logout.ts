@@ -1,4 +1,5 @@
 import { logout as logoutApi } from '@/api/users'
+import { useAlbumStore } from '@/store/albumStore'
 import { useConstStore } from '@/store/constStore'
 import { useRedirectionStore } from '@/store/redirectionStore'
 import { useSessionStore } from '@/store/sessionStore'
@@ -17,6 +18,10 @@ export const performLogout = async (
   const constStore = useConstStore('mainId')
   await constStore.loadThemeFor(null)
   applyVuetifyTheme(constStore.theme)
+
+  // The album tree is per-viewer (own + granted rows): drop it so the next
+  // session cannot see the previous user's albums before its own fetch.
+  useAlbumStore('mainId').clearAll()
 
   const tokenStore = useTokenStore('mainId')
   tokenStore.timestampToken = null
