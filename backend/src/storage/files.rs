@@ -179,7 +179,7 @@ fn clean_path(p: &Path) -> PathBuf {
     out
 }
 
-fn canonicalize_if_exists(p: &Path) -> PathBuf {
+pub(crate) fn canonicalize_if_exists(p: &Path) -> PathBuf {
     if let Ok(c) = std::fs::canonicalize(p) {
         return c;
     }
@@ -293,12 +293,16 @@ pub fn classify_path(canonical: &Path) -> PathClassification {
 }
 
 /// Whether `caller` may see the data at `path`: public paths are always
-/// visible, personal paths only to their owner, and the users root itself is
-/// never visible. Paths outside both roots are treated as public (legacy).
+/// visible, personal paths to their owner or to a grantee holding a live root
+/// or album grant, and the users root itself is never visible. Paths outside
+/// both roots are treated as public (legacy). Read-only: this does not widen
+/// [`write_gate`].
 pub fn visible_to(caller: &str, path: &Path) -> bool {
     match classify_path(path) {
         PathClassification::Public | PathClassification::Outside => true,
-        PathClassification::Personal { owner } => owner == caller,
+        PathClassification::Personal { owner } => {
+            owner == caller || crate::storage::grants::can_read_personal_path(caller, &owner, path)
+        }
         PathClassification::UsersRoot => false,
     }
 }
@@ -781,5 +785,184 @@ mod tests {
                 .expect("lock");
             c.users_home = None;
         }
+    }
+
+    /// Shared setup for grant-aware `visible_to` checks: fresh roots, three
+    /// users, and a personal root grant from alice to bob.
+    fn setup_grant() -> PathBuf {
+        let _client = crate::tests::bootstrap::setup_image_home();
+        let users_home = crate::tests::share_ownership::enable_users_home();
+        for user in ["alice", "bob", "carol"] {
+            crate::tests::bootstrap::seed(user, false, None);
+        }
+        let grant = crate::model::personal_grant::PersonalGrant {
+            grantor: "alice".to_string(),
+            grantee: "bob".to_string(),
+            subject: crate::model::personal_grant::GrantSubject::Root,
+            permission: crate::model::personal_grant::GrantPermission::Read,
+        };
+        crate::storage::grants::create_grant(&grant).expect("root grant");
+        users_home
+    }
+
+    fn disable_users_home() {
+        let mut c = crate::model::config::APP_CONFIG
+            .get()
+            .expect("cfg")
+            .write()
+            .expect("lock");
+        c.users_home = None;
+    }
+
+    #[test]
+    fn visible_to_root_grant_covers_personal_tree_only() {
+        let _g = crate::tests::bootstrap::lock();
+        let users_home = setup_grant();
+        let alice_dir = users_home.join("alice");
+        let alice_file = alice_dir.join("photo.jpg");
+        let public_file = get_resolved_image_home()
+            .expect("image home")
+            .join("public.jpg");
+
+        assert!(
+            visible_to("bob", &alice_file),
+            "root grant must cover files"
+        );
+        assert!(visible_to("bob", &alice_dir), "root grant covers its root");
+        assert!(
+            !visible_to("bob", &users_home),
+            "users root is never visible, even to a grantee"
+        );
+        assert!(
+            !visible_to("carol", &alice_file),
+            "non-grantee stays denied"
+        );
+        assert!(visible_to("bob", &public_file), "public unchanged");
+        assert!(
+            visible_to("bob", Path::new("/nowhere/outside.jpg")),
+            "outside unchanged"
+        );
+
+        crate::storage::grants::revoke_grant(
+            "alice",
+            "bob",
+            &crate::model::personal_grant::GrantSubject::Root,
+        )
+        .expect("revoke root grant");
+        assert!(!visible_to("bob", &alice_file), "revoke closes access");
+        disable_users_home();
+    }
+
+    #[test]
+    fn visible_to_album_grant_covers_dir_and_descendants_only() {
+        let _g = crate::tests::bootstrap::lock();
+        let users_home = setup_grant();
+        let alice_dir = users_home.join("alice");
+        let granted_dir = alice_dir.join("holiday");
+        let sibling_dir = alice_dir.join("other");
+        std::fs::create_dir_all(&granted_dir).expect("granted dir");
+        std::fs::create_dir_all(&sibling_dir).expect("sibling dir");
+        let album_id = crate::process::dir_album::get_or_create_dir_album(granted_dir.clone())
+            .expect("dir album")
+            .to_string();
+        // Drop the root grant: only the album grant remains.
+        crate::storage::grants::revoke_grant(
+            "alice",
+            "bob",
+            &crate::model::personal_grant::GrantSubject::Root,
+        )
+        .expect("revoke root grant");
+        let album_grant = crate::model::personal_grant::PersonalGrant {
+            grantor: "alice".to_string(),
+            grantee: "bob".to_string(),
+            subject: crate::model::personal_grant::GrantSubject::Album(album_id.clone()),
+            permission: crate::model::personal_grant::GrantPermission::Read,
+        };
+        crate::storage::grants::create_grant(&album_grant).expect("album grant");
+
+        assert!(visible_to("bob", &granted_dir), "album dir visible");
+        assert!(
+            visible_to("bob", &granted_dir.join("nested").join("x.jpg")),
+            "descendants visible"
+        );
+        assert!(
+            !visible_to("bob", &sibling_dir.join("y.jpg")),
+            "sibling outside album stays denied"
+        );
+        assert!(
+            !visible_to("bob", &alice_dir.join("root.jpg")),
+            "personal root outside album stays denied"
+        );
+        assert!(!visible_to("carol", &granted_dir), "non-grantee denied");
+
+        crate::storage::grants::revoke_grant(
+            "alice",
+            "bob",
+            &crate::model::personal_grant::GrantSubject::Album(album_id),
+        )
+        .expect("revoke album grant");
+        assert!(!visible_to("bob", &granted_dir), "revoke closes album");
+        disable_users_home();
+    }
+
+    #[test]
+    fn visible_to_overlap_is_union_and_revoke_is_subject_scoped() {
+        let _g = crate::tests::bootstrap::lock();
+        let users_home = setup_grant();
+        let granted_dir = users_home.join("alice").join("shared");
+        let sibling_dir = users_home.join("alice").join("private");
+        std::fs::create_dir_all(&granted_dir).expect("granted dir");
+        std::fs::create_dir_all(&sibling_dir).expect("sibling dir");
+        let album_id = crate::process::dir_album::get_or_create_dir_album(granted_dir.clone())
+            .expect("dir album")
+            .to_string();
+        let album_grant = crate::model::personal_grant::PersonalGrant {
+            grantor: "alice".to_string(),
+            grantee: "bob".to_string(),
+            subject: crate::model::personal_grant::GrantSubject::Album(album_id.clone()),
+            permission: crate::model::personal_grant::GrantPermission::Read,
+        };
+        crate::storage::grants::create_grant(&album_grant).expect("album grant");
+
+        let path = granted_dir.join("x.jpg");
+        assert!(visible_to("bob", &path), "both grants cover the path");
+
+        // Revoking the root leaves the sub-album grant live, but nothing else.
+        crate::storage::grants::revoke_grant(
+            "alice",
+            "bob",
+            &crate::model::personal_grant::GrantSubject::Root,
+        )
+        .expect("revoke root grant");
+        assert!(visible_to("bob", &path), "album grant survives root revoke");
+        assert!(
+            !visible_to("bob", &sibling_dir.join("y.jpg")),
+            "root revoke closes the rest of the tree"
+        );
+
+        // Revoking the album does not resurrect the root.
+        crate::storage::grants::revoke_grant(
+            "alice",
+            "bob",
+            &crate::model::personal_grant::GrantSubject::Album(album_id),
+        )
+        .expect("revoke album grant");
+        assert!(!visible_to("bob", &path), "both grants are gone");
+        disable_users_home();
+    }
+
+    #[test]
+    fn grantee_write_is_still_denied_by_write_gate() {
+        let _g = crate::tests::bootstrap::lock();
+        let users_home = setup_grant();
+        let alice_file = users_home.join("alice").join("photo.jpg");
+
+        assert!(visible_to("bob", &alice_file), "read grant is live");
+        assert_eq!(
+            write_gate("bob", Some(&alice_file), None),
+            Err(WriteDenial::NotOwner),
+            "read-only grant must never permit writes"
+        );
+        disable_users_home();
     }
 }

@@ -203,6 +203,19 @@ pub const INVITES: TableDefinition<&str, &str> = TableDefinition::new("invites")
 /// revokes. Runtime state, not identity.
 pub const REVOCATIONS: TableDefinition<&str, &str> = TableDefinition::new("revocations");
 
+/// Maps a length-prefixed `(grantee, grantor, subject)` key → JSON-serialized
+/// [`crate::model::personal_grant::PersonalGrant`]. The key starts with the
+/// grantee so a prefix scan lists one grantee's grants; no filesystem paths
+/// are stored. Key text is distinct from the other tables in this database.
+pub const PERSONAL_GRANTS: TableDefinition<&str, &str> = TableDefinition::new("personal_grants_v1");
+
+/// Maps `grantee` → `grantsRevision`. Absent means 0. The counter is bumped
+/// in the same write transaction as any grant create/revoke/prune affecting
+/// that grantee, so a snapshot can detect revoked grants. Read by the
+/// prefetch/token path from I2 on; until then only tests exercise it.
+#[allow(dead_code)]
+pub const GRANTS_REVISION: TableDefinition<&str, u64> = TableDefinition::new("grants_revision_v1");
+
 /// Whether `caller` may see a share in an album listing: the creator's own
 /// shares, plus every share when `caller` is an admin. Non-admin callers
 /// never see another user's shares.

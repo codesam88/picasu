@@ -20,10 +20,13 @@ mod auth_users;
 mod share_secrets;
 
 #[cfg(test)]
-mod share_ownership;
+pub(crate) mod share_ownership;
 
 #[cfg(test)]
 mod personal_reads;
+
+#[cfg(test)]
+mod personal_grants;
 
 #[cfg(test)]
 mod user_writes;
