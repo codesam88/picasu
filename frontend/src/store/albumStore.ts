@@ -4,6 +4,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useSessionStore } from '@/store/sessionStore'
 import { useConfigStore } from '@/store/configStore'
+import { groupGrantedByGrantor, type GrantorGroup } from '@/script/utils/grantGroups'
 import { z } from 'zod'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 
@@ -53,6 +54,12 @@ export const useAlbumStore = (isolationId: IsolationId) =>
         const personalEnabled = useConfigStore('mainId').config?.personalAlbumsEnabled === true
         if (currentUserId === null || !personalEnabled) return ['shared']
         return ['shared', 'personal']
+      },
+      /// Grant-held rows grouped by grantor for the shared-with-me section.
+      /// The timeline never merges these (excluded v1); the picker and the
+      /// Settings incoming list render them from here.
+      sharedWithMe(): GrantorGroup[] {
+        return groupGrantedByGrantor(this.albums.values())
       }
     }
   })()

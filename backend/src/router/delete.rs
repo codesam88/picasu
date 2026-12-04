@@ -2,7 +2,13 @@
 use rocket::Route;
 
 pub fn generate_delete_routes() -> Vec<Route> {
-    routes![delete_data, delete_invite, delete_user_handler]
+    routes![
+        delete_data,
+        delete_invite,
+        delete_grant,
+        delete_admin_grant,
+        delete_user_handler
+    ]
 }
 
 // src/router/delete/delete_data.rs
@@ -533,6 +539,123 @@ pub fn delete_invite(
             ErrorKind::NotFound,
             format!("unknown invite: {invite_id}"),
         ));
+    }
+    Ok(())
+}
+
+/// Body for `DELETE /delete/grants`: the grantee and subject of the
+/// caller's own grant to revoke. There is no `grantor` field — revocation is
+/// caller-keyed, so only the caller's own row can match.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevokeGrantRequest {
+    pub grantee: String,
+    pub subject: crate::router::post::create_grant::GrantSubjectRequest,
+}
+
+/// Revoke one of the caller's own grants.
+///
+/// Caller-keyed: only a row issued by the session caller can match, so a
+/// non-grantor (or a nonexistent row) answers the same 404 — no oracle about
+/// other users' grants. A successful revoke bumps the grantee's
+/// `grantsRevision`, killing their next prefetch and outstanding snapshots.
+///
+/// Errors: 400 invalid `grantee` — 401 missing or invalid credentials —
+/// 404 no such grant of the caller — 405 read-only mode — 500 storage
+/// failure.
+#[utoipa::path(
+        tag = "auth",
+        request_body = RevokeGrantRequest,
+        security(("cookie_jwt" = [])),
+        extensions(("x-picasu-auth" = json!({
+            "guards": ["GuardUser", "GuardMutate"],
+            "credentials": ["session"],
+            "admin": "any",
+            "shareScope": "n-a",
+            "effects": ["write"],
+            "invariants": ["AUTH-12"]
+        }))),
+        responses(
+            (status = 200, description = "Grant revoked"),
+            (status = 400, description = "Invalid input"),
+            (status = 422, description = "Unprocessable entity"),
+            (status = 401, response = Unauthorized),
+            (status = 403, description = "Forbidden"),
+            (status = 404, description = "No such grant of the caller"),
+            (status = 405, description = "Read-only mode"),
+            (status = 500, description = "Internal error"),
+        )
+    )
+]
+#[delete("/delete/grants", format = "json", data = "<body>")]
+pub fn delete_grant(
+    auth: GuardResult<GuardUser>,
+    mutation: GuardResult<GuardMutate>,
+    body: Json<RevokeGrantRequest>,
+) -> AppResult<()> {
+    let GuardUser { claims } = auth?;
+    let _ = mutation?;
+    let (caller, _) = crate::router::put::users_password::caller_identity(&claims);
+    let req = body.into_inner();
+    if !crate::storage::grants::revoke_grant(&caller, &req.grantee, &req.subject.into())? {
+        return Err(AppError::new(ErrorKind::NotFound, "Grant not found"));
+    }
+    Ok(())
+}
+
+/// Body for `DELETE /delete/admin/grants`: the full grant key. Admins may
+/// remove any row (cleanup for disabled grantors); v1 grants carry no
+/// adjustable permission, so delete is the only remediation.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AdminDeleteGrantRequest {
+    pub grantor: String,
+    pub grantee: String,
+    pub subject: crate::router::post::create_grant::GrantSubjectRequest,
+}
+
+/// Delete any grant (admin cleanup).
+///
+/// Admin-only: a non-admin, share, or missing credential is denied at
+/// dispatch with 401.
+///
+/// Errors: 400 invalid ids — 401 missing or invalid credentials, non-admin
+/// caller, or share credentials — 404 no such grant — 405 read-only mode —
+/// 500 storage failure.
+#[utoipa::path(
+        tag = "auth",
+        request_body = AdminDeleteGrantRequest,
+        security(("cookie_jwt" = [])),
+        extensions(("x-picasu-auth" = json!({
+            "guards": ["GuardAdmin", "GuardMutate"],
+            "credentials": ["session"],
+            "admin": "admin",
+            "shareScope": "n-a",
+            "effects": ["manage"],
+            "invariants": ["AUTH-11", "AUTH-12"]
+        }))),
+        responses(
+            (status = 200, description = "Grant deleted"),
+            (status = 400, description = "Invalid input"),
+            (status = 422, description = "Unprocessable entity"),
+            (status = 401, response = Unauthorized),
+            (status = 404, description = "No such grant"),
+            (status = 405, description = "Read-only mode"),
+            (status = 500, description = "Internal error"),
+        )
+    )
+]
+#[delete("/delete/admin/grants", format = "json", data = "<body>")]
+pub fn delete_admin_grant(
+    auth: GuardResult<GuardAdmin>,
+    mutation: GuardResult<GuardMutate>,
+    body: Json<AdminDeleteGrantRequest>,
+) -> AppResult<()> {
+    let _ = auth?;
+    let _ = mutation?;
+    let req = body.into_inner();
+    if !crate::storage::grants::revoke_grant(&req.grantor, &req.grantee, &req.subject.into())? {
+        return Err(AppError::new(ErrorKind::NotFound, "Grant not found"));
     }
     Ok(())
 }

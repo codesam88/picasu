@@ -227,6 +227,10 @@ const props = defineProps({
   action: { type: String, default: 'Move' },
   conflictMode: { type: String as () => 'shown' | 'hidden', default: 'shown' },
   mode: { type: String as () => 'assign' | 'select', default: 'assign' },
+  // Grant-subject picking: a granted row is never a valid grant subject
+  // (re-share) — the submit is refused with a message instead. Only set by
+  // the grant management view; other select-mode callers are unaffected.
+  forbidGranted: { type: Boolean, default: false },
   modelValue: { type: Boolean, default: true }
 })
 
@@ -636,12 +640,28 @@ function hasNestedAlbumSelection(indices: number[]): boolean {
 
 async function handleSubmit() {
   if (props.mode === 'select' || props.action === 'Select') {
+    if (props.forbidGranted && selectedAlbumId.value !== null) {
+      const info = albumStore.albums.get(selectedAlbumId.value)
+      if (info?.grantedBy != null) {
+        messageStore.error(
+          'Granted albums cannot be re-shared. Only your own albums can be shared.'
+        )
+        return
+      }
+    }
     emit('select', selectedAlbumId.value)
     cancel()
     return
   }
 
   if (selectedAlbumId.value === null) return
+
+  // A granted row is never a valid move destination: it lives in another
+  // user's tree, so refuse with a message instead of a server round-trip.
+  if (albumStore.albums.get(selectedAlbumId.value)?.grantedBy != null) {
+    messageStore.error('Cannot move into an album shared with you. Choose one of your own albums.')
+    return
+  }
 
   const indices = [...collectionStore.editModeCollection]
   if (modalStore.assignAlbumBatch && hasNestedAlbumSelection(indices)) {

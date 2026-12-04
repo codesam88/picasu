@@ -57,6 +57,27 @@
         ],
         "type": "object"
       },
+      "AdminDeleteGrantRequest": {
+        "additionalProperties": false,
+        "description": "Body for `DELETE /delete/admin/grants`: the full grant key. Admins may\nremove any row (cleanup for disabled grantors); v1 grants carry no\nadjustable permission, so delete is the only remediation.",
+        "properties": {
+          "grantee": {
+            "type": "string"
+          },
+          "grantor": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/GrantSubjectRequest"
+          }
+        },
+        "required": [
+          "grantor",
+          "grantee",
+          "subject"
+        ],
+        "type": "object"
+      },
       "AlbumIndexState": {
         "enum": [
           "idle",
@@ -530,6 +551,23 @@
         ],
         "type": "object"
       },
+      "CreateGrantRequest": {
+        "additionalProperties": false,
+        "description": "Body for `POST /post/grants`. There is deliberately no `grantor` field:\nthe grantor is always the session caller (creation requires\ncaller == grantor), so a caller cannot mint a grant on another user's\ntree. A body naming `grantor` is rejected by `deny_unknown_fields`.",
+        "properties": {
+          "grantee": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/GrantSubjectRequest"
+          }
+        },
+        "required": [
+          "grantee",
+          "subject"
+        ],
+        "type": "object"
+      },
       "CreateInviteRequest": {
         "description": "Body for `POST /post/invites`.",
         "properties": {
@@ -837,6 +875,72 @@
           "is_default"
         ],
         "type": "object"
+      },
+      "GrantPermission": {
+        "description": "Access a grant conveys. V1 has exactly one value; a stored write\npermission cannot be decoded, so it cannot be created or revived.",
+        "enum": [
+          "read"
+        ],
+        "type": "string"
+      },
+      "GrantSubject": {
+        "description": "What a grant covers. `Album` carries the stable dir-album id, never a path.",
+        "oneOf": [
+          {
+            "enum": [
+              "root"
+            ],
+            "type": "string"
+          },
+          {
+            "properties": {
+              "album": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "album"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "GrantSubjectRequest": {
+        "description": "Wire form of a grant subject: `{ \"type\": \"root\" }` for the grantor's\nwhole personal tree, or `{ \"type\": \"album\", \"albumId\": \"<id>\" }` for one\npersonal sub-album. V1 carries no expiry, password, or group flags.",
+        "oneOf": [
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "root"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "albumId": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "album"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "albumId",
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "IndexAlbumRequest": {
         "properties": {
@@ -1156,6 +1260,30 @@
         },
         "type": "object"
       },
+      "PersonalGrant": {
+        "description": "A durable read permission from `grantor` to `grantee`.",
+        "properties": {
+          "grantee": {
+            "type": "string"
+          },
+          "grantor": {
+            "type": "string"
+          },
+          "permission": {
+            "$ref": "#/components/schemas/GrantPermission"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/GrantSubject"
+          }
+        },
+        "required": [
+          "grantor",
+          "grantee",
+          "subject",
+          "permission"
+        ],
+        "type": "object"
+      },
       "Prefetch": {
         "properties": {
           "dataLength": {
@@ -1291,6 +1419,23 @@
         "required": [
           "share",
           "albumId"
+        ],
+        "type": "object"
+      },
+      "RevokeGrantRequest": {
+        "additionalProperties": false,
+        "description": "Body for `DELETE /delete/grants`: the grantee and subject of the\ncaller's own grant to revoke. There is no `grantor` field — revocation is\ncaller-keyed, so only the caller's own row can match.",
+        "properties": {
+          "grantee": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/GrantSubjectRequest"
+          }
+        },
+        "required": [
+          "grantee",
+          "subject"
         ],
         "type": "object"
       },
@@ -1896,6 +2041,72 @@
         ]
       }
     },
+    "/delete/admin/grants": {
+      "delete": {
+        "description": "Admin-only: a non-admin, share, or missing credential is denied at\ndispatch with 401.\n\nErrors: 400 invalid ids — 401 missing or invalid credentials, non-admin\ncaller, or share credentials — 404 no such grant — 405 read-only mode —\n500 storage failure.",
+        "operationId": "delete_admin_grant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminDeleteGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Grant deleted"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such grant"
+          },
+          "405": {
+            "description": "Read-only mode"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "Delete any grant (admin cleanup).",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "admin",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "manage"
+          ],
+          "guards": [
+            "GuardAdmin",
+            "GuardMutate"
+          ],
+          "invariants": [
+            "AUTH-11",
+            "AUTH-12"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
     "/delete/delete-data": {
       "delete": {
         "description": "`assetIds` are resolved by asset ID; each entry's file and `.xmp` sidecar\nare removed from disk and its metadata row is dropped. Album aggregates are\nmaintained by deltas.\n\nCorner cases: An empty `assetIds` is a 400. IDs are processed in order, so\na malformed or unresolvable ID aborts the request part-way and files\nalready removed by earlier entries stay deleted. Deleting an album also\nremoves every descendant asset, sidecar and directory below it, and a\ncompressed thumbnail is kept while another asset still references the same\ncontent hash.\n\nErrors: 400 empty `assetIds`, or an ID that exceeds 64 bytes — 401 missing\nor invalid credentials — 404 an ID names no asset — 405 read-only mode —\n500 storage failure.",
@@ -1944,6 +2155,74 @@
         "summary": "Delete the listed assets: files, sidecars and metadata rows are removed.",
         "tags": [
           "assets"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "write"
+          ],
+          "guards": [
+            "GuardUser",
+            "GuardMutate"
+          ],
+          "invariants": [
+            "AUTH-12"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/delete/grants": {
+      "delete": {
+        "description": "Caller-keyed: only a row issued by the session caller can match, so a\nnon-grantor (or a nonexistent row) answers the same 404 — no oracle about\nother users' grants. A successful revoke bumps the grantee's\n`grantsRevision`, killing their next prefetch and outstanding snapshots.\n\nErrors: 400 invalid `grantee` — 401 missing or invalid credentials —\n404 no such grant of the caller — 405 read-only mode — 500 storage\nfailure.",
+        "operationId": "delete_grant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Grant revoked"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "No such grant of the caller"
+          },
+          "405": {
+            "description": "Read-only mode"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "Revoke one of the caller's own grants.",
+        "tags": [
+          "auth"
         ],
         "x-picasu-auth": {
           "admin": "any",
@@ -2193,6 +2472,58 @@
         "summary": "Export the runtime-tier configuration as a versioned envelope.",
         "tags": [
           "config"
+        ],
+        "x-picasu-auth": {
+          "admin": "admin",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardAdmin"
+          ],
+          "invariants": [
+            "AUTH-11"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/get/admin/grants": {
+      "get": {
+        "description": "Admin-only: a non-admin, share, or missing credential is denied at\ndispatch with 401.\n\nErrors: 401 missing or invalid credentials, non-admin caller, or share\ncredentials — 500 storage failure.",
+        "operationId": "list_all_grants_handler",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "All grants"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "List every grant (admin cleanup view, e.g. for disabled grantors).",
+        "tags": [
+          "auth"
         ],
         "x-picasu-auth": {
           "admin": "admin",
@@ -2702,6 +3033,116 @@
             "GuardUser"
           ],
           "invariants": [],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/get/grants/incoming": {
+      "get": {
+        "description": "Errors: 401 missing or invalid credentials — 500 storage failure.",
+        "operationId": "list_incoming_grants",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Grants held by the caller"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "List the grants the caller holds (incoming).",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardUser"
+          ],
+          "invariants": [
+            "AUTH-17"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/get/grants/outgoing": {
+      "get": {
+        "description": "Errors: 401 missing or invalid credentials — 500 storage failure.",
+        "operationId": "list_outgoing_grants",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Grants issued by the caller"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "List the grants the caller issued (outgoing).",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardUser"
+          ],
+          "invariants": [
+            "AUTH-17"
+          ],
           "shareScope": "n-a"
         }
       }
@@ -3897,6 +4338,81 @@
           ],
           "invariants": [
             "AUTH-11",
+            "AUTH-12"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/post/grants": {
+      "post": {
+        "description": "The grantor is the session caller; the subject must resolve inside the\ncaller's own personal space (a root grant covers the caller's tree, an\nalbum grant must name the caller's personal album). A duplicate grant is\nan idempotent 200 with no revision bump.\n\nErrors: 400 self-grant or invalid `grantee` — 401 missing or invalid\ncredentials — 404 unknown `grantee`, missing album, or an album outside\nthe caller's personal tree (no oracle) — 405 read-only mode — 500\nstorage failure.",
+        "operationId": "create_grant_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalGrant"
+                }
+              }
+            },
+            "description": "Grant created (or already present)"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Unknown grantee or album outside the caller's tree"
+          },
+          "405": {
+            "description": "Read-only mode"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "Grant the caller-owned personal subject to `grantee` (read-only, v1).",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "write"
+          ],
+          "guards": [
+            "GuardUser",
+            "GuardMutate"
+          ],
+          "invariants": [
             "AUTH-12"
           ],
           "shareScope": "n-a"

@@ -45,4 +45,24 @@ describe('fetchAlbums foreign-row filter', () => {
     expect(store.albums.get('granted')?.grantedBy).toBe('alice')
     expect(store.albums.has('ungranted')).toBe(false)
   })
+
+  test('sharedWithMe groups granted rows by grantor, omitting own rows', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      data: [
+        row('own', 'bob'),
+        row('a1', 'alice', 'alice'),
+        row('a2', 'alice', 'alice'),
+        row('c1', 'carol', 'carol')
+      ]
+    })
+
+    const store = useAlbumStore('mainId')
+    await store.fetchAlbums()
+
+    const groups = store.sharedWithMe
+    expect(groups.map((g) => g.grantor)).toEqual(['alice', 'carol'])
+    expect(groups[0]?.albums.map((a) => a.albumId).sort()).toEqual(['a1', 'a2'])
+    expect(groups[1]?.albums.map((a) => a.albumId)).toEqual(['c1'])
+  })
 })

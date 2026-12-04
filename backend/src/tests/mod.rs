@@ -29,6 +29,9 @@ mod personal_reads;
 mod personal_grants;
 
 #[cfg(test)]
+mod personal_grant_routes;
+
+#[cfg(test)]
 mod user_writes;
 
 #[cfg(test)]

@@ -46,6 +46,41 @@
   {
     "method": "DELETE",
     "modeled": true,
+    "operationId": "delete_admin_grant",
+    "path": "/delete/admin/grants",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "admin",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "manage"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardAdmin",
+        "GuardMutate"
+      ],
+      "invariants": [
+        "AUTH-11",
+        "AUTH-12"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "DELETE",
+    "modeled": true,
     "operationId": "delete_data",
     "path": "/delete/delete-data",
     "security": [
@@ -55,6 +90,40 @@
     ],
     "tags": [
       "assets"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "write"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser",
+        "GuardMutate"
+      ],
+      "invariants": [
+        "AUTH-12"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "DELETE",
+    "modeled": true,
+    "operationId": "delete_grant",
+    "path": "/delete/grants",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
     ],
     "x-picasu-auth": {
       "admin": "any",
@@ -204,6 +273,39 @@
     ],
     "tags": [
       "config"
+    ],
+    "x-picasu-auth": {
+      "admin": "admin",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardAdmin"
+      ],
+      "invariants": [
+        "AUTH-11"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "list_all_grants_handler",
+    "path": "/get/admin/grants",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
     ],
     "x-picasu-auth": {
       "admin": "admin",
@@ -485,6 +587,72 @@
         "GuardUser"
       ],
       "invariants": [],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "list_incoming_grants",
+    "path": "/get/grants/incoming",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser"
+      ],
+      "invariants": [
+        "AUTH-17"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "list_outgoing_grants",
+    "path": "/get/grants/outgoing",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser"
+      ],
+      "invariants": [
+        "AUTH-17"
+      ],
       "public": false,
       "shareScope": "n-a",
       "waivers": {}
@@ -1158,6 +1326,40 @@
       ],
       "invariants": [
         "AUTH-11",
+        "AUTH-12"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "POST",
+    "modeled": true,
+    "operationId": "create_grant_handler",
+    "path": "/post/grants",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "write"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser",
+        "GuardMutate"
+      ],
+      "invariants": [
         "AUTH-12"
       ],
       "public": false,
