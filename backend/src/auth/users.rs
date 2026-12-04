@@ -155,8 +155,10 @@ pub fn set_sharing_enabled(id: &str, enabled: bool) -> Result<()> {
 }
 
 /// Remove a user: the identity record (and its password hash) are dropped in
-/// one store write. Refuses with [`ErrorKind::Conflict`] when the deletion
-/// would leave zero admins — the same invariant as [`set_admin_role`].
+/// one store write, after the owned shares and identity-bound grants on
+/// either side of the account are cascaded. Refuses with
+/// [`ErrorKind::Conflict`] when the deletion would leave zero admins — the
+/// same invariant as [`set_admin_role`].
 ///
 /// Returns `Ok(())` on success and [`ErrorKind::NotFound`] when `id` names no
 /// user, [`ErrorKind::InvalidInput`] when `id` is invalid.
@@ -201,6 +203,13 @@ pub fn delete_user(id: &str) -> Result<(), AppError> {
     // this and the identity delete leaves no orphaned bearer behind and the
     // operation stays retryable.
     cascade_owned_shares(&target)?;
+
+    // Cascade identity-bound grants on either side of this account: rows it
+    // issued (grantor) and rows it holds (grantee) both go, with each
+    // surviving grantee bumped once per prune write. Like the share cascade
+    // this runs before the identity delete — pruning is idempotent, so a
+    // crash in between stays retryable.
+    crate::storage::grants::prune_grants_involving_user(&target)?;
 
     // Prune the now-empty personal album record if present.
     prune_personal_album(&target)?;

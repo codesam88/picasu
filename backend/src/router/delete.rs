@@ -147,6 +147,16 @@ pub async fn delete_data(
 pub(crate) fn cleanup_album_descendants(
     abstract_data_to_remove: &[AbstractData],
 ) -> Result<(), AppError> {
+    // Every album id whose directory tree this delete removes: the listed
+    // albums plus each dir-album below them. Grant subjects are keyed on
+    // these ids, so the set is collected before records are evicted.
+    let mut deleted_album_ids: Vec<ArrayString<64>> = Vec::new();
+    // Owners whose whole personal tree this delete removes. A deleted
+    // personal root ends the scope every root grant of that owner covers, so
+    // those grantors' root subjects are pruned alongside the album subjects.
+    // Collected before any removal, while the directories still exist.
+    let mut deleted_root_owners: Vec<String> = Vec::new();
+
     // Drop membership rows for any album being deleted, and detach any remaining
     // members, all in one write transaction.
     {
@@ -205,7 +215,20 @@ pub(crate) fn cleanup_album_descendants(
             if alb.metadata.dir_path.is_empty() {
                 continue;
             }
+            deleted_album_ids.push(alb.object.id);
             let dir_path = Path::new(&alb.metadata.dir_path);
+            // A directory equal to its owner's personal root ends the scope
+            // of that owner's root grants. Descendant albums can never match
+            // (they sit strictly below the root), so this only fires for a
+            // deleted personal tree itself.
+            if let crate::storage::files::PathClassification::Personal { owner } =
+                crate::storage::files::classify_path(dir_path)
+                && let Ok(home) = crate::storage::files::users_dir_for(&owner)
+                && crate::storage::files::canonicalize_if_exists(&home)
+                    == crate::storage::files::canonicalize_if_exists(dir_path)
+            {
+                deleted_root_owners.push(owner);
+            }
 
             // Find and remove all descendant assets.
             let descendants =
@@ -239,6 +262,7 @@ pub(crate) fn cleanup_album_descendants(
 
                 // Evict child album caches.
                 if desc.kind == crate::model::asset::AssetKind::Album {
+                    deleted_album_ids.push(desc.asset_id);
                     evict_dir_album(Path::new(&desc.path));
                 }
             }
@@ -258,6 +282,27 @@ pub(crate) fn cleanup_album_descendants(
             // Remove the directory tree itself.
             let _ = std::fs::remove_dir_all(dir_path);
         }
+    }
+
+    // Every directory tree is gone; drop the grants whose subjects were
+    // deleted. The row key starts with the grantee, so the grantors come from
+    // the rows that still exist for each subject. This runs only after the
+    // filesystem removals are durable: a crash in between leaves a stale row
+    // that fails closed on resolve, because the album id no longer resolves to
+    // a grantor-personal directory. The prune deletes grant rows only, never
+    // files.
+    for album_id in &deleted_album_ids {
+        let subject = crate::model::personal_grant::GrantSubject::Album(album_id.to_string());
+        for grantor in crate::storage::grants::grantors_for_subject(&subject)? {
+            crate::storage::grants::prune_grants_for_subject(&grantor, &subject)?;
+        }
+    }
+    // A deleted personal tree ends its owner's root scope: without this, the
+    // root grant rows would survive the scope they cover and silently revive
+    // if the directory were ever recreated and rescanned.
+    for owner in &deleted_root_owners {
+        let subject = crate::model::personal_grant::GrantSubject::Root;
+        crate::storage::grants::prune_grants_for_subject(owner, &subject)?;
     }
     Ok(())
 }
