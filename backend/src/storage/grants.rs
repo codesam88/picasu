@@ -410,6 +410,24 @@ pub fn list_all_grants() -> Result<Vec<PersonalGrant>, AppError> {
     Ok(out)
 }
 
+/// The distinct grantors holding a row for `subject`. The row key starts
+/// with the grantee, so a subject cannot be looked up directly: lifecycle
+/// paths that prune by subject (permanent delete, out-of-scope move) derive
+/// the grantor set from the rows that exist, then call
+/// [`prune_grants_for_subject`] per grantor.
+///
+/// # Errors
+/// Returns `Database`/`Serialization` for storage failures.
+pub fn grantors_for_subject(subject: &GrantSubject) -> Result<BTreeSet<String>, AppError> {
+    let mut grantors = BTreeSet::new();
+    for grant in list_all_grants()? {
+        if &grant.subject == subject {
+            grantors.insert(grant.grantor);
+        }
+    }
+    Ok(grantors)
+}
+
 /// Whether `caller` has a live grant from `owner` covering `path`. Both a
 /// root grant and any album grant for the current resolved directory work;
 /// a moved/out-of-scope album no longer covers its old or new path.
