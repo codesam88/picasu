@@ -18,10 +18,12 @@
     <div class="album-picker-root d-flex flex-column flex-grow-1 min-h-0">
       <!-- Rigid header zone: tabs and search keep their intrinsic height no
            matter how tall the tree gets, so only .album-list-container below
-           may consume space. -->
+           may consume space. The tab bar is hidden when the scope locks the
+           picker to a single root. -->
       <div class="album-picker-header d-flex flex-column">
         <!-- Tabs -->
         <v-tabs
+          v-if="props.scope === 'all'"
           v-model="activeTab"
           color="primary"
           density="compact"
@@ -50,7 +52,7 @@
       <!-- Scroll region -->
       <div class="album-list-container mx-4 mb-2">
         <v-window v-model="activeTab">
-          <v-window-item value="global">
+          <v-window-item v-if="props.scope === 'all'" value="global">
             <v-treeview
               v-model:opened="opened"
               v-model:selected="selectedIds"
@@ -231,6 +233,10 @@ const props = defineProps({
   // (re-share) — the submit is refused with a message instead. Only set by
   // the grant management view; other select-mode callers are unaffected.
   forbidGranted: { type: Boolean, default: false },
+  // Root scope of the tree. `own-personal` locks the picker to the caller's
+  // own personal root ("My Albums"): no tab bar, no other users' roots.
+  // Only the grant-subject picker uses this; every other caller shows all.
+  scope: { type: String as () => 'all' | 'own-personal', default: 'all' },
   modelValue: { type: Boolean, default: true }
 })
 
@@ -381,6 +387,9 @@ const personalItems = computed<PickerItem[]>(() => {
   for (const [id, info] of albums) {
     if (roots.has(id)) continue
     if (info.root !== 'personal') continue
+    // Grant-subject scope: only the caller's own tree is shareable, so
+    // other users' roots never render in this mode.
+    if (props.scope === 'own-personal' && info.owner !== currentUserId.value) continue
     const parent = info.parentAlbumId ?? null
     const isTop = parent === null || !albums.has(parent) || roots.has(parent)
     if (!isTop) continue
@@ -476,6 +485,11 @@ function pathToAlbum(albumId: string): string[] {
 }
 
 function initOpened() {
+  if (props.scope === 'own-personal') {
+    activeTab.value = 'personal'
+    opened.value = expandFirstLevelOfRoots(['root:personal'])
+    return
+  }
   if (props.mode === 'select') {
     activeTab.value = 'global'
     opened.value = expandFirstLevelOfRoots(['root:shared'])
