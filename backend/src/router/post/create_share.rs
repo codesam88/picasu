@@ -9,7 +9,7 @@ use crate::router::auth::GuardMutate;
 use crate::router::auth::GuardUser;
 use crate::router::put::users_password::caller_identity;
 use crate::storage::db::TREE;
-use crate::storage::files::visible_to;
+use crate::storage::files::share_mintable_to;
 use crate::{router::GuardResult, storage::db::METADATA_TABLE};
 
 use arrayvec::ArrayString;
@@ -106,10 +106,10 @@ pub async fn create_share(
     }
     let create_share_inner = create_share.into_inner();
     // Ownership check on the target album before any write: the album's
-    // directory must be visible to the caller (public or own personal).
+    // directory must be manageable by the caller (own personal or public).
     let album_dir = get_dir_path_for_album(create_share_inner.album_id)
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Album not found"))?;
-    if !visible_to(&creator, &album_dir) {
+    if !share_mintable_to(&creator, &album_dir) {
         return Err(AppError::new(ErrorKind::NotFound, "Album not found"));
     }
     let creator_for_task = creator.clone();

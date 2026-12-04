@@ -8,6 +8,8 @@ use rocket::http::{ContentType, Header, Status};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
+use crate::storage::grants::create_grant;
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home};
 use crate::tests::fixtures::authz::create_album;
 
@@ -952,4 +954,179 @@ fn d53_disabled_sharing_denies_like_dead_share() {
         .header(ContentType::JSON)
         .dispatch();
     assert_eq!(resp.status(), Status::Unauthorized);
+}
+
+// ── I3: share management is owner-only on personal albums ──────────────
+
+/// Owner's personal album holding one live share, a root grant to
+/// `grantee`, and a third user with no grant as the no-oracle control.
+/// Returns `(client, album_id, fingerprint)`.
+fn granted_personal_album(grantee: &str) -> (rocket::local::blocking::Client, String, String) {
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    seed("grant-owner", false, None);
+    seed(grantee, false, None);
+    seed("grant-stranger", false, None);
+    let album_id = personal_album_id(&users_home, "grant-owner");
+    let (_link, fingerprint) = create_share_as(&client, "grant-owner", false, &album_id);
+    assert!(
+        create_grant(&PersonalGrant {
+            grantor: "grant-owner".to_string(),
+            grantee: grantee.to_string(),
+            subject: GrantSubject::Root,
+            permission: GrantPermission::Read,
+        })
+        .expect("root grant"),
+        "the root grant must be created"
+    );
+    // Precondition: the grant really is live on the read path, so any 404
+    // below comes from the share-management gate, not a dead grant.
+    assert!(
+        crate::storage::files::visible_to(grantee, &users_home.join("grant-owner")),
+        "the grantee must pass visible_to on the granted album"
+    );
+    (client, album_id, fingerprint)
+}
+
+/// A live read grant must not change any share-management response: the
+/// grantee's answer has to be byte-identical to a caller holding no grant
+/// (the invisible-album 404), so existence of the album or of shares on it
+/// is never leaked through the grant.
+#[test]
+fn grantee_create_share_on_foreign_personal_is_404() {
+    let _guard = lock();
+    let (client, album_id, fp) = granted_personal_album("grant-bob");
+
+    let stranger = client
+        .post("/post/create_share")
+        .cookie(cookie("grant-stranger", false))
+        .header(ContentType::JSON)
+        .body(share_body(&album_id).to_string())
+        .dispatch();
+    assert_eq!(stranger.status(), Status::NotFound, "no-grant control");
+
+    let grantee = client
+        .post("/post/create_share")
+        .cookie(cookie("grant-bob", false))
+        .header(ContentType::JSON)
+        .body(share_body(&album_id).to_string())
+        .dispatch();
+    assert_eq!(
+        grantee.status(),
+        Status::NotFound,
+        "a live read grant must not allow minting a share on a foreign personal album"
+    );
+    assert_eq!(
+        grantee.into_string().unwrap_or_default(),
+        stranger.into_string().unwrap_or_default(),
+        "no oracle: the grantee must be indistinguishable from a stranger"
+    );
+    assert_eq!(
+        listed_share_urls(&client, "grant-owner", false, &album_id),
+        vec![fp],
+        "the refused mint must not add a share"
+    );
+}
+
+#[test]
+fn grantee_edit_share_on_foreign_personal_is_404() {
+    let _guard = lock();
+    let (client, album_id, fp) = granted_personal_album("grant-bob");
+    let edit = json!({
+        "albumId": album_id,
+        "share": {
+            "url": fp,
+            "description": "hijack",
+            "password": null,
+            "showMetadata": true,
+            "showDownload": true,
+            "showUpload": false,
+            "exp": 0
+        }
+    });
+
+    let stranger = client
+        .put("/put/edit_share")
+        .cookie(cookie("grant-stranger", false))
+        .header(ContentType::JSON)
+        .body(edit.to_string())
+        .dispatch();
+    assert_eq!(stranger.status(), Status::NotFound, "no-grant control");
+
+    let grantee = client
+        .put("/put/edit_share")
+        .cookie(cookie("grant-bob", false))
+        .header(ContentType::JSON)
+        .body(edit.to_string())
+        .dispatch();
+    assert_eq!(
+        grantee.status(),
+        Status::NotFound,
+        "a live read grant must not allow editing a share on a foreign personal album"
+    );
+    assert_eq!(
+        grantee.into_string().unwrap_or_default(),
+        stranger.into_string().unwrap_or_default(),
+        "no oracle: the grantee must be indistinguishable from a stranger"
+    );
+}
+
+#[test]
+fn grantee_delete_share_on_foreign_personal_is_404() {
+    let _guard = lock();
+    let (client, album_id, fp) = granted_personal_album("grant-bob");
+    let delete = json!({ "albumId": album_id, "shareId": fp });
+
+    let stranger = client
+        .put("/put/delete_share")
+        .cookie(cookie("grant-stranger", false))
+        .header(ContentType::JSON)
+        .body(delete.to_string())
+        .dispatch();
+    assert_eq!(stranger.status(), Status::NotFound, "no-grant control");
+
+    let grantee = client
+        .put("/put/delete_share")
+        .cookie(cookie("grant-bob", false))
+        .header(ContentType::JSON)
+        .body(delete.to_string())
+        .dispatch();
+    assert_eq!(
+        grantee.status(),
+        Status::NotFound,
+        "a live read grant must not allow deleting a share on a foreign personal album"
+    );
+    assert_eq!(
+        grantee.into_string().unwrap_or_default(),
+        stranger.into_string().unwrap_or_default(),
+        "no oracle: the grantee must be indistinguishable from a stranger"
+    );
+}
+
+#[test]
+fn grantee_share_token_on_foreign_personal_is_404_no_oracle() {
+    let _guard = lock();
+    let (client, album_id, fp) = granted_personal_album("grant-bob");
+    let url = format!("/get/share/token?album_id={album_id}&fingerprint={fp}");
+
+    let stranger = client
+        .get(&url)
+        .cookie(cookie("grant-stranger", false))
+        .dispatch();
+    assert_eq!(stranger.status(), Status::NotFound, "no-grant control");
+
+    let grantee = client
+        .get(&url)
+        .cookie(cookie("grant-bob", false))
+        .dispatch();
+    assert_eq!(
+        grantee.status(),
+        Status::NotFound,
+        "a live read grant must not allow revealing a share token on a foreign personal album"
+    );
+    assert_eq!(
+        grantee.into_string().unwrap_or_default(),
+        stranger.into_string().unwrap_or_default(),
+        "no oracle: the grantee must be indistinguishable from a stranger"
+    );
 }

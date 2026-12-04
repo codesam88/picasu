@@ -8,7 +8,7 @@ use crate::router::auth::GuardUser;
 use crate::router::put::users_password::caller_identity;
 use crate::router::{AppResult, GuardResult};
 use crate::storage::db::{METADATA_TABLE, TREE};
-use crate::storage::files::visible_to;
+use crate::storage::files::share_mintable_to;
 use log::info;
 use rocket::get;
 use rocket::serde::json::Json;
@@ -23,7 +23,8 @@ pub struct ShareTokenReturn {
 
 /// Reveal the bearer token for one of an album's shares.
 ///
-/// The album must be visible to the caller (invisible albums answer 404,
+/// The album must be manageable by the caller — owned when personal,
+/// visible when public (invisible or foreign-personal albums answer 404,
 /// same no-oracle canon as the other share endpoints). The entry is then
 /// located by its non-secret fingerprint; the bearer is returned only when
 /// the entry's `created_by` equals the caller. Any other case — unknown
@@ -70,7 +71,7 @@ pub fn get_share_token(
         .map_err(|_| AppError::new(ErrorKind::NotFound, "Album not found"))?;
     let album_dir = get_dir_path_for_album(album_id)
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Album not found"))?;
-    if !visible_to(&caller, &album_dir) {
+    if !share_mintable_to(&caller, &album_dir) {
         return Err(AppError::new(ErrorKind::NotFound, "Album not found"));
     }
 

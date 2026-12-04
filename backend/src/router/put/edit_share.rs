@@ -9,7 +9,7 @@ use crate::router::auth::GuardMutate;
 use crate::router::auth::GuardUser;
 use crate::router::put::users_password::caller_identity;
 use crate::storage::db::TREE;
-use crate::storage::files::visible_to;
+use crate::storage::files::share_mintable_to;
 use crate::{router::AppResult, storage::db::METADATA_TABLE};
 
 use arrayvec::ArrayString;
@@ -76,7 +76,7 @@ pub async fn edit_share(
     let album_id_for_check = json_data.album_id;
     let album_dir = get_dir_path_for_album(album_id_for_check)
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Album not found"))?;
-    if !visible_to(&caller, &album_dir) {
+    if !share_mintable_to(&caller, &album_dir) {
         return Err(AppError::new(ErrorKind::NotFound, "Album not found"));
     }
     let caller_for_task = caller.clone();
@@ -223,7 +223,7 @@ pub async fn delete_share(
     let album_id_for_check = json_data.album_id;
     let album_dir = get_dir_path_for_album(album_id_for_check)
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Album not found"))?;
-    if !visible_to(&caller, &album_dir) {
+    if !share_mintable_to(&caller, &album_dir) {
         return Err(AppError::new(ErrorKind::NotFound, "Album not found"));
     }
     let caller_for_task = caller.clone();

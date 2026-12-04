@@ -33,3 +33,11 @@ in API GET /get/config/export the `maxUploadSize` response's property `type/form
 in API PUT /put/admin/config the `maxUploadSize` request property `type/format` changed from `string, null` to `integer, null/int64`
 in API PUT /put/admin/config the `config/maxUploadSize` response's property `type/format` changed from `string` to `integer/int64` for status `200`
 in API PUT /put/admin/config the `maxUploadSize` request property's min was set to `0.00`
+
+# 2026-12-04 (share-mint and user-list hardening, .plan/personal-root-sharing.md
+# I3): GET /get/users becomes role-filtered — non-admin callers now receive
+# `{userId}` only instead of a 401, so `admin` can no longer be a required
+# response property. Admin callers still receive every field on every entry,
+# so no working consumer loses data; the field is simply optional in the
+# schema because the caller's role decides its presence.
+in API GET /get/users the response property `items/admin` became optional for the status `200`
