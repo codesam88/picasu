@@ -159,16 +159,17 @@ user with `u ≠ owner`), and `admin-as-user` (an admin acting on data,
 identical to a non-admin user of the same id). Anonymous share holders and
 snapshot bearers have no personal area and no ownership (`caller = ""`).
 
-**Grants.** A personal grant `⟨grantor, grantee, subject, read⟩` (subject =
-the grantor's personal root or one of their dir-albums) widens the read
-predicate for one grantee only. Like ownership it is not a new lattice
-capability: it is a DB row consulted by `visible_to`/`row_visible` at read
-time, never copyable, revocable per grantee (revision bump), and invisible to
-`write_gate`. V1 stores `read` only; re-sharing (a grantee issuing a further
-grant) is denied by default. The subject is stored as `Root` or an album asset
-id, never a path: an album id survives the root-relative location rewrite and
-a home move because resolution goes through the album record's stored root,
-and visibility compares canonical absolute paths derived from records.
+**User shares.** A user share (the retired "Personal Share" working title)
+`⟨sharer, recipient, subject, read⟩` (subject = the sharer's personal root or
+one of their dir-albums) widens the read predicate for one recipient only.
+Like ownership it is not a new lattice capability: it is a DB row consulted by
+`visible_to`/`row_visible` at read time, never copyable, revocable per
+recipient (revision bump), and invisible to `write_gate`. V1 stores `read`
+only; re-sharing (a recipient issuing a further user share) is denied by
+default. The subject is stored as `Root` or an album asset id, never a path:
+an album id survives the root-relative location rewrite and a home move
+because resolution goes through the album record's stored root, and visibility
+compares canonical absolute paths derived from records.
 
 **Ownership derivation.** Configured roots: `image_home` (public) and
 `users_home` (personal). Personal areas are on by default: fresh installs
@@ -192,8 +193,8 @@ never an album, addressable, movable, shareable, or scannable.
 
 - _Reads_ (`get-albums`, prefetch/get-data, fs completion, tags/counts):
   public paths are visible to every caller; a personal path is visible to its
-  owner or to a grantee holding a live read grant (AUTH-17); `UsersRoot` is
-  never exposed. A non-owner without a grant does not receive a 403 — the
+  owner or to a recipient holding a live user share (AUTH-17); `UsersRoot` is
+  never exposed. A non-owner without a user share does not receive a 403 — the
   album is absent from `get-albums` and yields no rows.
 - _Timeline opt-in:_ personal rows (media and albums) appear in the
   prefetch/timeline only when `include_personal = true` **and** the caller
@@ -205,9 +206,9 @@ never an album, addressable, movable, shareable, or scannable.
   persisted per browser in localStorage); the timeline route sends whatever
   the switch holds while every other view sends an explicit value. When the
   flag is on and the query selects root albums (the MyAlbums view), only the
-  caller's own personal roots are returned — global roots are dropped. Granted
-  foreign rows never enter the timeline at all: they appear only in
-  album-scoped queries and in the MyAlbums root union (AUTH-17). Pinned by
+  caller's own personal roots are returned — global roots are dropped.
+  User-shared foreign rows never enter the timeline at all: they appear only
+  in album-scoped queries and in the MyAlbums root union (AUTH-17). Pinned by
   `prefetch_include_personal_toggle_is_server_enforced`,
   `prefetch_root_albums_respect_include_personal_flag`, and
   `prefetch_my_albums_personal_only_excludes_global_root` in
@@ -219,7 +220,7 @@ source, dest)` refuses `UsersRoot`, foreign personal paths, and
   first rename). Admins receive no exception.
 - _Shares:_ create/edit/delete requires `share_mintable_to(caller, album
   path)`; a personal album is shareable only by its owner, and a live read
-  grant never permits minting (a grantee is refused exactly like an invisible
+  user share never permits minting (a recipient is refused exactly like an invisible
   caller, AUTH-19). Share listings are filtered to `created_by == caller`.
   Resolving a share on a personal album works for anonymous holders exactly as
   for public albums (the share is album-scoped).
@@ -354,79 +355,81 @@ counted. A non-owner observes absence (omitted row / empty result), never a
 `backend/src/tests/personal_reads.rs` and the B4/B5 renewal/serving cases in
 `backend/src/tests/authz.rs`.
 
-**Grants (read gate union).** The caller may equal `owner` **or** hold a live
-grant `⟨grantor = owner, grantee = caller, subject, read⟩`; `visible_to`
-unions the two, and the owner branch short-circuits before any grant lookup,
-so a grant-store failure can never lock an owner out of their own tree. A
-`Root` subject covers every path under `grantor`'s personal root; an
-`Album(id)` subject covers the resolved directory of that dir-album and its
-descendants, and only while the id still resolves to a `grantor`-personal
-directory. Resolution goes through the album record's stored `(root, rel)`, so
-a grant row needs no rewrite when the location representation or the
-configured homes change. Overlapping grants union (root + sub-album), and a
-revoke closes only its own subject. `UsersRoot` stays invisible even to a
-grantee. Storage or resolution errors fail closed (the path is unreadable).
-Pinned by `visible_to`/`visible_to_with_grants` in
-`backend/src/storage/files.rs`, witnessed by
-`visible_to_root_grant_covers_personal_tree_only`,
-`visible_to_album_grant_covers_dir_and_descendants_only`, and
+**User shares (read gate union).** The caller may equal `owner` **or** hold a
+live user share `⟨sharer = owner, recipient = caller, subject, read⟩`;
+`visible_to` unions the two, and the owner branch short-circuits before any
+user share lookup, so a user share-store failure can never lock an owner out
+of their own tree. A `Root` subject covers every path under `sharer`'s
+personal root; an `Album(id)` subject covers the resolved directory of that
+dir-album and its descendants, and only while the id still resolves to a
+`sharer`-personal directory. Resolution goes through the album record's stored
+`(root, rel)`, so a user share row needs no rewrite when the location
+representation or the configured homes change. Overlapping user shares union
+(root + sub-album), and a revoke closes only its own subject. `UsersRoot`
+stays invisible even to a recipient. Storage or resolution errors fail closed
+(the path is unreadable). Pinned by `visible_to`/`visible_to_with_user_shares`
+in `backend/src/storage/files.rs`, witnessed by
+`visible_to_root_user_share_covers_personal_tree_only`,
+`visible_to_album_user_share_covers_dir_and_descendants_only`, and
 `visible_to_overlap_is_union_and_revoke_is_subject_scoped` (all three in the
-`storage/files.rs` test module), `root_grant_round_trip_duplicate_and_revoke`,
-`batch_grant_check_uses_the_supplied_grants_snapshot`, and
-`revision_is_per_grantee_and_defaults_to_zero` in
-`backend/src/tests/personal_grants.rs`, plus
-`get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted`,
-`bare_root_personal_never_yields_the_grantor_tree`, and
-`parent_album_filter_shows_only_the_granted_subtree_to_grantee` in
+`storage/files.rs` test module),
+`root_user_share_round_trip_duplicate_and_revoke`,
+`batch_user_share_check_uses_the_supplied_user_shares_snapshot`, and
+`revision_is_per_recipient_and_defaults_to_zero` in
+`backend/src/tests/user_shares.rs`, plus
+`get_albums_keeps_user_shared_foreign_with_marker_and_omits_unshared`,
+`bare_root_personal_never_yields_the_sharer_tree`, and
+`parent_album_filter_shows_only_the_user_shared_subtree_to_recipient` in
 `backend/src/tests/personal_reads.rs`.
 
-**No oracle preserved.** An ungranted foreign personal album is absent from
-`get-albums` and yields 404 (never 403) on direct addressing; grant management
-answers the same 404 for a subject outside the caller's tree
-(`create_on_someone_elses_tree_is_404`) and for a revoke attempted by a
-non-grantor (`revoke_by_non_grantor_is_404_no_oracle`) in
-`backend/src/tests/personal_grant_routes.rs`.
+**No oracle preserved.** A foreign personal album without a user share is
+absent from `get-albums` and yields 404 (never 403) on direct addressing;
+user-share management answers the same 404 for a subject outside the caller's
+tree (`create_on_someone_elses_tree_is_404`) and for a revoke attempted by a
+non-sharer (`revoke_by_non_sharer_is_404_no_oracle`) in
+`backend/src/tests/user_share_routes.rs`.
 
-**Timeline exclusion.** Granted rows appear only in album-scoped queries
+**Timeline exclusion.** User-shared rows appear only in album-scoped queries
 (`Expression::has_album_scope`) and in the MyAlbums root union
 (`personal_only_roots`); the unscoped timeline never merges them, even with
 `include_personal = true`. Pinned by
-`prefetch_my_albums_includes_granted_root_but_timeline_excludes_it` in
+`prefetch_my_albums_includes_user_shared_root_but_timeline_excludes_it` in
 `backend/src/tests/personal_reads.rs` and the timeline assertion in
-`grant_revoke_rejects_outstanding_snapshot_get_data_and_renewal`.
+`user_share_revoke_rejects_outstanding_snapshot_get_data_and_renewal`.
 
-**Snapshot binding to grants.** Every `ClaimsSnapshot` carries the caller's
-`grantsRev` (per-grantee revision; `0` for share snapshots and for tokens
-minted before the claim existed). `GuardSnapshot` and both renewal endpoints
-reject a mismatched revision with a distinct 401 (`grant revoked`), so a grant
-write or revoke kills the next prefetch, outstanding snapshots,
-`get-data`/`get-rows`, and renewals at once instead of waiting out the 300 s
-token life; the client refetches rather than logging out. The revision is also
-part of the prefetch cache key, so no cached snapshot survives a grant change.
-Pinned by `grant_revoke_rejects_outstanding_snapshot_get_data_and_renewal` and
-`renew_hash_token_presenter_scope_follows_live_grants` in
+**Snapshot binding to user shares.** Every `ClaimsSnapshot` carries the
+caller's `grantsRev` (per-recipient revision; `0` for share snapshots and for
+tokens minted before the claim existed). `GuardSnapshot` and both renewal
+endpoints reject a mismatched revision with a distinct 401 (`grant revoked`),
+so a user share write or revoke kills the next prefetch, outstanding
+snapshots, `get-data`/`get-rows`, and renewals at once instead of waiting out
+the 300 s token life; the client refetches rather than logging out. The
+revision is also part of the prefetch cache key, so no cached snapshot
+survives a user share change. Pinned by
+`user_share_revoke_rejects_outstanding_snapshot_get_data_and_renewal` and
+`renew_hash_token_presenter_scope_follows_live_user_shares` in
 `backend/src/tests/authz.rs`.
 
 **Bare root stays the caller's.** `root:personal` resolves to the caller's own
-tree regardless of any grant; a grantor's tree is addressable only as
-`root:personal:<grantor>` or through a granted album id. Pinned by
-`bare_root_personal_never_yields_the_grantor_tree` in
+tree regardless of any user share; a sharer's tree is addressable only as
+`root:personal:<sharer>` or through a user-shared album id. Pinned by
+`bare_root_personal_never_yields_the_sharer_tree` in
 `backend/src/tests/personal_reads.rs`.
 
 **No widening elsewhere.** The gate is keyed on the caller id only: an admin
-acting as a user gets no grant exception (neither `visible_to` nor
+acting as a user gets no user-share exception (neither `visible_to` nor
 `write_gate` has an admin branch; share minting on a foreign personal album is
 refused for admins too — `s4_admin_refused_on_others_personal_album` in
 `backend/src/tests/share_ownership.rs`; no dedicated admin read-bypass test
-exists — code-level property). `shareList` entries on a granted album stay
+exists — code-level property). `shareList` entries on a user-shared album stay
 filtered by `share_visible_to(caller, is_admin, created_by)`: a non-admin
-grantee sees only shares they created, never the grantor's (same caller-keyed
+recipient sees only shares they created, never the sharer's (same caller-keyed
 filter as `listings_scope_shares_to_their_creator` in
-`backend/src/tests/share_ownership.rs`; no grant-specific witness). Neither
-Scan Now nor the watcher reads the grant table, so a grant cannot widen scan
-roots or watcher subscriptions — witnessed for Scan Now by
-`scan_now_does_not_widen_granted_visibility` in
-`backend/src/tests/personal_grant_lifecycle.rs`; the watcher has no dedicated
+`backend/src/tests/share_ownership.rs`; no user-share-specific witness).
+Neither Scan Now nor the watcher reads the user-share table, so a user share
+cannot widen scan roots or watcher subscriptions — witnessed for Scan Now by
+`scan_now_does_not_widen_user_shared_visibility` in
+`backend/src/tests/user_share_lifecycle.rs`; the watcher has no dedicated
 witness (code-level property).
 
 **AUTH-18 — Personal write isolation.** For any mutation with source `s`
@@ -439,45 +442,47 @@ owners. Admins receive no exception. Pinned by `write_gate` in
 `cross_user_personal_writes_refused_and_target_unchanged` in
 `backend/src/tests/user_writes.rs`.
 
-**Grants are read-only and self-pruning.** A grant confers no write: v1 stores
-`permission = read` only (a stored `write` cannot be decoded, so it can never
-be created or revived), `write_gate` is unchanged, and a grantee is refused
-exactly like any other non-owner —
-`grantee_write_is_still_denied_by_write_gate` in the `storage/files.rs` tests.
-Grant rows are pruned by the same mutations that end their subject's scope, in
-a write that bumps each affected grantee once and deletes rows only, never
-files:
+**User shares are read-only and self-pruning.** A user share confers no write:
+v1 stores `permission = read` only (a stored `write` cannot be decoded, so it
+can never be created or revived), `write_gate` is unchanged, and a recipient
+is refused exactly like any other non-owner —
+`recipient_write_is_still_denied_by_write_gate` in the `storage/files.rs`
+tests. User-share rows are pruned by the same mutations that end their
+subject's scope, in a write that bumps each affected recipient once and
+deletes rows only, never files:
 
-- permanent delete prunes the deleted albums' subject grants and, when a whole
-  personal tree goes, that owner's root grants (no silent revival on recreate)
-  — `permanent_delete_of_granted_album_prunes_subject_grants_and_bumps` and
-  `permanent_delete_of_personal_root_prunes_root_grants`;
+- permanent delete prunes the deleted albums' subject user shares and, when a
+  whole personal tree goes, that owner's root user shares (no silent revival
+  on recreate) —
+  `permanent_delete_of_user_shared_album_prunes_subject_user_shares_and_bumps`
+  and `permanent_delete_of_personal_root_prunes_root_user_shares`;
 - an out-of-scope move (public, another user's tree, or a directory that no
-  longer resolves) prunes per grantor, while an intra-personal move keeps the
-  grant —
-  `out_of_scope_move_prunes_grants_but_intra_personal_move_keeps_them`;
-  trash/restore keeps — `trash_then_restore_keeps_the_grant`;
+  longer resolves) prunes per sharer, while an intra-personal move keeps the
+  user share —
+  `out_of_scope_move_prunes_user_shares_but_intra_personal_move_keeps_them`;
+  trash/restore keeps — `trash_then_restore_keeps_the_user_share`;
 - user delete prunes rows on both sides (issued and held) and bumps each
-  surviving grantee once —
-  `user_delete_prunes_grants_on_both_sides_and_bumps_survivors`;
-- disabling an account is a no-action for grants (rows, listings and revisions
-  byte-identical before and after) —
-  `disabling_a_user_leaves_grants_and_revisions_untouched`;
+  surviving recipient once —
+  `user_delete_prunes_user_shares_on_both_sides_and_bumps_survivors`;
+- disabling an account is a no-action for user shares (rows, listings and
+  revisions byte-identical before and after) —
+  `disabling_a_user_leaves_user_shares_and_revisions_untouched`;
 - a crash between the subject change and the prune leaves a stale row that
-  fails closed on resolve — `stale_grant_row_for_a_deleted_album_fails_closed`
-  and `stale_grant_row_for_an_album_moved_out_of_scope_fails_closed`.
+  fails closed on resolve —
+  `stale_user_share_row_for_a_deleted_album_fails_closed` and
+  `stale_user_share_row_for_an_album_moved_out_of_scope_fails_closed`.
 
-All lifecycle witnesses are in `backend/src/tests/personal_grant_lifecycle.rs`
+All lifecycle witnesses are in `backend/src/tests/user_share_lifecycle.rs`
 (including the root-scope prune above); storage-level bumps are in
-`prune_subject_bumps_every_affected_grantee_once` and
+`prune_subject_bumps_every_affected_recipient_once` and
 `prune_involving_user_removes_both_sides_and_bumps_survivors` in
-`backend/src/tests/personal_grants.rs`. Scan Now and the watcher change no
-grant rows (`scan_now_does_not_widen_granted_visibility`).
+`backend/src/tests/user_shares.rs`. Scan Now and the watcher change no
+user-share rows (`scan_now_does_not_widen_user_shared_visibility`).
 
 **AUTH-19 — Share creator-ownership.** A share may be created, edited, or
 deleted on an album only when `share_mintable_to(caller, album path)` holds;
-for a personal album this means `caller` is its owner — a live read grant
-passes `visible_to` but never `share_mintable_to`, so a grantee is refused
+for a personal album this means `caller` is its owner — a live read user share
+passes `visible_to` but never `share_mintable_to`, so a recipient is refused
 exactly like an invisible caller. Share listings expose entries by non-secret
 `keyFingerprint` only: creators see their own entries, admins see every entry,
 and no listing or export carries a bearer. Edit stays creator-only; delete is
@@ -489,7 +494,7 @@ returns 404, not 403. Pinned by `create_share`, `edit_share`, `delete_share`,
 the creator-scoping and refusal cases in
 `backend/src/tests/share_ownership.rs`
 (`listings_scope_shares_to_their_creator`, the `s2_`/`s3_`/`s4_` cases, the
-four `grantee_*_on_foreign_personal_*` mint refusals, and the foreign-share
+four `recipient_*_on_foreign_personal_*` mint refusals, and the foreign-share
 move refusals `move_album_with_foreign_share_refused_and_tree_unchanged` and
 `admin_moving_album_with_another_users_share_refused`).
 
@@ -509,27 +514,27 @@ The model is not executable as written; each invariant is discharged by one of
 three means. The static rules are decision procedures for a syntactic
 fragment; the tests are witnesses.
 
-| Invariant | Means       | Derived artifact                                                                                                                                                                                                                                                                                                                                                            |
-| --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AUTH-1    | static      | decode-agreement: each guard's decode target equals `expected(g)`                                                                                                                                                                                                                                                                                                           |
-| AUTH-2    | static      | rejection-propagation: every `GuardResult` binding consumed (`?`)                                                                                                                                                                                                                                                                                                           |
-| AUTH-3    | static      | no `Outcome::Forward` in a guard impl (route-variant exceptions recorded)                                                                                                                                                                                                                                                                                                   |
-| AUTH-4    | static+test | witness-consumption rule; principal × scope tests asserting absence of effect                                                                                                                                                                                                                                                                                               |
-| AUTH-5    | test        | flag-preservation tests                                                                                                                                                                                                                                                                                                                                                     |
-| AUTH-6    | static+test | C1 scope clause; principal × scope tests                                                                                                                                                                                                                                                                                                                                    |
-| AUTH-7/8  | test        | snapshot- and asset-mismatch tests                                                                                                                                                                                                                                                                                                                                          |
-| AUTH-9    | test        | disabled/expired-share tests, disabled-user login/session denial, share-disable create/resolve/renew tests, including renewal                                                                                                                                                                                                                                               |
-| AUTH-10   | static+test | renewal binding rule; transition tests                                                                                                                                                                                                                                                                                                                                      |
-| AUTH-11   | static      | route–policy parity: `manage` routes carry `GuardAdmin` and no share guard                                                                                                                                                                                                                                                                                                  |
-| AUTH-12   | static      | guard-completeness: every mutating route carries `GuardMutate`, except the read-only lift (`disable-read-only`), which carries `GuardAdmin` ∩ `GuardReauth`                                                                                                                                                                                                                 |
-| AUTH-13   | static      | secret-handling rules                                                                                                                                                                                                                                                                                                                                                       |
-| AUTH-14   | review      | recorded constraint; no executable check                                                                                                                                                                                                                                                                                                                                    |
-| AUTH-15   | static+test | privileged-route guard sets include `GuardReauth`; re-auth pins in `users_password.rs` and `admin_config.rs`                                                                                                                                                                                                                                                                |
-| AUTH-16   | test        | zero-admin refusal on delete and demote (Conflict), including concurrency                                                                                                                                                                                                                                                                                                   |
-| AUTH-17   | test        | personal read isolation: `get-albums`/prefetch omit foreign personal rows and `UsersRoot`; `visible_to` gate unioned with live grants; no-oracle 404; timeline exclusion; `grantsRev` snapshot/renewal reject (`personal_reads.rs`, B4/B5 and grant-revoke cases in `authz.rs`, `personal_grants.rs`, `personal_grant_routes.rs`, `visible_to` tests in `storage/files.rs`) |
-| AUTH-18   | test        | personal write isolation: `write_gate` refuses `UsersRoot`/foreign/cross-owner (grantees included); target unchanged on refusal; grant prune on delete/out-of-scope move, both-sides user-delete prune, disable no-op, stale rows fail closed (`user_writes.rs`, `personal_grant_lifecycle.rs`, `personal_grants.rs`)                                                       |
-| AUTH-19   | test        | share creator-ownership: `share_mintable_to` on create/edit/delete/reveal (grants confer no minting); `share_visible_to` on listing; 404 on invisible (`share_ownership.rs`)                                                                                                                                                                                                |
-| AUTH-20   | test        | timeline personal opt-in: `row_visible` gated on `include_personal`; cache key includes caller + flag (`personal_reads.rs` + isolation-flow e2e toggle steps)                                                                                                                                                                                                               |
+| Invariant | Means       | Derived artifact                                                                                                                                                                                                                                                                                                                                                              |
+| --------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AUTH-1    | static      | decode-agreement: each guard's decode target equals `expected(g)`                                                                                                                                                                                                                                                                                                             |
+| AUTH-2    | static      | rejection-propagation: every `GuardResult` binding consumed (`?`)                                                                                                                                                                                                                                                                                                             |
+| AUTH-3    | static      | no `Outcome::Forward` in a guard impl (route-variant exceptions recorded)                                                                                                                                                                                                                                                                                                     |
+| AUTH-4    | static+test | witness-consumption rule; principal × scope tests asserting absence of effect                                                                                                                                                                                                                                                                                                 |
+| AUTH-5    | test        | flag-preservation tests                                                                                                                                                                                                                                                                                                                                                       |
+| AUTH-6    | static+test | C1 scope clause; principal × scope tests                                                                                                                                                                                                                                                                                                                                      |
+| AUTH-7/8  | test        | snapshot- and asset-mismatch tests                                                                                                                                                                                                                                                                                                                                            |
+| AUTH-9    | test        | disabled/expired-share tests, disabled-user login/session denial, share-disable create/resolve/renew tests, including renewal                                                                                                                                                                                                                                                 |
+| AUTH-10   | static+test | renewal binding rule; transition tests                                                                                                                                                                                                                                                                                                                                        |
+| AUTH-11   | static      | route–policy parity: `manage` routes carry `GuardAdmin` and no share guard                                                                                                                                                                                                                                                                                                    |
+| AUTH-12   | static      | guard-completeness: every mutating route carries `GuardMutate`, except the read-only lift (`disable-read-only`), which carries `GuardAdmin` ∩ `GuardReauth`                                                                                                                                                                                                                   |
+| AUTH-13   | static      | secret-handling rules                                                                                                                                                                                                                                                                                                                                                         |
+| AUTH-14   | review      | recorded constraint; no executable check                                                                                                                                                                                                                                                                                                                                      |
+| AUTH-15   | static+test | privileged-route guard sets include `GuardReauth`; re-auth pins in `users_password.rs` and `admin_config.rs`                                                                                                                                                                                                                                                                  |
+| AUTH-16   | test        | zero-admin refusal on delete and demote (Conflict), including concurrency                                                                                                                                                                                                                                                                                                     |
+| AUTH-17   | test        | personal read isolation: `get-albums`/prefetch omit foreign personal rows and `UsersRoot`; `visible_to` gate unioned with live user shares; no-oracle 404; timeline exclusion; `grantsRev` snapshot/renewal reject (`personal_reads.rs`, B4/B5 and user-share-revoke cases in `authz.rs`, `user_shares.rs`, `user_share_routes.rs`, `visible_to` tests in `storage/files.rs`) |
+| AUTH-18   | test        | personal write isolation: `write_gate` refuses `UsersRoot`/foreign/cross-owner (recipients included); target unchanged on refusal; user-share prune on delete/out-of-scope move, both-sides user-delete prune, disable no-op, stale rows fail closed (`user_writes.rs`, `user_share_lifecycle.rs`, `user_shares.rs`)                                                          |
+| AUTH-19   | test        | share creator-ownership: `share_mintable_to` on create/edit/delete/reveal (user shares confer no minting); `share_visible_to` on listing; 404 on invisible (`share_ownership.rs`)                                                                                                                                                                                             |
+| AUTH-20   | test        | timeline personal opt-in: `row_visible` gated on `include_personal`; cache key includes caller + flag (`personal_reads.rs` + isolation-flow e2e toggle steps)                                                                                                                                                                                                                 |
 
 A new route, guard, or token type is classified against every invariant before
 it can merge. A property is not "done" until its derived artifact exists and
@@ -551,27 +556,27 @@ Root selector: `root` on `POST /post/index/album` (`"global"`, `"personal"`,
 `"auto"`; unknown value → 400) (AUTH-11, AUTH-18).
 
 `AlbumInfo` markers: `root` (`"global"`/`"personal"`/`null`), `owner` (user id
-or `null`), and `grantedBy` (grantor id or `null`) on `GET /get/get-albums`
+or `null`), and `grantedBy` (sharer id or `null`) on `GET /get/get-albums`
 (`backend/src/router/get/get_list.rs`) (AUTH-17).
 
 Guard on shares: relaxed from `GuardAdmin` to `GuardUser` + ownership via
-`share_mintable_to` — owner-only on personal paths; a live read grant never
-permits minting (AUTH-11, AUTH-19).
+`share_mintable_to` — owner-only on personal paths; a live read user share
+never permits minting (AUTH-11, AUTH-19).
 
-Personal grants (identity-bound, v1 read-only; storage
-`backend/src/storage/grants.rs`):
+User shares (identity-bound, v1 read-only; storage
+`backend/src/storage/user_shares.rs`):
 
-- Routes: `POST /post/grants`, `GET /get/grants/outgoing`,
-  `GET /get/grants/incoming`, `GET /get/admin/grants`,
-  `DELETE /delete/grants`, `DELETE /delete/admin/grants` (AUTH-11, AUTH-12,
-  AUTH-17).
-- Read gate: `visible_to`/`row_visible` union owner and live grant;
+- Routes: `POST /post/user-shares`, `GET /get/user-shares/outgoing`,
+  `GET /get/user-shares/incoming`, `GET /get/admin/user-shares`,
+  `DELETE /delete/user-shares`, `DELETE /delete/admin/user-shares` (AUTH-11,
+  AUTH-12, AUTH-17).
+- Read gate: `visible_to`/`row_visible` union owner and live user share;
   `UsersRoot` never visible (AUTH-17).
 - Token claim: `grantsRev` on `ClaimsSnapshot`, checked by `GuardSnapshot` and
   both renewal endpoints; also part of the prefetch cache key (AUTH-17).
-- Lifecycle: grant rows pruned by permanent delete, out-of-scope move and user
-  delete; trash/restore, disable and Scan Now leave them alone; stale rows
-  fail closed (AUTH-17, AUTH-18).
+- Lifecycle: user-share rows pruned by permanent delete, out-of-scope move and
+  user delete; trash/restore, disable and Scan Now leave them alone; stale
+  rows fail closed (AUTH-17, AUTH-18).
 
 Hardening dispositions (assessed, not implemented in S6):
 

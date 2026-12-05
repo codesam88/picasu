@@ -1,4 +1,4 @@
-name: Shared personal trees group by grantor in My Albums and the picker
+name: Shared personal trees group by sharer in My Albums and the picker
 server:
   bootstrap_admin: false
 given:
@@ -33,10 +33,10 @@ steps:
       - navigate: /timeline
     assert:
       - api.response:
-          url: /post/grants
+          url: /post/user-shares
           method: POST
           body:
-            grantee: bob
+            recipient: bob
             subject:
               type: root
           status: 200
@@ -56,10 +56,10 @@ steps:
       - navigate: /timeline
     assert:
       - api.response:
-          url: /post/grants
+          url: /post/user-shares
           method: POST
           body:
-            grantee: bob
+            recipient: bob
             subject:
               type: root
           status: 200
@@ -69,7 +69,7 @@ steps:
       - click.menu: Log out
     assert:
       - ui.route: /login
-  # ── bob: one entry per grantor, each navigable to its own tree ──────────
+  # ── bob: one entry per sharer, each navigable to its own tree ───────────
   - when:
       - login:
           user: bob
@@ -91,7 +91,7 @@ steps:
       - click.text: Carol
     assert:
       - ui.text_visible: Cvault
-  # The picker personal tab keeps one root per grantor, with their own albums.
+  # The picker personal tab keeps one root per sharer, with their own albums.
   - when:
       - navigate: /my-albums
       - click.select_text: Bob

@@ -4,12 +4,16 @@ covers:
     - testid/batch-menu
     - option/Share album
     - modal:open
+    - testid/share-album-user-share
+    - testid/share-album-public-share
 given:
   - user:
       user_id: admin
       password: e2e_test_pwd
   - dir_album: sharealbumtest
   - photo: sharealbumtest/child.jpg
+  - dir_album: ../users/admin/ownalbum
+  - photo: ../users/admin/ownalbum/own.jpg
   - index: '/'
 steps:
   - when:
@@ -18,12 +22,13 @@ steps:
           password: e2e_test_pwd
     assert:
       - ui.route: /timeline
+
+  # ── global album: User Share is disabled with a visible reason ──────────
   - when:
       - navigate: /albums
     assert:
       - ui.visible: main/
 
-  # Select the album card and open its context menu, then Share album.
   - when:
       - click.select_text: sharealbumtest
       - click.testid: batch-menu
@@ -34,9 +39,50 @@ steps:
       - click: option/Share album
     assert:
       - ui.modal: open
+      - ui.text_visible: User Share
+      - ui.text_visible: Public Share
+      - ui.disabled: testid/share-album-user-share
+      - ui.text_visible: Global albums are shared with Public Share links.
+      - ui.enabled: testid/share-album-public-share
+
+  # The Public Share option hands off to the bearer-link creation dialog.
+  - when:
+      - click.testid: share-album-public-share
+    assert:
+      - ui.modal: open
       - ui.text_visible: Share Settings
 
   - when:
       - keyboard: Escape
+    assert:
+      - ui.modal: closed
+
+  # ── own personal album: User Share is enabled and pre-selects the album ─
+  - when:
+      - navigate: /my-albums
+    assert:
+      - ui.text_visible: Admin
+  - when:
+      - click.text: Admin
+      - click.select_text: ownalbum
+      - click.testid: batch-menu
+    assert:
+      - ui.visible: main/
+  - when:
+      - click: option/Share album
+    assert:
+      - ui.modal: open
+      - ui.text_visible: User Share
+      - ui.text_visible: Public Share
+      - ui.enabled: testid/share-album-user-share
+      - ui.hidden: testid/user-share-disabled-reason
+  - when:
+      - click.testid: share-album-user-share
+    assert:
+      - ui.modal: open
+      - ui.visible: testid/user-share-dialog-recipient
+      - ui.text_visible: Share Ownalbum with another user.
+  - when:
+      - click.testid: user-share-dialog-cancel
     assert:
       - ui.modal: closed

@@ -1,4 +1,4 @@
-name: Personal grant refusals and revoke while viewing
+name: User share refusals and revoke while viewing
 server:
   bootstrap_admin: false
 given:
@@ -38,10 +38,10 @@ steps:
       - navigate: /timeline
     assert:
       - api.response:
-          url: /post/grants
+          url: /post/user-shares
           method: POST
           body:
-            grantee: bob
+            recipient: bob
             subject:
               type: root
           status: 200
@@ -91,22 +91,20 @@ steps:
       - click.testid: picker-cancel
     assert:
       - ui.modal: closed
-  # ── a granted album is never offered as a grant subject ─────────────────
+  # ── a granted album is never offered as a user-share subject ────────────
   # The scoped picker renders only the caller's own personal tree: foreign
   # (granted) roots and albums are absent, so the refusal message in
-  # `forbidGranted` stays a defence-in-depth path with no UI surface.
+  # `forbid-user-shared` stays a defence-in-depth path with no UI surface.
   - when:
-      - navigate: /config
-      - click: tab/Sharing
-      - click.testid: grant-pick-subject
+      - navigate: /shares
+      - click.testid: user-share-pick-subject
     assert:
       - ui.modal: open
       - ui.text_visible: My Albums
       - ui.hidden: tab/Global Albums
       # Scoped to the caller's own tree: alice's root node and her albums
-      # have no picker testids at all. (Page-wide text assertions are wrong
-      # here — the background Sharing page legitimately shows the live
-      # incoming grant as "From alice".)
+      # have no picker testids at all. The outgoing list stays empty (bob
+      # holds the share, he did not issue it).
       - ui.hidden: testid/picker-node-root:personal:alice
       - ui.hidden: testid/picker-node-${vault}
   - when:
@@ -139,10 +137,10 @@ steps:
       - navigate: /timeline
     assert:
       - api.response:
-          url: /delete/grants
+          url: /delete/user-shares
           method: DELETE
           body:
-            grantee: bob
+            recipient: bob
             subject:
               type: root
           status: 200

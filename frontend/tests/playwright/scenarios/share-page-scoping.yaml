@@ -44,9 +44,12 @@ steps:
           status: 200
   - when:
       - navigate: /shares
+      - click: tab/Public Shares
     assert:
       - ui.text_visible: Access
-      - ui.text_visible: scoped share
+      # Rows group by album; the group header is present only because the
+      # share exists (the group itself starts collapsed).
+      - ui.text_visible: Sharepagealbum
 
   # A non-admin sees neither the share nor its row on the same page.
   - when:
@@ -63,5 +66,6 @@ steps:
       - ui.route: /timeline
   - when:
       - navigate: /shares
+      - click: tab/Public Shares
     assert:
-      - ui.text_hidden: scoped share
+      - ui.text_hidden: Sharepagealbum

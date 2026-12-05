@@ -1,4 +1,4 @@
-name: Personal grant album scope stays confined to the granted album
+name: User share album scope stays confined to the shared album
 server:
   bootstrap_admin: false
 given:
@@ -54,10 +54,10 @@ steps:
       - navigate: /timeline
     assert:
       - api.response:
-          url: /post/grants
+          url: /post/user-shares
           method: POST
           body:
-            grantee: bob
+            recipient: bob
             subject:
               type: album
               albumId: ${vault}
