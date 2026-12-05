@@ -118,31 +118,39 @@ steps:
       - ui.count: .desktop-small-image
         equals: 0
       - ui.modal: closed
-  # A scoped grant adds shared entries under its grantor — no grantor root
-  # card, but the granted subtrees with their paths.
+  # A scoped grant surfaces one virtual entry per grantor; the granted
+  # albums themselves live inside that entry's drill-in.
   - when:
       - navigate: /my-albums
     assert:
       - ui.text_visible: Bob
-      - ui.text_visible: Shared with me
-      - ui.visible: testid/shared-with-alice
-      - ui.visible: testid/shared-album-${vault}
-      - ui.text: testid/shared-album-${vault}
-        contains: Vault
-      - ui.visible: testid/shared-album-${holiday}
-      - ui.text: testid/shared-album-${holiday}
-        contains: archive
+      - ui.text_visible: Alice
+      - ui.visible: testid/virtual-root-alice
+      - ui.text_hidden: Vault
+      - ui.text_hidden: Holiday
       - ui.text_hidden: Sibling
-  # The shared entries navigate to the granted albums.
+  # Every grantor entry opens the sharer-scoped drill-in, which keeps the
+  # granted folder structure with grantor-relative paths.
   - when:
-      - click: testid/shared-album-${vault}
+      - click.testid: virtual-root-alice
+    assert:
+      - ui.route: /my-albums/alice
+      - ui.text_visible: Vault
+      - ui.text_visible: Holiday
+      - ui.text_visible: vault
+      - ui.text_visible: archive/holiday
+      - ui.text_hidden: Sibling
+      - ui.text_hidden: alice/vault
+  # The drill-in tiles navigate to the granted albums.
+  - when:
+      - click: testid/virtual-root-album-${vault}
     assert:
       - ui.route: /album/
       - ui.count: .desktop-small-image
         equals: 1
   - when:
-      - navigate: /my-albums
-      - click: testid/shared-album-${holiday}
+      - navigate: /my-albums/alice
+      - click: testid/virtual-root-album-${holiday}
     assert:
       - ui.route: /album/
       - ui.count: .desktop-small-image

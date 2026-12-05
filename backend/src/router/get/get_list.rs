@@ -11,7 +11,12 @@ use crate::storage::db::share_visible_to;
 
 use rocket::serde::json::Json;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+
+/// Reserved album-id prefix for server-emitted virtual grantor roots in
+/// `GET /get/get-albums`. Real album ids are lowercase alphanumeric random
+/// hashes, so the `:` separator cannot collide. The suffix is the sharer id.
+pub const VIRTUAL_GRANTOR_PREFIX: &str = "virtual:grantor:";
 
 /// List every tag in the tree with the number of assets carrying it.
 ///
@@ -78,6 +83,51 @@ pub struct AlbumInfo {
     pub granted_by: Option<String>,
 }
 
+/// Build the opaque album id for a sharer's virtual grantor root. It is a pure
+/// function of the sharer id, so it stays stable across restarts with no
+/// storage.
+pub fn virtual_grantor_album_id(sharer: &str) -> String {
+    format!("{VIRTUAL_GRANTOR_PREFIX}{sharer}")
+}
+
+/// Build the virtual root row for a sharer that has granted at least one
+/// readable album. The id resolves in no dir helper, so addressing it behaves
+/// like any unknown album id (404-no-oracle); it only groups the entries.
+fn virtual_grantor_root(sharer: &str) -> AlbumInfo {
+    AlbumInfo {
+        album_id: virtual_grantor_album_id(sharer),
+        album_name: Some(sharer.to_string()),
+        share_list: HashMap::new(),
+        dir_path: Some(sharer.to_string()),
+        root: Some("personal".to_string()),
+        owner: Some(sharer.to_string()),
+        parent_album_id: None,
+        granted_by: Some(sharer.to_string()),
+    }
+}
+
+/// Append one virtual root per sharer with at least one granted row in the
+/// emitted set. Deriving from the emitted rows (not the raw share list) keeps
+/// existence consistent with readability: a deleted or unreadable subject
+/// yields no row, hence no virtual root. A real row already listed at the
+/// sharer's own root serves as that entry, so it is not duplicated; exactly one
+/// root is emitted per sharer.
+fn append_virtual_grantor_roots(album_info_list: &mut Vec<AlbumInfo>) {
+    let virtual_sharers: BTreeSet<String> = album_info_list
+        .iter()
+        .filter_map(|album| album.granted_by.clone())
+        .collect();
+    let real_root_paths: BTreeSet<String> = album_info_list
+        .iter()
+        .filter_map(|album| album.dir_path.clone())
+        .collect();
+    for sharer in virtual_sharers {
+        if !real_root_paths.contains(&sharer) {
+            album_info_list.push(virtual_grantor_root(&sharer));
+        }
+    }
+}
+
 /// One album's share entry as served to clients: the policy plus presence of
 /// a password, never the secret itself.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, utoipa::ToSchema)]
@@ -126,7 +176,10 @@ impl From<&Share> for ShareInfo {
 /// `shareList` is scoped to the caller: only shares they created are listed
 /// (see [`crate::storage::db::share_visible_to`]). A foreign personal album
 /// appears only while a read user share is live, marked by `grantedBy`;
-/// unshared foreign albums are omitted.
+/// unshared foreign albums are omitted. Each sharer with at least one such
+/// granted row also gets one virtual grantor root (`albumId` prefixed with
+/// [`VIRTUAL_GRANTOR_PREFIX`]) unless the sharer's real root is already
+/// listed; the virtual id resolves in no album lookup and grants no access.
 ///
 /// Errors: 401 missing, invalid or share-role session — 403 no enrolled
 /// users — 500 storage failure.
@@ -259,8 +312,40 @@ pub async fn get_albums(auth: GuardResult<GuardUser>) -> AppResult<Json<Vec<Albu
                 granted_by,
             });
         }
+        append_virtual_grantor_roots(&mut album_info_list);
         Ok(Json(album_info_list))
     })
     .await
     .map_err(|e| AppError::from(anyhow::Error::from(e)))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtual_grantor_root_has_the_documented_shape() {
+        let row = virtual_grantor_root("pepe");
+        assert_eq!(row.album_id, "virtual:grantor:pepe");
+        assert!(row.album_id.starts_with(VIRTUAL_GRANTOR_PREFIX));
+        assert_eq!(row.album_name.as_deref(), Some("pepe"));
+        assert_eq!(row.dir_path.as_deref(), Some("pepe"));
+        assert_eq!(row.root.as_deref(), Some("personal"));
+        assert_eq!(row.owner.as_deref(), Some("pepe"));
+        assert_eq!(row.granted_by.as_deref(), Some("pepe"));
+        assert_eq!(row.parent_album_id, None);
+        assert!(row.share_list.is_empty());
+    }
+
+    #[test]
+    fn virtual_grantor_album_id_is_stable_and_pure() {
+        assert_eq!(
+            virtual_grantor_album_id("alice"),
+            virtual_grantor_album_id("alice")
+        );
+        assert_ne!(
+            virtual_grantor_album_id("alice"),
+            virtual_grantor_album_id("bob")
+        );
+    }
 }

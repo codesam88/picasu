@@ -1,0 +1,154 @@
+---
+status: done
+type: feature
+priority: high
+area: backend
+---
+
+## Problem
+
+Roots-mode admission (`get_prefetch.rs`, `personal_only_roots` branch) puts
+every grant-covered album into `/my-albums` as a flat tile. A grant on
+`username/foo/bar` therefore piles `bar` into the roots grid and destroys the
+folder structure. Required: `/my-albums` shows exactly one entry point per
+grantor (virtual root `username`); opening it drills into the granted subtree
+with folder structure preserved (relative paths below the grantor root;
+ungranted intermediates stay non-target labels — unchanged rule).
+
+Prior decisions still stand: same API/auth/shapes, server-exposed roots (no
+pure client-side synthesis), main-grid placement, single-grant direct link
+where it still makes sense.
+
+Tree state (verified by file reads; `git log` was unavailable in this
+session): roots-mode admission present (`filter_items` grant-covered branch +
+`has_root_user_share` whole-root carve-out), `AlbumChip` subtitles present, NO
+virtual rows, NO strip component, NO `SharedWithMeSection` /
+`groupSharedSubAlbums`. Superseded background:
+`.plan/virtual-grantor-roots.md` (status `done`, reverted emission
+`db10b59c`).
+
+## Recommendation: (a) virtual rows as entry points, admission repurposed for drill-in
+
+- **Reject (b) client-side grouping.** Directly contradicts the standing
+  server-exposed-roots constraint. No further argument needed.
+- **Reject (c) topmost-granted admission in roots mode.** "Topmost" is
+  ill-defined under overlapping grants (root + album grants from one sharer,
+  nested album grants, multi-grantor trees) and still flattens structure
+  whenever a grantor has two top-level grants. It also leaves the
+  intermediates problem unsolved. It is a new grouping primitive with new edge
+  cases — the third rewrite we want to avoid.
+- **Adopt (a): restore server-emitted virtual rows as the per-grantor entries
+  in `/my-albums`; remove sub-album admission from the roots grid; reuse the
+  admission predicate for the drill-in view.** All pieces already exist or
+  existed: virtual-row shape/predicate/dedup rule (superseded doc §§1–4),
+  admission predicate (`generate_filter_admitting_non_root` +
+  `grant_covered`), tile subtitles. This is a re-composition, not a new
+  mechanism.
+
+## 1 — `/my-albums` roots grid (revert flattening, restore entries)
+
+- Backend: re-add virtual-row emission to `get-albums` per superseded doc §1
+  (id `virtual:grantor:<sharer>`, fields as specified, derived from emitted
+  granted rows, dedup against a readable real grantor root). Same endpoint,
+  same auth, same shape.
+- Backend: gate the `personal_only_roots` grant-covered admission OUT of the
+  roots query — roots grid admits own roots + real root-grant tiles + virtual
+  rows only. Do NOT delete the predicate; it moves to §2.
+- Frontend: `MyAlbumsPage` renders virtual rows from `albumStore` (predicate
+  `isVirtualGrantorRoot`, prefix `virtual:grantor:` — same as superseded §5).
+  Every grantor entry, single- or multi-grant, navigates to the drill-in route
+  (§2): one path, no direct album link exception and no inline expansion.
+- Testids kept: `virtual-root-<sharer>` on entry cards,
+  `virtual-root-album-<id>` on drill-in tiles.
+
+## 2 — Drill-in target: new route `/my-albums/:sharer`
+
+- New route (not album-route reuse, not embedded expansion): album route shows
+  one album's contents and cannot render intermediate labels; inline expansion
+  duplicates navigation state and has no deep link. A route gives breadcrumb,
+  back-button, and shareable deep links for free.
+- Route table: add `{ path: '/my-albums/:sharer', … }` alongside
+  `createRoute('my-albums', …)`. Static `view/:assetId` child outranks the
+  `:sharer` param, so no conflict; note the reserved word (a sharer literally
+  named `view` collides — reject/document, same class of caveat as picker
+  synthetic keys).
+- View: reuse `MyAlbumsPage`/`GalleryMain` with a sharer-scoped query:
+  `include_personal=true` WITHOUT `root_album:true`, plus a sharer-scoped
+  filter (expression or backend mode flag keyed on the route param — backend
+  detail, same `GuardUser` auth). Admission predicate from §1 (relax root
+  condition only, still non-trashed album + live share + rest of query) now
+  triggers on THIS mode instead of roots mode, additionally constrained to
+  `owner == :sharer` rows. No new endpoints, guards, or shapes.
+- Rendering: real granted album tiles at relative paths with real
+  covers/counts (admission serves native rows); `AlbumChip` subtitle shows the
+  path relative to the grantor root (`foo/bar`), ungranted intermediates as
+  labels only (unchanged rule); breadcrumb back to `/my-albums` (extend the
+  existing `GalleryBar` `root === 'personal'` mapping with the sharer scope).
+- Album-scoped grants: every entry opens the drill-in; a single granted album
+  is one tile there. Root grants unchanged: real root tile, NO virtual row
+  (existing `has_root_user_share` carve-out + dedup rule).
+
+## 3 — Prune semantics (unchanged, falls out of existing gates)
+
+- Revoke / trash-last-row / move-out-of-scope / delete: granted rows drop from
+  `get-albums`, virtual row disappears by the emitted-rows derivation; in-grid
+  drill-in rows drop via the same `fetchAlbums` full re-sync. No new
+  invalidation (same as superseded §4).
+- Timeline: untouched — drill-in mode is never sent by timeline views;
+  `allow_user_shared=false` there as today.
+
+## 4 — Tests / e2e / docs
+
+- Backend: restore virtual-row unit/integration tests (superseded §6: emission
+  fields, id stability + non-resolution, root-grant dedup, revoke pruning);
+  add drill-in admission tests (sharer-scoped mode admits granted non-roots of
+  that sharer only, still rejects trashed/unshared/other-sharer rows; roots
+  mode no longer admits non-roots).
+- Frontend vitest: `isVirtualGrantorRoot` + entry rendering; drill-in route
+  param → query mapping; picker-invisibility of virtual rows (unchanged
+  expectation).
+- E2E (`frontend/tests/playwright/scenarios/personal-grant-*.yaml`):
+  `album-scope` asserts `virtual-root-<sharer>` entry + drill-in navigation
+  with structure preserved (sibling hidden, intermediate label non-target,
+  timeline clean); `root-flow` + `two-grantors` assert NO virtual row for
+  root-granted sharers; add/extend a drill-in scenario (revoke inside drill-in
+  prunes entry on refetch).
+- Docs: `docs/frontend.md` (My Albums granted tiles → entry + drill-in),
+  `docs/design.md` + `docs/authz-model.md` (roots vs drill-in admission
+  modes), keep vocabulary `User Share (sharer/recipient/subject)`.
+
+## 5 — Sequencing: keep vs revert (no third rewrite)
+
+Keep:
+
+- `AlbumChip` subtitles (`5801b55b`) — reused verbatim for relative-path
+  context on drill-in tiles.
+- `get-albums` `grantedBy` marking + `albumStore` foreign-row guard — source
+  for virtual-row derivation and drill-in filtering.
+- `has_root_user_share` + whole-root carve-out — root-grant entry behavior
+  unchanged.
+- Admission predicate machinery (`generate_filter_admitting_non_root`,
+  `grant_covered`, `row_visible`/`allow_user_shared`) — re-triggered on
+  drill-in mode instead of roots mode.
+
+Revert / restore:
+
+- REVERT roots-mode sub-album admission (the flattening branch) — roots grid
+  goes back to roots-only.
+- RESTORE virtual-row emission in `get-albums` (+ `MyAlbumsPage` entry
+  rendering) per superseded §§1/5, with multi-grant cards navigating to
+  `/my-albums/:sharer` instead of inline expansion.
+
+Single atomic change (backend emission + admission re-trigger + route/view +
+e2e/docs); rollback is a single revert. No migration, no API versioning.
+
+## Resolved decisions
+
+1. Multi-grant entry behavior: plain navigation to `/my-albums/:sharer`.
+2. Navigation is uniform: every album-scoped grantor entry goes through the
+   virtual root and drill-in, including single-album sharers; the top-level
+   `/my-albums` shows the caller's own root plus one virtual entry per
+   album-scoped grantor.
+3. Root grants stay on the real root tile (no virtual row), unchanged.
+4. Drill-in mode is keyed by the `sharer` prefetch query param; a share-role
+   caller cannot use it.

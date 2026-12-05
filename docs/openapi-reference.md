@@ -5208,7 +5208,10 @@ stored password is never returned by an album read. Each album's `shareList`
 is scoped to the caller: only shares they created are listed (see
 [`crate::storage::db::share_visible_to`]). A foreign personal album appears
 only while a read user share is live, marked by `grantedBy`; unshared foreign
-albums are omitted.
+albums are omitted. Each sharer with at least one such granted row also gets
+one virtual grantor root (`albumId` prefixed with [`VIRTUAL_GRANTOR_PREFIX`])
+unless the sharer's real root is already listed; the virtual id resolves in no
+album lookup and grants no access.
 
 Errors: 401 missing, invalid or share-role session — 403 no enrolled users —
 500 storage failure.
@@ -13072,7 +13075,8 @@ is combined with the supplied expression, and a share that hides metadata
 additionally rewrites the filter so metadata-derived conditions (tag, path,
 camera make or model) can never match. `locate` names the asset whose row
 index comes back as `locateTo`, which is `null` when that asset is not in the
-result.
+result. `sharer` scopes the result to albums granted by that sharer (the My
+Albums drill-in); a share-role caller cannot use it.
 
 Errors: 400 half-supplied share credentials or an id that is not an album —
 401 no valid admin or share credentials — 500 the tree could not be read or
@@ -13090,6 +13094,7 @@ null
 | ---------------- | ----- | ------- | -------- | --------------------------------------------------------------------- |
 | locate           | query | string  | false    | Asset whose row index comes back as locateTo                          |
 | include_personal | query | boolean | false    | Opt-in flag including the caller's own personal items in the timeline |
+| sharer           | query | string  | false    | Sharer whose granted albums this query drills into                    |
 | body             | body  | any     | true     | none                                                                  |
 
 > Example responses

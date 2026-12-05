@@ -298,6 +298,47 @@ describe('AlbumPicker tree structure', () => {
   })
 })
 
+describe('AlbumPicker virtual grantor rows', () => {
+  it('keeps the virtual grantor root out of the personal tree', async () => {
+    const albums = defaultAlbums()
+    albums.set('virtual:grantor:alice', {
+      albumId: 'virtual:grantor:alice',
+      albumName: 'alice',
+      shareList: new Map(),
+      displayName: 'alice',
+      dirPath: 'alice',
+      root: 'personal',
+      owner: 'alice',
+      parentAlbumId: null,
+      grantedBy: 'alice'
+    })
+    albums.set('avault', {
+      albumId: 'avault',
+      albumName: 'Vault',
+      shareList: new Map(),
+      displayName: 'Vault',
+      dirPath: 'alice/vault',
+      root: 'personal',
+      owner: 'alice',
+      parentAlbumId: null,
+      grantedBy: 'alice'
+    })
+    const { result } = await mountPicker(() => albums)
+
+    await page.getByTestId('picker-tab-personal').click()
+
+    // The virtual row classifies as a root and is skipped; the real granted
+    // album still appears under the sharer's synthetic root.
+    await expect
+      .element(page.getByTestId('picker-node-virtual:grantor:alice'))
+      .not.toBeInTheDocument()
+    await page.getByTestId('picker-node-root:personal:alice').click()
+    await expect.element(page.getByTestId('picker-node-avault')).toBeVisible()
+
+    await result.unmount()
+  })
+})
+
 describe('AlbumPicker dismissal', () => {
   it('cancels on the global tab', async () => {
     const { open, result } = await mountPicker()

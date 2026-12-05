@@ -107,10 +107,10 @@ fn check_query_cache(
 
 /// Visibility of one row against a request-wide user share snapshot.
 ///
-/// `allow_user_shared` is true only for album navigation (`MyAlbums` roots or an
-/// explicit album/parent-album query). The unscoped timeline never merges
-/// user-shared rows, even with `include_personal=true`; those live only in the
-/// shared-with-me roots.
+/// `allow_user_shared` is true only for album navigation (My Albums roots, a
+/// sharer-scoped drill-in, or an explicit album/parent-album query). The
+/// unscoped timeline never merges user-shared rows, even with
+/// `include_personal=true`.
 fn row_visible(
     ad: &AbstractData,
     caller: &str,
@@ -136,12 +136,14 @@ fn row_visible(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
 fn filter_items(
     expression_option: Option<Expression>,
     resolved_share_option: Option<&ResolvedShare>,
     caller_id: &str,
     include_personal: bool,
     personal_only_roots: bool,
+    drill_sharer: Option<&str>,
     user_shares: &[UserShare],
     allow_user_shared: bool,
 ) -> Vec<ReducedData> {
@@ -186,6 +188,12 @@ fn filter_items(
                         .collect()
                 }
                 (Some(expr), None) => {
+                    // The sharer-scoped drill-in admits albums granted below
+                    // the sharer's root by ignoring `RootAlbum` conditions; the
+                    // rest of the query (type, trash, search) still applies.
+                    let drill_relaxed = drill_sharer
+                        .is_some()
+                        .then(|| expr.clone().generate_filter_admitting_non_root());
                     let filter_fn = expr.generate_filter();
                     tree_snapshot
                         .par_iter()
@@ -200,23 +208,50 @@ fn filter_items(
                             ) {
                                 return false;
                             }
-                            // MyAlbums view: when the query selects root albums and the
-                            // caller opted into personal items, keep the caller's own
-                            // personal roots plus roots covered by a live user share. Drop
-                            // every other root (global/public, outside/empty-path, the
-                            // users root, and unrelated personal roots) so a global
-                            // folder such as `uploads` can never leak into /my-albums.
-                            if personal_only_roots && let Some(path) = ad.visibility_path() {
-                                let keep = matches!(
-                                    crate::storage::files::classify_path(&path),
-                                    crate::storage::files::PathClassification::Personal { owner }
-                                        if owner == caller_id
-                                            || crate::storage::user_shares::can_read_personal_path_with_user_shares(
-                                                caller_id, &owner, &path, user_shares,
-                                            )
-                                );
-                                if !keep {
+                            if let Some(sharer) = drill_sharer {
+                                // Sharer drill-in: only live-granted albums owned
+                                // by that sharer. The grant check keeps a revoked
+                                // or unrelated tree out, and every non-album row
+                                // (media, the users root, outside paths) fails the
+                                // type classification.
+                                let Some(path) = ad.visibility_path() else {
                                     return false;
+                                };
+                                let crate::storage::files::PathClassification::Personal {
+                                    owner,
+                                } = crate::storage::files::classify_path(&path)
+                                else {
+                                    return false;
+                                };
+                                if owner == caller_id || owner != sharer {
+                                    return false;
+                                }
+                                return crate::storage::user_shares::can_read_personal_path_with_user_shares(
+                                        caller_id, &owner, &path, user_shares,
+                                    )
+                                    && matches!(ad, AbstractData::Album(_))
+                                    && !ad.is_trashed()
+                                    && drill_relaxed
+                                        .as_ref()
+                                        .is_some_and(|filter| filter(ad));
+                            }
+                            // MyAlbums roots view: keep the caller's own personal
+                            // rows plus rows covered by a live user share. Drop
+                            // every other personal row (outside/empty-path, the
+                            // users root, and unrelated personal roots) so a
+                            // global folder such as `uploads` can never leak into
+                            // /my-albums. The `RootAlbum(true)` selector then
+                            // keeps roots only: granted sub-albums stay in the
+                            // sharer-scoped drill-in, not in this grid.
+                            if personal_only_roots && let Some(path) = ad.visibility_path() {
+                                match crate::storage::files::classify_path(&path) {
+                                    crate::storage::files::PathClassification::Personal { owner }
+                                        if owner == caller_id => {}
+                                    crate::storage::files::PathClassification::Personal { owner }
+                                        if crate::storage::user_shares::can_read_personal_path_with_user_shares(
+                                            caller_id, &owner, &path, user_shares,
+                                        ) => {}
+                                    _ => return false,
                                 }
                             }
                             filter_fn(ad)
@@ -277,6 +312,7 @@ fn build_cache_key(
     caller_id: &str,
     include_personal: bool,
     personal_only_roots: bool,
+    drill_sharer: Option<&str>,
     user_shares_rev: Option<u64>,
 ) -> u64 {
     let cache_key_start_time = Instant::now();
@@ -287,6 +323,7 @@ fn build_cache_key(
     caller_id.hash(&mut hasher);
     include_personal.hash(&mut hasher);
     personal_only_roots.hash(&mut hasher);
+    drill_sharer.hash(&mut hasher);
     // A user share write bumps the revision, so identical queries no longer hit
     // snapshots computed with the earlier user share set. `None` (read failure)
     // hashes distinctly and is never used for a cache lookup.
@@ -377,6 +414,7 @@ fn execute_prefetch_logic(
     caller_id: String,
     include_personal: bool,
     personal_only_roots: bool,
+    drill_sharer: Option<String>,
 ) -> Json<PrefetchReturn> {
     // Start timer
     let start_time = Instant::now();
@@ -395,6 +433,7 @@ fn execute_prefetch_logic(
         (user_shares, get_user_shares_revision(&caller_id))
     };
     let allow_user_shared = personal_only_roots
+        || drill_sharer.is_some()
         || expression_option
             .as_ref()
             .is_some_and(Expression::has_album_scope);
@@ -406,6 +445,7 @@ fn execute_prefetch_logic(
         &caller_id,
         include_personal,
         personal_only_roots,
+        drill_sharer.as_deref(),
         user_shares_rev_state.as_ref().ok().copied(),
     );
 
@@ -435,6 +475,7 @@ fn execute_prefetch_logic(
         &caller_id,
         include_personal,
         personal_only_roots,
+        drill_sharer.as_deref(),
         &user_shares,
         allow_user_shared,
     );
@@ -520,7 +561,9 @@ impl Drop for InFlightGuard {
 /// hides metadata additionally rewrites the filter so metadata-derived
 /// conditions (tag, path, camera make or model) can never match. `locate`
 /// names the asset whose row index comes back as `locateTo`, which is `null`
-/// when that asset is not in the result.
+/// when that asset is not in the result. `sharer` scopes the result to albums
+/// granted by that sharer (the My Albums drill-in); a share-role caller cannot
+/// use it.
 ///
 /// Errors: 400 half-supplied share credentials or an id that is not an album —
 /// 401 no valid admin or share credentials — 500 the tree could not be read or
@@ -530,6 +573,7 @@ impl Drop for InFlightGuard {
         params(
             ("locate" = Option<String>, Query, description = "Asset whose row index comes back as locateTo"),
             ("include_personal" = Option<bool>, Query, description = "Opt-in flag including the caller's own personal items in the timeline"),
+            ("sharer" = Option<String>, Query, description = "Sharer whose granted albums this query drills into"),
         ),
         request_body = serde_json::Value,
         security(("album_id" = [], "share_id" = []), ("cookie_jwt" = [])),
@@ -552,7 +596,7 @@ impl Drop for InFlightGuard {
     )
 ]
 #[post(
-    "/get/prefetch?<locate>&<include_personal>",
+    "/get/prefetch?<locate>&<include_personal>&<sharer>",
     format = "json",
     data = "<query_data>"
 )]
@@ -562,25 +606,35 @@ pub async fn prefetch(
     query_data: Option<Json<Expression>>,
     locate: Option<String>,
     include_personal: Option<bool>,
+    sharer: Option<String>,
 ) -> AppResult<Json<PrefetchReturn>> {
     let auth_guard = auth_guard?;
-    let caller_id = match &auth_guard.claims.role {
-        crate::router::auth::Role::User { id, .. } => id.clone(),
-        crate::router::auth::Role::Share(_) => String::new(),
+    let (caller_id, drill_sharer) = match &auth_guard.claims.role {
+        crate::router::auth::Role::User { id, .. } => {
+            (id.clone(), sharer.filter(|value| !value.is_empty()))
+        }
+        // A share-role snapshot has no personal user share table and no
+        // caller-owned grant to drill into.
+        crate::router::auth::Role::Share(_) => (String::new(), None),
     };
     let include_personal = include_personal.unwrap_or(false);
     // Combine album filter (if any) with the client‑supplied query.
     let mut combined_expression_option = query_data.map(rocket::serde::json::Json::into_inner);
     let resolved_share_option = auth_guard.claims.get_share();
 
-    // MyAlbums scoping: when the caller opts into personal items and the
-    // query selects root albums, the view must show only the caller's own
-    // personal roots (no global roots). Ownership is still enforced by
-    // `row_visible` below; this flag only drops public-tree roots.
+    // MyAlbums roots mode: `include_personal` plus a `root_album:true`
+    // selector is sent only by `/my-albums` (the basic string is
+    // `and(type:"album", trashed:false, root_album:true)`; every other view
+    // either omits personal or does not select root albums). The mode drops
+    // public-tree roots and keeps the caller's own personal roots plus real
+    // grantor roots. Granted sub-albums are reached through the sharer-scoped
+    // drill-in below, not flattened into this grid. Ownership is still
+    // enforced by `row_visible`.
     let personal_only_roots = include_personal
         && combined_expression_option
             .as_ref()
-            .is_some_and(Expression::contains_root_album_true);
+            .is_some_and(Expression::contains_root_album_true)
+        && drill_sharer.is_none();
 
     if let Some(resolved_share) = &resolved_share_option {
         let album_filter_expression =
@@ -612,6 +666,7 @@ pub async fn prefetch(
             caller_id,
             include_personal,
             personal_only_roots,
+            drill_sharer,
         )
     })
     .await
@@ -626,7 +681,7 @@ mod tests {
 
     #[test]
     fn cache_key_changes_with_user_shares_revision() {
-        let key = |rev| build_cache_key(None, None, "bob", true, true, rev);
+        let key = |rev| build_cache_key(None, None, "bob", true, true, None, rev);
         assert_ne!(key(Some(0)), key(Some(1)));
         assert_ne!(key(Some(1)), key(Some(2)));
         assert_ne!(

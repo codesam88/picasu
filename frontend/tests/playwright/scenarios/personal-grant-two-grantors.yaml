@@ -69,7 +69,7 @@ steps:
       - click.menu: Log out
     assert:
       - ui.route: /login
-  # ── bob: one entry per sharer, each navigable to its own tree ───────────
+  # ── bob: one native tile per sharer, each navigable to its own tree ─────
   - when:
       - login:
           user: bob
@@ -82,6 +82,14 @@ steps:
       - ui.text_visible: Bob
       - ui.text_visible: Alice
       - ui.text_visible: Carol
+      # One real root tile per sharer, with no synthetic duplicates.
+      - ui.count: '.parent:has-text("Alice")'
+        equals: 1
+      - ui.count: '.parent:has-text("Carol")'
+        equals: 1
+      # Whole-root grants use their real root tiles, not virtual entries.
+      - ui.hidden: testid/virtual-root-alice
+      - ui.hidden: testid/virtual-root-carol
   - when:
       - click.text: Alice
     assert:

@@ -68,6 +68,42 @@ impl Expression {
         }
     }
 
+    /// Like [`Self::generate_filter`] but with every `RootAlbum` condition
+    /// treated as satisfied. The My Albums roots view uses it to admit a
+    /// grant-covered album that lives below a sharer's root (for example
+    /// `pepe/nature`) while still applying the rest of the query — type,
+    /// trash, tag/path search — so only the root condition is relaxed.
+    pub fn generate_filter_admitting_non_root(
+        self,
+    ) -> Box<dyn Fn(&AbstractData) -> bool + Sync + Send> {
+        match self {
+            Expression::RootAlbum(_) => Box::new(|_: &AbstractData| true),
+            Expression::And(expressions) => {
+                let filters: Vec<_> = expressions
+                    .into_iter()
+                    .map(Expression::generate_filter_admitting_non_root)
+                    .collect();
+                Box::new(move |abstract_data: &AbstractData| {
+                    filters.iter().all(|filter| filter(abstract_data))
+                })
+            }
+            Expression::Or(expressions) => {
+                let filters: Vec<_> = expressions
+                    .into_iter()
+                    .map(Expression::generate_filter_admitting_non_root)
+                    .collect();
+                Box::new(move |abstract_data: &AbstractData| {
+                    filters.iter().any(|filter| filter(abstract_data))
+                })
+            }
+            Expression::Not(expression) => {
+                let inner_filter = expression.generate_filter_admitting_non_root();
+                Box::new(move |abstract_data: &AbstractData| !inner_filter(abstract_data))
+            }
+            other => other.generate_filter(),
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     pub fn generate_filter(self) -> Box<dyn Fn(&AbstractData) -> bool + Sync + Send> {
         match self {
@@ -857,6 +893,39 @@ mod tests {
 
         assert!(run(both, &data));
         assert!(!run(one_false, &data));
+    }
+
+    #[test]
+    fn admitting_non_root_relaxes_only_the_root_condition() {
+        let roots_filter = Expression::And(vec![
+            Expression::ExtType("album".to_string()),
+            Expression::Trashed(false),
+            Expression::RootAlbum(true),
+        ]);
+        // `Trashed(false)` needs a stored path entry to match.
+        let mut clean = trashed_jpg();
+        if let Some(path) = clean.metadata.path.as_mut() {
+            path.is_trashed = false;
+        }
+        let data = AbstractData::Image(clean);
+        // A media row fails the type condition in both forms.
+        assert!(!run(roots_filter.clone(), &data));
+        assert!(!roots_filter.clone().generate_filter_admitting_non_root()(
+            &data
+        ));
+
+        // Ignoring the root condition still applies trash and type.
+        let admitting = roots_filter.generate_filter_admitting_non_root();
+        let non_trashed_album_type = Expression::And(vec![
+            Expression::Trashed(false),
+            Expression::RootAlbum(true),
+        ]);
+        let admitting_without_type = non_trashed_album_type.generate_filter_admitting_non_root();
+        assert!(admitting_without_type(&data));
+        assert!(!admitting(&data));
+
+        let trashed = AbstractData::Image(trashed_jpg());
+        assert!(!admitting_without_type(&trashed));
     }
 
     #[test]

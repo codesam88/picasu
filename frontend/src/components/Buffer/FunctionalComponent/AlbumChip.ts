@@ -4,6 +4,8 @@ import { VChip } from 'vuetify/components'
 // Define the props interface for AlbumChip
 interface AlbumChipProps {
   label: string
+  /** Location context for a granted foreign album, e.g. `pepe/nature`. */
+  subtitle?: string | null
   maxWidth: string
 }
 
@@ -26,14 +28,39 @@ const AlbumChip: FunctionalComponent<AlbumChipProps> = (props) => {
     },
     () => [
       h(
-        'span',
+        'div',
         {
-          class: 'text-truncate',
+          class: 'd-flex flex-column',
           style: {
-            maxWidth: props.maxWidth
+            minWidth: '0'
           }
         },
-        props.label
+        [
+          h(
+            'span',
+            {
+              class: 'text-truncate',
+              style: {
+                maxWidth: props.maxWidth
+              }
+            },
+            props.label
+          ),
+          ...(props.subtitle != null && props.subtitle !== ''
+            ? [
+                h(
+                  'span',
+                  {
+                    class: 'text-caption text-medium-emphasis text-truncate',
+                    style: {
+                      maxWidth: props.maxWidth
+                    }
+                  },
+                  props.subtitle
+                )
+              ]
+            : [])
+        ]
       )
     ]
   )
@@ -44,6 +71,11 @@ AlbumChip.props = {
   label: {
     type: String,
     required: true
+  },
+  subtitle: {
+    type: String,
+    required: false,
+    default: null
   },
   maxWidth: {
     type: String,

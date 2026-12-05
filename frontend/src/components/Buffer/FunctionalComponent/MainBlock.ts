@@ -8,6 +8,7 @@ import ThumbhashImage from './ThumbhashImage'
 import AlbumFolderPlaceholder from './AlbumFolderPlaceholder'
 import { coverServingIds } from '@utils/getter'
 import { useConstStore } from '@/store/constStore'
+import { useAlbumStore } from '@/store/albumStore'
 
 interface MainBlockProps {
   index: number
@@ -30,6 +31,13 @@ const MainBlock: FunctionalComponent<MainBlockProps> = (props) => {
   }
 
   const chips = []
+
+  const albumInfo =
+    abstractData.type === 'album'
+      ? useAlbumStore(props.isolationId).albums.get(abstractData.id)
+      : undefined
+  const grantedTileTestId =
+    albumInfo?.grantedBy != null ? `virtual-root-album-${abstractData.id}` : undefined
 
   // An album with neither a resolvable cover nor a thumbhash has no image to
   // show; mark the grey placeholder as a folder so the tile is identifiable.
@@ -84,7 +92,8 @@ const MainBlock: FunctionalComponent<MainBlockProps> = (props) => {
   return h(
     'div',
     {
-      class: 'w-100 h-100 position-absolute'
+      class: 'w-100 h-100 position-absolute',
+      ...(grantedTileTestId !== undefined ? { 'data-testid': grantedTileTestId } : {})
     },
     chips
   )

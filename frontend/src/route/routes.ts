@@ -48,6 +48,29 @@ const albumsPageRoutes = createRoute('albums', AlbumsPage)
 
 const myAlbumsPageRoutes = createRoute('my-albums', MyAlbumsPage)
 
+// Sharer-scoped drill-in for album-scoped user shares. The static
+// `view/:assetId` child of `/my-albums` outranks the `:sharer` param, so the
+// two routes do not collide; a sharer literally named `view` is unreachable.
+const myAlbumsSharerRoute: RouteRecordRaw = {
+  path: '/my-albums/:sharer',
+  component: MyAlbumsPage,
+  name: 'myAlbumsSharer',
+  meta: {
+    level: 1,
+    baseName: 'my-albums',
+    getParentPage: (route) => ({
+      name: 'my-albums',
+      params: {},
+      query: route.query
+    }),
+    getChildPage: (route, assetId) => ({
+      name: 'my-albumsViewPage',
+      params: { assetId: assetId },
+      query: route.query
+    })
+  }
+}
+
 const videosPageRoutes = createRoute('videos', VideosPage)
 
 // ======================================
@@ -103,6 +126,7 @@ const routes: RouteRecordRaw[] = [
   ...trashedPageRoutes,
   ...albumsPageRoutes,
   ...myAlbumsPageRoutes,
+  myAlbumsSharerRoute,
   ...videosPageRoutes,
   albumContentRoute
 ]

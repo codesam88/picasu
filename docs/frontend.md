@@ -112,6 +112,10 @@ route structure, parameterized by `baseName`:
 
 **Other routes:**
 
+- `my-albums` — the `createRoute` roots page at `/my-albums`, plus the
+  sharer-scoped drill-in `/my-albums/:sharer` (route name `myAlbumsSharer`);
+  the static `/my-albums/view/:assetId` child outranks the `:sharer` param, so
+  a sharer literally named `view` is unreachable
 - `album` — 2 levels (`/album/:albumId` and `/album/:albumId/view/:assetId`,
   child name `albumViewPage`); `albumId` is the album's asset ID
 - `share` — 2 levels (`/share/:albumId-:shareId` and
@@ -246,19 +250,26 @@ is retired. User Shares surface in these places:
 - **`grantedBy` marker.** `AlbumInfo.grantedBy` (sharer id or `null`) marks a
   foreign personal album that appears only while a live user share covers it.
   `albumStore` keeps such rows (other foreign personal rows are still dropped
-  defensively); own and global albums carry `null`. `groupSharedSubAlbums`
-  groups the non-root ones per sharer with their sub-root paths.
+  defensively); own and global albums carry `null`.
 - **AlbumPicker.** User-shared rows join the Personal Albums tab as one
   synthetic root per sharer (`root:personal:<sharer>`, listed after
   `My Albums`), built from the same `childrenOf`/`pathToAlbum` tree logic — no
   shape change. A user-shared row is never a valid move/assign destination:
   the submit is refused with a message before any request.
-- **My Albums "Shared with me" section (`SharedWithMeSection.vue`).** The main
-  grid lists root albums only, so album-scoped shares get their entry point
-  here: one group per sharer, each granted album as a card linking to
-  `/album/<id>`, with its sub-root path (`archive/holiday`) as context. Root
-  grants are excluded — the sharer's root album already shows in the grid.
-  Timelines never merge granted content.
+- **My Albums grantor entries and drill-in.** `/my-albums` selects root albums
+  (`root_album:true`) with `include_personal=true`. Own roots and whole-root
+  grants render as ordinary grid tiles. A sharer with only album-scoped grants
+  appears once as a virtual grantor entry (a server-emitted `get-albums` row
+  with its `albumId` prefixed `virtual:grantor:`; testid
+  `virtual-root-<sharer>`). Every such entry opens the sharer's drill-in
+  (`/my-albums/:sharer`), never a direct album link. The route reuses
+  `MyAlbumsPage`/`GalleryMain` with a sharer-scoped prefetch (`sharer=<id>`,
+  `include_personal=true`, no `root_album` selector), which admits only
+  live-granted albums owned by that sharer. Granted tiles keep their real
+  covers, titles and counts and carry the path below the sharer's root
+  (`archive/holiday`) as chip context; ungranted intermediates stay labels,
+  never targets. Revoking the last grant removes the entry and the drill-in
+  rows on the next fetch. Timelines never merge granted content.
 - **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
   plain per-entry tables with no collapsing groups. The User Shares tab lists
   the caller's outgoing grants (recipient, shared item, read-only access,

@@ -69,7 +69,7 @@ steps:
       - ui.visible: testid/user-share-row-bob
       - ui.text: testid/user-share-row-bob
         contains: Entire personal library
-  # ── bob: the granted root appears as a card in My Albums ───────────────
+  # ── bob: the granted root appears as a native tile in My Albums ────────
   - when:
       - navigate: /timeline
       - click.icon: mdi-account-circle
@@ -87,6 +87,10 @@ steps:
     assert:
       - ui.text_visible: Bob
       - ui.text_visible: Alice
+      # One real grantor root tile, with no synthetic duplicate.
+      - ui.count: '.parent:has-text("Alice")'
+        equals: 1
+      - ui.hidden: testid/virtual-root-alice
   - when:
       - click.text: Alice
     assert:
