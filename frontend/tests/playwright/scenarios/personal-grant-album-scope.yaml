@@ -16,6 +16,8 @@ given:
   - photo: ../users/alice/vault/granted.jpg
   - dir_album: ../users/alice/sibling
   - photo: ../users/alice/sibling/other.jpg
+  - dir_album: ../users/alice/archive/holiday
+  - photo: ../users/alice/archive/holiday/deep.jpg
   - photo: ../users/alice/root-level.jpg
   - index: '/'
 steps:
@@ -51,6 +53,22 @@ steps:
     assert:
       - ui.visible: main/
   - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: archive
+    assert:
+      - ui.route: /album/
+  - when:
+      - click.text: holiday
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $holiday
+    assert:
+      - ui.visible: main/
+  - when:
       - navigate: /timeline
     assert:
       - api.response:
@@ -61,6 +79,18 @@ steps:
             subject:
               type: album
               albumId: ${vault}
+          status: 200
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/user-shares
+          method: POST
+          body:
+            recipient: bob
+            subject:
+              type: album
+              albumId: ${holiday}
           status: 200
   # ── bob: the granted album serves, the sibling and root file stay hidden ──
   - when:
@@ -88,16 +118,38 @@ steps:
       - ui.count: .desktop-small-image
         equals: 0
       - ui.modal: closed
-  # A scoped grant surfaces no foreign personal root in the caller's My Albums.
+  # A scoped grant adds shared entries under its grantor — no grantor root
+  # card, but the granted subtrees with their paths.
   - when:
       - navigate: /my-albums
     assert:
       - ui.text_visible: Bob
-      - ui.text_hidden: Alice
-      - ui.text_hidden: Vault
+      - ui.text_visible: Shared with me
+      - ui.visible: testid/shared-with-alice
+      - ui.visible: testid/shared-album-${vault}
+      - ui.text: testid/shared-album-${vault}
+        contains: Vault
+      - ui.visible: testid/shared-album-${holiday}
+      - ui.text: testid/shared-album-${holiday}
+        contains: archive
       - ui.text_hidden: Sibling
-  # The picker offers only the granted sub-album under alice's root.
+  # The shared entries navigate to the granted albums.
   - when:
+      - click: testid/shared-album-${vault}
+    assert:
+      - ui.route: /album/
+      - ui.count: .desktop-small-image
+        equals: 1
+  - when:
+      - navigate: /my-albums
+      - click: testid/shared-album-${holiday}
+    assert:
+      - ui.route: /album/
+      - ui.count: .desktop-small-image
+        equals: 1
+  # The picker offers only the granted sub-albums under alice's root.
+  - when:
+      - navigate: /my-albums
       - click.select_text: Bob
       - click.testid: batch-menu
       - click: option/Assign Album
@@ -107,6 +159,7 @@ steps:
       - click.testid: picker-tab-personal
     assert:
       - ui.text_visible: Vault
+      - ui.text_visible: Holiday
       - ui.text_hidden: Sibling
   - when:
       - click.testid: picker-cancel
@@ -130,3 +183,4 @@ steps:
     assert:
       - ui.text_hidden: root-level.jpg
       - ui.text_hidden: granted.jpg
+      - ui.text_hidden: deep.jpg

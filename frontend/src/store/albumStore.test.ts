@@ -5,15 +5,21 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import axios from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { useSessionStore } from '@/store/sessionStore'
+import { groupSharedSubAlbums } from '@/script/utils/userShareGroups'
 import { useAlbumStore } from './albumStore'
 
 vi.mock('axios')
 
-const row = (albumId: string, owner: string | null, grantedBy: string | null = null) => ({
+const row = (
+  albumId: string,
+  owner: string | null,
+  grantedBy: string | null = null,
+  dirPath: string | null = null
+): Record<string, unknown> => ({
   albumId,
   albumName: albumId,
   shareList: {},
-  dirPath: null,
+  dirPath,
   root: owner === null ? 'global' : 'personal',
   owner,
   parentAlbumId: null,
@@ -46,24 +52,24 @@ describe('fetchAlbums foreign-row filter', () => {
     expect(store.albums.has('ungranted')).toBe(false)
   })
 
-  test('sharedWithMe groups granted rows by sharer, omitting own rows', async () => {
+  test('granted rows stay addressable for the shared-with-me section', async () => {
     vi.spyOn(axios, 'get').mockResolvedValue({
       status: 200,
       data: [
-        row('own', 'bob'),
-        row('a1', 'alice', 'alice'),
-        row('a2', 'alice', 'alice'),
-        row('c1', 'carol', 'carol')
+        row('own', 'bob', null, 'bob'),
+        row('a1', 'alice', 'alice', 'alice/a1'),
+        row('a2', 'alice', 'alice', 'alice/a2'),
+        row('c1', 'carol', 'carol', 'carol/c1')
       ]
     })
 
     const store = useAlbumStore('mainId')
     await store.fetchAlbums()
 
-    const groups = store.sharedWithMe
+    const groups = groupSharedSubAlbums(store.albums.values())
     expect(groups.map((g) => g.sharer)).toEqual(['alice', 'carol'])
-    expect(groups[0]?.albums.map((a) => a.albumId).sort()).toEqual(['a1', 'a2'])
-    expect(groups[1]?.albums.map((a) => a.albumId)).toEqual(['c1'])
+    expect(groups[0]?.albums.map((a) => a.album.albumId)).toEqual(['a1', 'a2'])
+    expect(groups[1]?.albums.map((a) => a.album.albumId)).toEqual(['c1'])
   })
 
   test('re-sync drops rows absent from the latest listing (revoke/delete)', async () => {
@@ -81,6 +87,6 @@ describe('fetchAlbums foreign-row filter', () => {
     await store.fetchAlbums()
 
     expect([...store.albums.keys()]).toEqual(['own'])
-    expect(store.sharedWithMe).toEqual([])
+    expect(groupSharedSubAlbums(store.albums.values())).toEqual([])
   })
 })

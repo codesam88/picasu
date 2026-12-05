@@ -893,3 +893,131 @@ fn parent_album_filter_shows_only_the_user_shared_subtree_to_recipient() {
         "unshared sibling leaked: {ids:?}"
     );
 }
+
+fn shared_holiday_setup(
+    held: &std::sync::MutexGuard<'static, ()>,
+) -> (rocket::local::blocking::Client, String, String) {
+    // joe grants jane `$USERS_HOME/joe/archive/holiday` (album scope) and
+    // returns the client plus the (holiday, joe-root) album ids. The caller
+    // keeps the serial-test lock alive; the guard parameter proves it.
+    let _ = held;
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    for user in ["joe", "jane"] {
+        seed(user, false, None);
+    }
+    write_photo(&users_home.join("joe/archive/holiday/beach.jpg"));
+    write_photo(&users_home.join("jane/mine.jpg"));
+
+    crate::process::dir_album::reset_dir_album_cache();
+    crate::tasks::actor::album_index::index_album_with_root("/", false, None)
+        .expect("index accepted");
+    wait_for_index_completion();
+    let holiday =
+        crate::process::dir_album::get_or_create_dir_album(users_home.join("joe/archive/holiday"))
+            .expect("holiday dir album")
+            .to_string();
+    let joe_root = crate::process::dir_album::get_or_create_dir_album(users_home.join("joe"))
+        .expect("joe root dir album")
+        .to_string();
+    assert!(
+        create_user_share(&user_share(
+            "joe",
+            "jane",
+            UserShareSubject::Album(holiday.clone())
+        ))
+        .expect("album user share")
+    );
+    // lock must be held for the whole test; the caller keeps the guard.
+    (client, holiday, joe_root)
+}
+
+#[test]
+fn album_scoped_user_share_lists_relative_path_with_sharer_marker() {
+    let guard = lock();
+    let (client, holiday, _) = shared_holiday_setup(&guard);
+    // get-albums: the granted row carries the sharer marker and the
+    // owner-prefixed relative path — never a host absolute path.
+    let albums: Value = client
+        .get("/get/get-albums")
+        .cookie(cookie("jane", false))
+        .dispatch()
+        .into_json()
+        .expect("get-albums json");
+    let row = albums
+        .as_array()
+        .expect("album array")
+        .iter()
+        .find(|a| a["albumId"].as_str() == Some(holiday.as_str()))
+        .expect("user-shared sub-album must be listed for the recipient");
+    assert_eq!(row["grantedBy"], "joe");
+    assert_eq!(row["owner"], "joe");
+    assert_eq!(row["dirPath"], "joe/archive/holiday");
+    assert!(
+        !row["dirPath"].as_str().unwrap_or_default().starts_with('/'),
+        "no host absolute path on the wire: {row:?}"
+    );
+}
+
+#[test]
+fn album_scoped_user_share_stays_out_of_my_albums_and_timeline() {
+    // Discovery happens through the shared-with-me section, not prefetch:
+    // the non-root granted album (and the uncovered grantor root) are no
+    // My Albums rows, and granted media never merges into the timeline.
+    let guard = lock();
+    let (client, holiday, joe_root) = shared_holiday_setup(&guard);
+    let fetch_ids = |filter: &Value| {
+        let body: Value = client
+            .post("/get/prefetch?include_personal=true")
+            .cookie(cookie("jane", false))
+            .header(ContentType::JSON)
+            .body(filter.to_string())
+            .dispatch()
+            .into_json()
+            .expect("prefetch json");
+        let n = usize::try_from(body["prefetch"]["dataLength"].as_u64().expect("length"))
+            .expect("length fits");
+        let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
+        let token = body["token"].as_str().expect("token");
+        let data: Value = client
+            .get(format!("/get/get-data?timestamp={ts}&start=0&end={n}"))
+            .cookie(cookie("jane", false))
+            .header(rocket::http::Header::new(
+                "Authorization",
+                format!("Bearer {token}"),
+            ))
+            .dispatch()
+            .into_json()
+            .expect("data json");
+        data.as_array()
+            .expect("data array")
+            .iter()
+            .filter_map(|row| row["assetId"].as_str().map(str::to_string))
+            .collect::<Vec<_>>()
+    };
+    let root_filter = json!({
+        "And": [
+            {"ExtType": "album"},
+            {"Trashed": false},
+            {"RootAlbum": true}
+        ]
+    });
+    let ids = fetch_ids(&root_filter);
+    assert!(
+        !ids.iter().any(|id| id == &holiday || id == &joe_root),
+        "album-scoped user share must not surface in the My Albums root view: {ids:?}"
+    );
+
+    let timeline_filter = json!({
+        "And": [
+            {"Not": {"ExtType": "album"}},
+            {"Trashed": false}
+        ]
+    });
+    let ids = fetch_ids(&timeline_filter);
+    assert_eq!(
+        ids.len(),
+        1,
+        "timeline shows only jane's own photo: {ids:?}"
+    );
+}

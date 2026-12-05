@@ -246,27 +246,30 @@ is retired. User Shares surface in these places:
 - **`grantedBy` marker.** `AlbumInfo.grantedBy` (sharer id or `null`) marks a
   foreign personal album that appears only while a live user share covers it.
   `albumStore` keeps such rows (other foreign personal rows are still dropped
-  defensively) and exposes a `sharedWithMe` getter that groups them by sharer
-  via `groupSharedBySharer`; own and global albums carry `null`.
+  defensively); own and global albums carry `null`. `groupSharedSubAlbums`
+  groups the non-root ones per sharer with their sub-root paths.
 - **AlbumPicker.** User-shared rows join the Personal Albums tab as one
   synthetic root per sharer (`root:personal:<sharer>`, listed after
   `My Albums`), built from the same `childrenOf`/`pathToAlbum` tree logic — no
   shape change. A user-shared row is never a valid move/assign destination:
-  the submit is refused with a message before any request. With the
-  `forbid-user-shared` prop (default `false`; set only by the user-share
-  subject picker) a user-shared row is also refused in `select` mode —
-  re-sharing is denied.
-- **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**. The User
-  Shares tab (`UserSharesPanel.vue`) is outgoing-only: pick a recipient from
-  the user-list autocomplete, pick the caller's own personal root or album in
-  the picker's `select` mode with `scope="own-personal"` and
-  `forbid-user-shared`, and revoke per row. Inbound browsing stays in My
-  Albums granted roots; no incoming list is kept. The Public Shares tab keeps
-  the bearer-link table.
+  the submit is refused with a message before any request.
+- **My Albums "Shared with me" section (`SharedWithMeSection.vue`).** The main
+  grid lists root albums only, so album-scoped shares get their entry point
+  here: one group per sharer, each granted album as a card linking to
+  `/album/<id>`, with its sub-root path (`archive/holiday`) as context. Root
+  grants are excluded — the sharer's root album already shows in the grid.
+  Timelines never merge granted content.
+- **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
+  plain per-entry tables with no collapsing groups. The User Shares tab lists
+  the caller's outgoing grants (recipient, shared item, read-only access,
+  revoke); creation lives in the album Share dialog. The Public Shares tab
+  lists the bearer's own links (album, description, access flags, expiry,
+  edit/delete).
 - **Album Share dialog (`ShareAlbumDialog.vue`).** Two options, **User Share |
   Public Share**. User Share is disabled with a visible reason outside the
   caller's own personal tree (global albums and granted albums included) and
-  hands off to `CreateUserShareDialog.vue` with the album pre-selected.
+  hands off to `CreateUserShareDialog.vue` with the album pre-selected plus a
+  scope choice (this album vs. the whole personal library).
 - **`/config` → Sharing tab.** Admin-only `AdminUserSharesPanel.vue`: list
   every user share and delete per row (`GET /get/admin/user-shares`,
   `DELETE /delete/admin/user-shares`). Non-admin `/config` shows the Server
