@@ -42,14 +42,22 @@
     </v-card-text>
 
     <v-card-text v-if="outgoing.length > 0" class="text-subtitle-2">Shared by you</v-card-text>
-    <v-sheet v-if="outgoing.length > 0" border rounded="lg" class="mx-4 mb-4 overflow-hidden">
-      <template v-for="(share, i) in outgoing" :key="userShareKey(share)">
-        <v-divider v-if="i > 0"></v-divider>
-        <v-list-item :title="share.recipient" :data-testid="`user-share-row-${share.recipient}`">
-          <template #subtitle>
-            <span>{{ describeSubject(share.subject) }}</span>
-          </template>
-          <template #append>
+    <v-data-table
+      v-if="outgoing.length > 0"
+      :headers="outgoingHeaders"
+      :items="outgoing"
+      :items-per-page="-1"
+      :sort-by="[{ key: 'recipient', order: 'asc' }]"
+      hide-default-footer
+      density="compact"
+      class="mx-4 mb-4"
+    >
+      <template #item="{ item }">
+        <tr :data-testid="`user-share-row-${item.recipient}`">
+          <td>{{ item.recipient }}</td>
+          <td>{{ describeSubject(item.subject) }}</td>
+          <td>Read only</td>
+          <td class="text-center">
             <v-tooltip location="top" text="Revoke">
               <template #activator="{ props }">
                 <v-btn
@@ -60,14 +68,14 @@
                   size="small"
                   aria-label="Revoke user share"
                   :disabled="saving"
-                  @click="revokeAction(share)"
-                ></v-btn>
+                  @click="revokeAction(item)"
+                />
               </template>
             </v-tooltip>
-          </template>
-        </v-list-item>
+          </td>
+        </tr>
       </template>
-    </v-sheet>
+    </v-data-table>
     <v-card-text v-else class="text-medium-emphasis">You have not shared anything yet</v-card-text>
 
     <AlbumPicker
@@ -100,7 +108,7 @@ import { useAlbumStore } from '@/store/albumStore'
 import { useMessageStore } from '@/store/messageStore'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 import { useCurrentUser } from '@/script/utils/currentUser'
-import { describeUserShareSubject, userShareKey } from '@/script/utils/userShareDisplay'
+import { describeUserShareSubject } from '@/script/utils/userShareDisplay'
 import axios from 'axios'
 import { errorDisplay } from '@/script/utils/errorDisplay'
 
@@ -115,6 +123,13 @@ const pendingSubject = ref<UserShareSubject | null>(null)
 const creating = ref(false)
 const saving = ref(false)
 const pickerOpen = ref(false)
+
+const outgoingHeaders = [
+  { title: 'User', key: 'recipient' },
+  { title: 'Shared item', key: 'subject', sortable: false },
+  { title: 'Access', key: 'access', sortable: false },
+  { title: 'Actions', key: 'actions', sortable: false, align: 'center' as const }
+]
 
 const subjectLabel = computed(() => {
   if (pendingSubject.value === null) return null

@@ -34,12 +34,33 @@
             <v-data-table
               :headers="headers"
               :items="tableItems"
-              :group-by="[{ key: 'albumId' }]"
               item-value="keyFingerprint"
               :items-per-page="-1"
-              :sort-by="[{ key: 'share.keyFingerprint', order: 'asc' }]"
+              :sort-by="[
+                { key: 'displayName', order: 'asc' },
+                { key: 'share.keyFingerprint', order: 'asc' }
+              ]"
               class="h-100"
             >
+              <!-- Album -->
+              <template #[`item.displayName`]="{ item }">
+                <div class="d-flex align-center ga-1">
+                  <span class="text-truncate">{{ item.displayName }}</span>
+                  <v-tooltip location="top" text="Open album">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-open-in-new"
+                        variant="text"
+                        size="small"
+                        :href="`${locationOrigin}/albums/view/${item.albumId}/read`"
+                        target="_blank"
+                        tag="a"
+                      />
+                    </template>
+                  </v-tooltip>
+                </div>
+              </template>
               <!-- Description with tooltip -->
               <template #[`item.share.description`]="{ item }">
                 <v-tooltip location="top" :open-on-click="true">
@@ -183,41 +204,6 @@
                   </v-tooltip>
                 </div>
               </template>
-
-              <!-- Group header -->
-              <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
-                <tr>
-                  <td :colspan="columns.length">
-                    <div class="d-flex align-center">
-                      <v-btn
-                        :icon="isGroupOpen(item) ? '$expand' : '$next'"
-                        color="medium-emphasis"
-                        density="comfortable"
-                        size="small"
-                        variant="outlined"
-                        @click="toggleGroup(item)"
-                      />
-                      <span class="ms-4 font-weight-bold">
-                        {{ albumStore.albums.get(item.value)?.displayName }}
-                      </span>
-                      <v-tooltip location="top" text="Open">
-                        <template #activator="{ props }">
-                          <v-btn
-                            v-bind="props"
-                            icon="mdi-open-in-new"
-                            variant="text"
-                            size="small"
-                            class="ms-2"
-                            :href="`${locationOrigin}/albums/view/${item.value}/read`"
-                            target="_blank"
-                            tag="a"
-                          />
-                        </template>
-                      </v-tooltip>
-                    </div>
-                  </td>
-                </tr>
-              </template>
             </v-data-table>
           </v-tabs-window-item>
         </v-tabs-window>
@@ -227,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import axios from 'axios'
 import EditShareModal from '@/components/Modal/EditShareModal.vue'
@@ -260,6 +246,7 @@ const revealed = ref<Map<string, string>>(new Map())
 const revealing = ref<Set<string>>(new Set())
 
 const headers = [
+  { title: 'Album', key: 'displayName' },
   {
     title: 'Description',
     key: 'share.description',
@@ -346,15 +333,6 @@ function formatExpiration(exp: number): string {
 onMounted(async () => {
   if (!albumStore.fetched) await albumStore.fetchAlbums()
   initializedStore.initialized = true
-  await nextTick()
-
-  // auto-expand all groups
-  const groupButtons = Array.from(document.querySelectorAll('button.v-btn')).filter((btn) =>
-    btn.querySelector('.mdi-chevron-right')
-  ) as HTMLButtonElement[]
-  groupButtons.forEach((btn) => {
-    btn.click()
-  })
 })
 
 onBeforeUnmount(() => {

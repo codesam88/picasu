@@ -47,8 +47,8 @@ steps:
       - click: tab/Public Shares
     assert:
       - ui.text_visible: Access
-      # Rows group by album; the group header is present only because the
-      # share exists (the group itself starts collapsed).
+      # Rows are flat, one per share; the album name renders in the Album
+      # column because the share exists.
       - ui.text_visible: Sharepagealbum
 
   # A non-admin sees neither the share nor its row on the same page.
