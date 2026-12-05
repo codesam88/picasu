@@ -100,7 +100,7 @@ rather than silently deleting user files.
   (`storage::files::validate_path_roots`).
 - `USERS_HOME` itself (the `UsersRoot`) is never listed, addressable, movable,
   shareable, or scannable; only its per-user subtrees are. Personal subtrees
-  are visible only to their owner or to grantees holding a live personal grant
+  are visible only to their owner or to recipients holding a live user share
   (`visible_to`/`write_gate`); there is no stored owner column, prefix
   derivation is the source of truth.
 - Roots are presentation-only synthetic entries: no album DB record exists for
@@ -160,11 +160,12 @@ rather than silently deleting user files.
   target later escapes is refused (`Escape`). Derived-state processing may
   rebuild the lexical path instead, which is safe because `rel` was canonical
   at ingest.
-- Personal grant subjects are album ids, not paths. An id stays valid across
-  the root-relative location rewrite and a home move because resolution goes
-  through the album record's stored root; grant predicates compare canonical
-  absolute paths derived from records. No grant row stores a host path. See
-  [`authz-model.md`](authz-model.md) for the read-gate semantics.
+- User-share subjects are album ids, not paths. An id stays valid across the
+  root-relative location rewrite and a home move because resolution goes
+  through the album record's stored root; user-share predicates compare
+  canonical absolute paths derived from records. No user-share row stores a
+  host path. See [`authz-model.md`](authz-model.md) for the read-gate
+  semantics.
 - Empty directories are first-class albums: `create_dir_album` inserts the
   dir-album record at creation, the indexer records every directory at
   `depth() > 0` including empty ones, and the stale sweep prunes only

@@ -237,28 +237,40 @@ shell wrapping a Vuetify `v-treeview`; nested items come from `albumStore` via
   and `StorageAndSync.vue` (`Select Album`, `conflictMode="hidden"`,
   `mode="select"`).
 
-### Personal sharing (grants)
+### User sharing (User Shares)
 
-Identity-bound read grants (v1, owner → grantee) surface in three places:
+Identity-bound read-only sharing between two users is a **User Share**; a
+bearer link is a **Public Share**. The earlier "Personal Share" working title
+is retired. User Shares surface in these places:
 
-- **`grantedBy` marker.** `AlbumInfo.grantedBy` (grantor id or `null`) marks a
-  foreign personal album that appears only while a live read grant covers it.
+- **`grantedBy` marker.** `AlbumInfo.grantedBy` (sharer id or `null`) marks a
+  foreign personal album that appears only while a live user share covers it.
   `albumStore` keeps such rows (other foreign personal rows are still dropped
-  defensively) and exposes a `sharedWithMe` getter that groups them by grantor
-  via `groupGrantedByGrantor`; own and global albums carry `null`.
-- **AlbumPicker.** Granted rows join the Personal Albums tab as one synthetic
-  root per grantor (`root:personal:<grantor>`, listed after `My Albums`),
-  built from the same `childrenOf`/`pathToAlbum` tree logic — no shape change.
-  A granted row is never a valid move/assign destination: the submit is
-  refused with a message before any request. With the `forbidGranted` prop
-  (default `false`; set only by the grant-subject picker) a granted row is
-  also refused in `select` mode — re-sharing a granted album is denied.
-- **Settings → Sharing tab.** `GrantManagement.vue`, visible to every
-  signed-in user (not admin-only): add a grant by user id plus a subject
-  picked in the picker's `select` mode with `forbid-granted`, list outgoing
-  grants with revoke, and list incoming grants grouped by grantor. Admins
-  additionally get the all-grants list with per-row delete
-  (`GET /get/admin/grants`, `DELETE /delete/admin/grants`).
+  defensively) and exposes a `sharedWithMe` getter that groups them by sharer
+  via `groupSharedBySharer`; own and global albums carry `null`.
+- **AlbumPicker.** User-shared rows join the Personal Albums tab as one
+  synthetic root per sharer (`root:personal:<sharer>`, listed after
+  `My Albums`), built from the same `childrenOf`/`pathToAlbum` tree logic — no
+  shape change. A user-shared row is never a valid move/assign destination:
+  the submit is refused with a message before any request. With the
+  `forbid-user-shared` prop (default `false`; set only by the user-share
+  subject picker) a user-shared row is also refused in `select` mode —
+  re-sharing is denied.
+- **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**. The User
+  Shares tab (`UserSharesPanel.vue`) is outgoing-only: pick a recipient from
+  the user-list autocomplete, pick the caller's own personal root or album in
+  the picker's `select` mode with `scope="own-personal"` and
+  `forbid-user-shared`, and revoke per row. Inbound browsing stays in My
+  Albums granted roots; no incoming list is kept. The Public Shares tab keeps
+  the bearer-link table.
+- **Album Share dialog (`ShareAlbumDialog.vue`).** Two options, **User Share |
+  Public Share**. User Share is disabled with a visible reason outside the
+  caller's own personal tree (global albums and granted albums included) and
+  hands off to `CreateUserShareDialog.vue` with the album pre-selected.
+- **`/config` → Sharing tab.** Admin-only `AdminUserSharesPanel.vue`: list
+  every user share and delete per row (`GET /get/admin/user-shares`,
+  `DELETE /delete/admin/user-shares`). Non-admin `/config` shows the Server
+  tab only. The nav Sharing item routes non-admins to `/shares`.
 
 ---
 
@@ -336,16 +348,16 @@ given album. It is always false for images/videos.
 
 The config page at `ConfigPage.vue` contains:
 
-| Section           | Component          | Features                                                                                                                                                                                                                                                                                                                                         |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Display           | `FrontendConfig`   | Frontend-only UI preferences (light/dark mode, chips, etc.). Also holds the "Include personal items in timeline" opt-in switch (off by default, remembered per browser): it governs the timeline route only.                                                                                                                                     |
-| Password          | `ChangePassword`   | Set or change the signed-in user's password (requires the current password)                                                                                                                                                                                                                                                                      |
-| Sharing           | `GrantManagement`  | Sharing tab, any signed-in user: grant your personal root or one of your personal albums to another user by id (subject picked via `AlbumPicker` select mode; granted albums cannot be re-shared), revoke outgoing grants, and list incoming grants grouped by grantor. Admins additionally get the all-grants cleanup view with per-row delete. |
-| Image Paths       | `StorageAndSync`   | Monitored path display, Scan Now button, scan status with counters (scanned/matched/processed/failed), Cancel button. Also has editable `maxUploadSize` and `uploadFolder` fields. Save writes to `PUT /put/admin/config`.                                                                                                                       |
-| Advanced Settings | `AdvancedConfig`   | Read-only mode toggle, disable image processing, JWT auth key                                                                                                                                                                                                                                                                                    |
-| User Management   | `UserManagement`   | Admin-only (admin tab): list users, create a standard user (username + initial password), elevate/demote via `PUT /put/users/admin`, delete users, set another user's password (prompts for the admin's password for re-auth). Non-admin sessions see no controls.                                                                               |
-| Invites           | `InviteManagement` | Admin-only (admin tab): create an invite (expiry hours + optional username binding), the one-time link is shown once, list invites with status (unused/used/expired), revoke an invite.                                                                                                                                                          |
-| Registration      | (inline card)      | Read-only display of the host-managed `allowRegistration` value (set via `PICASU_ALLOW_REGISTRATION` or `config.toml`, then restart); the panel never writes it.                                                                                                                                                                                 |
+| Section           | Component              | Features                                                                                                                                                                                                                                                           |
+| ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Display           | `FrontendConfig`       | Frontend-only UI preferences (light/dark mode, chips, etc.). Also holds the "Include personal items in timeline" opt-in switch (off by default, remembered per browser): it governs the timeline route only.                                                       |
+| Password          | `ChangePassword`       | Set or change the signed-in user's password (requires the current password)                                                                                                                                                                                        |
+| Sharing           | `AdminUserSharesPanel` | Admin-only (admin tab): every user share across accounts with per-row delete for cleanup; user shares carry no adjustable permission. Non-admins do not see the tab.                                                                                               |
+| Image Paths       | `StorageAndSync`       | Monitored path display, Scan Now button, scan status with counters (scanned/matched/processed/failed), Cancel button. Also has editable `maxUploadSize` and `uploadFolder` fields. Save writes to `PUT /put/admin/config`.                                         |
+| Advanced Settings | `AdvancedConfig`       | Read-only mode toggle, disable image processing, JWT auth key                                                                                                                                                                                                      |
+| User Management   | `UserManagement`       | Admin-only (admin tab): list users, create a standard user (username + initial password), elevate/demote via `PUT /put/users/admin`, delete users, set another user's password (prompts for the admin's password for re-auth). Non-admin sessions see no controls. |
+| Invites           | `InviteManagement`     | Admin-only (admin tab): create an invite (expiry hours + optional username binding), the one-time link is shown once, list invites with status (unused/used/expired), revoke an invite.                                                                            |
+| Registration      | (inline card)          | Read-only display of the host-managed `allowRegistration` value (set via `PICASU_ALLOW_REGISTRATION` or `config.toml`, then restart); the panel never writes it.                                                                                                   |
 
 ---
 

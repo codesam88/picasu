@@ -1,4 +1,4 @@
-name: Personal grant survives trash and restore
+name: User share survives trash and restore
 server:
   bootstrap_admin: false
 given:
@@ -38,10 +38,10 @@ steps:
       - navigate: /timeline
     assert:
       - api.response:
-          url: /post/grants
+          url: /post/user-shares
           method: POST
           body:
-            grantee: bob
+            recipient: bob
             subject:
               type: album
               albumId: ${vault}

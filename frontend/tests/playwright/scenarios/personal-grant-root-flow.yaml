@@ -1,11 +1,11 @@
-name: Personal grant root flow end to end
+name: User share root flow end to end
 covers:
   api:
-    - POST /post/grants
+    - POST /post/user-shares
   ui:
+    - route:/shares
     - combobox/Share with (user ID)
-    - testid/grant-row-bob
-    - testid/incoming-row-alice
+    - testid/user-share-row-bob
 server:
   bootstrap_admin: false
 given:
@@ -24,7 +24,7 @@ given:
   - photo: ../users/alice/root-level.jpg
   - index: '/'
 steps:
-  # ── alice grants her whole personal tree from the Settings Sharing tab ──
+  # ── alice user-shares her whole personal tree from /shares ─────────────
   - when:
       - login:
           user: alice
@@ -32,16 +32,17 @@ steps:
     assert:
       - ui.route: /timeline
   - when:
-      - navigate: /config
-      - click: tab/Sharing
+      - navigate: /shares
     assert:
+      - ui.route: /shares
+      - ui.visible: tab/User Shares
       - ui.visible: combobox/Share with (user ID)
   - when:
       - fill: combobox/Share with (user ID)
         value: bob
       # Autocomplete: accept the filtered user option.
       - keyboard: Enter
-      - click.testid: grant-pick-subject
+      - click.testid: user-share-pick-subject
     assert:
       - ui.modal: open
       # Scoped picker: the caller's own root is offered without a tab bar.
@@ -53,15 +54,15 @@ steps:
     assert:
       - ui.text_visible: Entire personal library
   - when:
-      - click.testid: grant-create
+      - click.testid: user-share-create
     assert:
       - ui.toast:
           type: success
           contains: Shared with bob
-      - ui.visible: testid/grant-row-bob
-      - ui.text: testid/grant-row-bob
+      - ui.visible: testid/user-share-row-bob
+      - ui.text: testid/user-share-row-bob
         contains: Entire personal library
-  # ── bob: the grant appears under "Shared with you", labelled by grantor ──
+  # ── bob: the granted root appears as a card in My Albums ───────────────
   - when:
       - navigate: /timeline
       - click.icon: mdi-account-circle
@@ -74,14 +75,6 @@ steps:
           password: e2e_test_pwd
     assert:
       - ui.route: /timeline
-  - when:
-      - navigate: /config
-      - click: tab/Sharing
-    assert:
-      - ui.visible: testid/incoming-row-alice
-      - ui.text_visible: From alice
-      - ui.text_visible: Entire personal library
-  # ── bob navigates alice's tree through My Albums ────────────────────────
   - when:
       - navigate: /my-albums
     assert:
