@@ -11,6 +11,8 @@ const dialogKeys = [
   'showUploadModal',
   'showUploadOptionsModal',
   'showShareModal',
+  'showShareAlbumOptions',
+  'showUserShareModal',
   'showEditShareModal',
   'showDeleteShareModal',
   'showShareLoginModal',
@@ -32,6 +34,8 @@ export const useModalStore = (isolationId: IsolationId) =>
       showUploadOptionsModal: boolean
       showIsolatedHomeModal: boolean
       showShareModal: boolean
+      showShareAlbumOptions: boolean
+      showUserShareModal: boolean
       showEditShareModal: boolean
       showDeleteShareModal: boolean
       showShareLoginModal: boolean
@@ -52,6 +56,8 @@ export const useModalStore = (isolationId: IsolationId) =>
       showUploadOptionsModal: false,
       showIsolatedHomeModal: false,
       showShareModal: false,
+      showShareAlbumOptions: false,
+      showUserShareModal: false,
       showEditShareModal: false,
       showDeleteShareModal: false,
       showShareLoginModal: false,

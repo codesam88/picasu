@@ -9,7 +9,7 @@
       <div class="config-stack">
         <v-tabs v-model="activeTab" color="primary" class="mb-2">
           <v-tab value="server">Server</v-tab>
-          <v-tab v-if="isLoggedIn" value="sharing">Sharing</v-tab>
+          <v-tab v-if="isAdmin" value="sharing">Sharing</v-tab>
           <v-tab v-if="isAdmin" value="users">Users</v-tab>
           <v-tab v-if="isAdmin" value="invites">Invites</v-tab>
           <v-tab v-if="isAdmin" value="shares">Shares</v-tab>
@@ -65,10 +65,10 @@
             </div>
           </v-tabs-window-item>
 
-          <v-tabs-window-item v-if="isLoggedIn" value="sharing">
+          <v-tabs-window-item v-if="isAdmin" value="sharing">
             <div class="config-block">
               <v-row class="ma-0">
-                <GrantManagement />
+                <AdminUserSharesPanel />
               </v-row>
             </div>
           </v-tabs-window-item>
@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useConfigStore } from '@/store/configStore'
 import { useInitializedStore } from '@/store/initializedStore'
 import { useMessageStore } from '@/store/messageStore'
@@ -116,7 +116,7 @@ import AdvancedConfig from './Config/AdvancedConfig.vue'
 import UserManagement from './Config/UserManagement.vue'
 import InviteManagement from './Config/InviteManagement.vue'
 import ShareManagement from './Config/ShareManagement.vue'
-import GrantManagement from './Config/GrantManagement.vue'
+import AdminUserSharesPanel from './Config/AdminUserSharesPanel.vue'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 import { useCurrentUser, canSeeUserPanel } from '@/script/utils/currentUser'
 
@@ -125,7 +125,6 @@ const initializedStore = useInitializedStore('mainId')
 const messageStore = useMessageStore('mainId')
 const currentUser = useCurrentUser()
 const isAdmin = computed(() => canSeeUserPanel(currentUser.value))
-const isLoggedIn = computed(() => currentUser.value !== null)
 
 // UI State
 const loading = ref(false)
@@ -237,17 +236,6 @@ onMounted(initData)
 onBeforeUnmount(() => {
   initializedStore.initialized = false
 })
-
-// Non-admins land on the Sharing tab: it is their only section on this
-// page (every other tab is admin-gated above), and nothing else links here
-// for them.
-watch(
-  () => currentUser.value,
-  (user) => {
-    if (user !== null && !canSeeUserPanel(user)) activeTab.value = 'sharing'
-  },
-  { immediate: true }
-)
 </script>
 
 <style>

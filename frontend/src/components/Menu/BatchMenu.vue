@@ -53,6 +53,8 @@
       </v-menu>
     </template>
   </v-tooltip>
+  <ShareAlbumDialog v-if="modalStore.showShareAlbumOptions && modalStore.shareAlbumId !== null" />
+  <CreateUserShareDialog v-if="modalStore.showUserShareModal && modalStore.shareAlbumId !== null" />
   <CreateShareModal
     v-if="modalStore.showShareModal && modalStore.shareAlbumId !== null"
     :album-id="modalStore.shareAlbumId"
@@ -75,6 +77,8 @@ import ItemDownload from '@Menu/MenuItem/ItemDownload.vue'
 import ItemDelete from '@Menu/MenuItem/ItemDelete.vue'
 import ItemScanAlbum from '@Menu/MenuItem/ItemScanAlbum.vue'
 import CreateShareModal from '@/components/Modal/CreateShareModal.vue'
+import ShareAlbumDialog from '@/components/Modal/ShareAlbumDialog.vue'
+import CreateUserShareDialog from '@/components/Modal/CreateUserShareDialog.vue'
 import ItemRestore from '@Menu/MenuItem/ItemRestore.vue'
 import ItemPermanentlyDelete from '@Menu/MenuItem/ItemPermanentlyDelete.vue'
 

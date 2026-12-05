@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { groupGrantedByGrantor } from './grantGroups'
+import { groupSharedBySharer } from './userShareGroups'
 import type { AlbumInfo } from '@type/types'
 
 const album = (albumId: string, displayName: string, grantedBy?: string | null): AlbumInfo => ({
@@ -14,21 +14,21 @@ const album = (albumId: string, displayName: string, grantedBy?: string | null):
   ...(grantedBy === undefined ? {} : { grantedBy })
 })
 
-describe('groupGrantedByGrantor', () => {
-  test('groups granted rows by grantor, omitting own rows', () => {
-    const groups = groupGrantedByGrantor([
+describe('groupSharedBySharer', () => {
+  test('groups granted rows by sharer marker, omitting own rows', () => {
+    const groups = groupSharedBySharer([
       album('own', 'Mine'),
       album('a1', 'Zebra', 'alice'),
       album('a2', 'Apple', 'alice'),
       album('c1', 'Solo', 'carol'),
       album('null-marker', 'Plain', null)
     ])
-    expect(groups.map((g) => g.grantor)).toEqual(['alice', 'carol'])
+    expect(groups.map((g) => g.sharer)).toEqual(['alice', 'carol'])
     expect(groups[0]?.albums.map((a) => a.albumId)).toEqual(['a2', 'a1'])
     expect(groups[1]?.albums.map((a) => a.albumId)).toEqual(['c1'])
   })
 
   test('empty input yields no groups', () => {
-    expect(groupGrantedByGrantor([])).toEqual([])
+    expect(groupSharedBySharer([])).toEqual([])
   })
 })

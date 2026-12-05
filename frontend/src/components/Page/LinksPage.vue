@@ -19,192 +19,209 @@
     </template>
 
     <template #content>
-      <v-data-table
-        :headers="headers"
-        :items="tableItems"
-        :group-by="[{ key: 'albumId' }]"
-        item-value="keyFingerprint"
-        :items-per-page="-1"
-        :sort-by="[{ key: 'share.keyFingerprint', order: 'asc' }]"
-        class="h-100"
-      >
-        <!-- Description with tooltip -->
-        <template #[`item.share.description`]="{ item }">
-          <v-tooltip location="top" :open-on-click="true">
-            <template #activator="{ props }">
-              <span v-bind="props" class="text-truncate">
-                {{ item.share.description }}
-              </span>
-            </template>
-            <span>{{ item.share.description }}</span>
-          </v-tooltip>
-        </template>
+      <div class="d-flex flex-column h-100">
+        <v-tabs v-model="activeTab" color="primary" density="compact" class="flex-grow-0">
+          <v-tab value="user-shares">User Shares</v-tab>
+          <v-tab value="public-shares">Public Shares</v-tab>
+        </v-tabs>
 
-        <!-- Access: password, download, upload, metadata as state icons -->
-        <template #[`item.access`]="{ item }">
-          <div class="d-flex flex-row justify-center ga-1">
-            <v-tooltip
-              location="top"
-              :text="item.share.hasPassword ? 'Password required' : 'No password set'"
-            >
-              <template #activator="{ props }">
-                <v-icon
-                  v-bind="props"
-                  icon="mdi-lock"
-                  :color="item.share.hasPassword ? 'success' : 'grey'"
-                  size="small"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip
-              location="top"
-              :text="item.share.showDownload ? 'Download allowed' : 'Download disabled'"
-            >
-              <template #activator="{ props }">
-                <v-icon
-                  v-bind="props"
-                  icon="mdi-download"
-                  :color="item.share.showDownload ? 'success' : 'grey'"
-                  size="small"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip
-              location="top"
-              :text="item.share.showUpload ? 'Upload allowed' : 'Upload disabled'"
-            >
-              <template #activator="{ props }">
-                <v-icon
-                  v-bind="props"
-                  icon="mdi-upload"
-                  :color="item.share.showUpload ? 'success' : 'grey'"
-                  size="small"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip
-              location="top"
-              :text="item.share.showMetadata ? 'Metadata shown' : 'Metadata hidden'"
-            >
-              <template #activator="{ props }">
-                <v-icon
-                  v-bind="props"
-                  icon="mdi-tag"
-                  :color="item.share.showMetadata ? 'success' : 'grey'"
-                  size="small"
-                />
-              </template>
-            </v-tooltip>
-          </div>
-        </template>
+        <v-tabs-window v-model="activeTab" eager class="flex-grow-1 overflow-hidden">
+          <v-tabs-window-item value="user-shares" class="h-100 overflow-y-auto">
+            <UserSharesPanel />
+          </v-tabs-window-item>
 
-        <!-- Expiration -->
-        <template #[`item.share.exp`]="{ item }">
-          <span v-if="item.share.exp === 0">Never</span>
-          <span v-else-if="item.share.exp * 1000 < Date.now()" class="text-error">Expired</span>
-          <span v-else>{{ formatExpiration(item.share.exp) }}</span>
-        </template>
-
-        <!-- Actions -->
-        <template #[`item.actions`]="{ item }">
-          <div class="d-flex flex-row justify-center ga-1">
-            <v-tooltip location="top" text="Delete">
-              <template #activator="{ props }">
-                <v-btn
-                  v-bind="props"
-                  icon="mdi-delete"
-                  variant="text"
-                  size="small"
-                  @click="openDeleteConfirm(item)"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip location="top" text="Edit">
-              <template #activator="{ props }">
-                <v-btn
-                  v-bind="props"
-                  icon="mdi-pencil"
-                  variant="text"
-                  size="small"
-                  @click="clickEditShare(item)"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip location="top" text="Reveal">
-              <template #activator="{ props }">
-                <v-btn
-                  v-if="!isRevealed(item)"
-                  v-bind="props"
-                  icon="mdi-eye"
-                  variant="text"
-                  size="small"
-                  :loading="isRevealing(item)"
-                  @click="reveal(item)"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip v-if="isRevealed(item)" location="top" text="Open">
-              <template #activator="{ props }">
-                <v-btn
-                  v-bind="props"
-                  icon="mdi-open-in-new"
-                  variant="text"
-                  size="small"
-                  :href="revealedUrl(item)"
-                  target="_blank"
-                  tag="a"
-                />
-              </template>
-            </v-tooltip>
-            <v-tooltip v-if="isRevealed(item)" location="top" text="Copy">
-              <template #activator="{ props }">
-                <v-btn
-                  v-bind="props"
-                  icon="mdi-content-copy"
-                  variant="text"
-                  size="small"
-                  @click="performCopy(item)"
-                />
-              </template>
-            </v-tooltip>
-          </div>
-        </template>
-
-        <!-- Group header -->
-        <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
-          <tr>
-            <td :colspan="columns.length">
-              <div class="d-flex align-center">
-                <v-btn
-                  :icon="isGroupOpen(item) ? '$expand' : '$next'"
-                  color="medium-emphasis"
-                  density="comfortable"
-                  size="small"
-                  variant="outlined"
-                  @click="toggleGroup(item)"
-                />
-                <span class="ms-4 font-weight-bold">
-                  {{ albumStore.albums.get(item.value)?.displayName }}
-                </span>
-                <v-tooltip location="top" text="Open">
+          <v-tabs-window-item value="public-shares" class="h-100">
+            <v-data-table
+              :headers="headers"
+              :items="tableItems"
+              :group-by="[{ key: 'albumId' }]"
+              item-value="keyFingerprint"
+              :items-per-page="-1"
+              :sort-by="[{ key: 'share.keyFingerprint', order: 'asc' }]"
+              class="h-100"
+            >
+              <!-- Description with tooltip -->
+              <template #[`item.share.description`]="{ item }">
+                <v-tooltip location="top" :open-on-click="true">
                   <template #activator="{ props }">
-                    <v-btn
-                      v-bind="props"
-                      icon="mdi-open-in-new"
-                      variant="text"
-                      size="small"
-                      class="ms-2"
-                      :href="`${locationOrigin}/albums/view/${item.value}/read`"
-                      target="_blank"
-                      tag="a"
-                    />
+                    <span v-bind="props" class="text-truncate">
+                      {{ item.share.description }}
+                    </span>
                   </template>
+                  <span>{{ item.share.description }}</span>
                 </v-tooltip>
-              </div>
-            </td>
-          </tr>
-        </template>
-      </v-data-table>
+              </template>
+
+              <!-- Access: password, download, upload, metadata as state icons -->
+              <template #[`item.access`]="{ item }">
+                <div class="d-flex flex-row justify-center ga-1">
+                  <v-tooltip
+                    location="top"
+                    :text="item.share.hasPassword ? 'Password required' : 'No password set'"
+                  >
+                    <template #activator="{ props }">
+                      <v-icon
+                        v-bind="props"
+                        icon="mdi-lock"
+                        :color="item.share.hasPassword ? 'success' : 'grey'"
+                        size="small"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip
+                    location="top"
+                    :text="item.share.showDownload ? 'Download allowed' : 'Download disabled'"
+                  >
+                    <template #activator="{ props }">
+                      <v-icon
+                        v-bind="props"
+                        icon="mdi-download"
+                        :color="item.share.showDownload ? 'success' : 'grey'"
+                        size="small"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip
+                    location="top"
+                    :text="item.share.showUpload ? 'Upload allowed' : 'Upload disabled'"
+                  >
+                    <template #activator="{ props }">
+                      <v-icon
+                        v-bind="props"
+                        icon="mdi-upload"
+                        :color="item.share.showUpload ? 'success' : 'grey'"
+                        size="small"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip
+                    location="top"
+                    :text="item.share.showMetadata ? 'Metadata shown' : 'Metadata hidden'"
+                  >
+                    <template #activator="{ props }">
+                      <v-icon
+                        v-bind="props"
+                        icon="mdi-tag"
+                        :color="item.share.showMetadata ? 'success' : 'grey'"
+                        size="small"
+                      />
+                    </template>
+                  </v-tooltip>
+                </div>
+              </template>
+
+              <!-- Expiration -->
+              <template #[`item.share.exp`]="{ item }">
+                <span v-if="item.share.exp === 0">Never</span>
+                <span v-else-if="item.share.exp * 1000 < Date.now()" class="text-error"
+                  >Expired</span
+                >
+                <span v-else>{{ formatExpiration(item.share.exp) }}</span>
+              </template>
+
+              <!-- Actions -->
+              <template #[`item.actions`]="{ item }">
+                <div class="d-flex flex-row justify-center ga-1">
+                  <v-tooltip location="top" text="Delete">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-delete"
+                        variant="text"
+                        size="small"
+                        @click="openDeleteConfirm(item)"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip location="top" text="Edit">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-pencil"
+                        variant="text"
+                        size="small"
+                        @click="clickEditShare(item)"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip location="top" text="Reveal">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-if="!isRevealed(item)"
+                        v-bind="props"
+                        icon="mdi-eye"
+                        variant="text"
+                        size="small"
+                        :loading="isRevealing(item)"
+                        @click="reveal(item)"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip v-if="isRevealed(item)" location="top" text="Open">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-open-in-new"
+                        variant="text"
+                        size="small"
+                        :href="revealedUrl(item)"
+                        target="_blank"
+                        tag="a"
+                      />
+                    </template>
+                  </v-tooltip>
+                  <v-tooltip v-if="isRevealed(item)" location="top" text="Copy">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-content-copy"
+                        variant="text"
+                        size="small"
+                        @click="performCopy(item)"
+                      />
+                    </template>
+                  </v-tooltip>
+                </div>
+              </template>
+
+              <!-- Group header -->
+              <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
+                <tr>
+                  <td :colspan="columns.length">
+                    <div class="d-flex align-center">
+                      <v-btn
+                        :icon="isGroupOpen(item) ? '$expand' : '$next'"
+                        color="medium-emphasis"
+                        density="comfortable"
+                        size="small"
+                        variant="outlined"
+                        @click="toggleGroup(item)"
+                      />
+                      <span class="ms-4 font-weight-bold">
+                        {{ albumStore.albums.get(item.value)?.displayName }}
+                      </span>
+                      <v-tooltip location="top" text="Open">
+                        <template #activator="{ props }">
+                          <v-btn
+                            v-bind="props"
+                            icon="mdi-open-in-new"
+                            variant="text"
+                            size="small"
+                            class="ms-2"
+                            :href="`${locationOrigin}/albums/view/${item.value}/read`"
+                            target="_blank"
+                            tag="a"
+                          />
+                        </template>
+                      </v-tooltip>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </v-data-table>
+          </v-tabs-window-item>
+        </v-tabs-window>
+      </div>
     </template>
   </PageTemplate>
 </template>
@@ -224,6 +241,7 @@ import { useMessageStore } from '@/store/messageStore'
 import type { EditShareData } from '@/type/types'
 import { ShareInfoSchema } from '@/type/schemas'
 import PageTemplate from './PageLayout/PageTemplate.vue'
+import UserSharesPanel from './Config/UserSharesPanel.vue'
 
 const initializedStore = useInitializedStore('mainId')
 const albumStore = useAlbumStore('mainId')
@@ -234,6 +252,7 @@ const messageStore = useMessageStore('mainId')
 const locationOrigin = window.location.origin
 const { copy } = useClipboard()
 
+const activeTab = ref<'user-shares' | 'public-shares'>('user-shares')
 const currentEditShareData = ref<EditShareData | null>(null)
 const currentDeleteShareData = ref<EditShareData | null>(null)
 

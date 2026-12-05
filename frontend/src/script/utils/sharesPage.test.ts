@@ -1,0 +1,82 @@
+import { describe, expect, test } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+/// The /shares page hosts both outbound sharing surfaces as tabs. Inbound
+/// user shares have no list: they surface as granted roots in My Albums.
+/// .vue glue has no mount harness under node vitest, so the placement and
+/// wiring contracts are pinned structurally (same convention as
+/// sharesTable.test.ts and userManagement.test.ts).
+const linksPage = readFileSync(
+  resolve(import.meta.dirname, '../../components/Page/LinksPage.vue'),
+  'utf-8'
+)
+const userSharesPanel = readFileSync(
+  resolve(import.meta.dirname, '../../components/Page/Config/UserSharesPanel.vue'),
+  'utf-8'
+)
+const adminPanel = readFileSync(
+  resolve(import.meta.dirname, '../../components/Page/Config/AdminUserSharesPanel.vue'),
+  'utf-8'
+)
+const configPage = readFileSync(
+  resolve(import.meta.dirname, '../../components/Page/ConfigPage.vue'),
+  'utf-8'
+)
+
+describe('shares page tabs', () => {
+  test('offers User Shares and Public Shares tabs', () => {
+    expect(linksPage).toMatch(/User Shares/)
+    expect(linksPage).toMatch(/Public Shares/)
+    expect(linksPage).toMatch(/<UserSharesPanel/)
+  })
+
+  test('the public-share table lives in the Public Shares window only', () => {
+    expect(linksPage).toMatch(
+      /value="public-shares"[\s\S]*?<v-data-table[\s\S]*?<\/v-data-table>|value="public-shares"[\s\S]*?v-data-table/
+    )
+    expect(linksPage).toMatch(/value="user-shares"[\s\S]*?<UserSharesPanel/)
+  })
+
+  test('the User Shares tab is outbound-only', () => {
+    expect(userSharesPanel).toMatch(/listOutgoingUserShares/)
+    expect(userSharesPanel).not.toMatch(/listIncomingUserShares/)
+    expect(userSharesPanel).not.toMatch(/Shared with you/)
+    expect(userSharesPanel).not.toMatch(/Incoming/)
+  })
+})
+
+describe('user shares panel', () => {
+  test('creates and revokes through the user-share api', () => {
+    expect(userSharesPanel).toMatch(/createUserShare/)
+    expect(userSharesPanel).toMatch(/revokeUserShare/)
+    expect(userSharesPanel).toMatch(/newRecipient/)
+    expect(userSharesPanel).not.toMatch(/newGrantee/)
+  })
+
+  test('keeps the granted-album refusal on the subject picker', () => {
+    expect(userSharesPanel).toMatch(/forbid-user-shared/)
+    expect(userSharesPanel).toMatch(/grantedBy/)
+  })
+})
+
+describe('config Sharing tab', () => {
+  test('is admin-only and hosts the admin cleanup panel', () => {
+    expect(configPage).toMatch(/v-if="isAdmin"[\s\S]{0,120}value="sharing"/)
+    expect(configPage).toMatch(/value="sharing"[\s\S]*?<AdminUserSharesPanel/)
+    expect(configPage).not.toMatch(/GrantManagement/)
+    expect(configPage).not.toMatch(/<UserSharesPanel/)
+  })
+
+  test('non-admins are left on the Server tab', () => {
+    expect(configPage).toMatch(/<v-tab value="server">Server<\/v-tab>/)
+    expect(configPage).not.toMatch(/activeTab\.value = 'sharing'/)
+  })
+
+  test('admin panel lists and deletes every user share', () => {
+    expect(adminPanel).toMatch(/listAllUserShares/)
+    expect(adminPanel).toMatch(/adminDeleteUserShare/)
+    expect(adminPanel).toMatch(/sharer/)
+    expect(adminPanel).toMatch(/recipient/)
+  })
+})

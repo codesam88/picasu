@@ -24,13 +24,6 @@
           title="Admin"
           to="/config"
         />
-        <v-list-item
-          v-if="isLoggedIn && !isAdmin"
-          slim
-          prepend-icon="mdi-share-variant"
-          title="Sharing"
-          to="/config"
-        />
         <v-list-item slim prepend-icon="mdi-trash-can" title="Trashed" to="/trashed" />
       </v-list>
     </div>
@@ -51,7 +44,6 @@ const initializedStore = useInitializedStore('mainId')
 const currentUser = useCurrentUser()
 const configStore = useConfigStore('mainId')
 const isAdmin = computed(() => canSeeUserPanel(currentUser.value))
-const isLoggedIn = computed(() => currentUser.value !== null)
 
 const showMyAlbums = computed(
   () => currentUser.value !== null && configStore.config?.personalAlbumsEnabled === true

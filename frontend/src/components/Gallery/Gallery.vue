@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed, provide, onBeforeUnmount, watch } from 'vue'
-import { onGrantRevoked } from '@/axiosInterceptor'
+import { onUserShareRevoked } from '@/axiosInterceptor'
 import { useDataStore } from '@/store/dataStore'
 import { usePrefetchStore } from '@/store/prefetchStore'
 import { useCollectionStore } from '@/store/collectionStore'
@@ -169,10 +169,10 @@ watch(
 /// A revoked grant invalidates the snapshot behind the current grid, and the
 /// album tree that listed the granted rows. Re-run the same query to re-seed
 /// tokens and rows and re-sync the tree; the session stays signed in.
-let refetchingAfterGrantRevoke = false
-const refetchAfterGrantRevoke = async () => {
-  if (refetchingAfterGrantRevoke) return
-  refetchingAfterGrantRevoke = true
+let refetchingAfterUserShareRevoke = false
+const refetchAfterUserShareRevoke = async () => {
+  if (refetchingAfterUserShareRevoke) return
+  refetchingAfterUserShareRevoke = true
   try {
     const basicString = prefetchStore.filterBasicString
     if (basicString === null) return
@@ -187,11 +187,11 @@ const refetchAfterGrantRevoke = async () => {
       route.meta.baseName === 'timeline' ? undefined : props.includePersonal
     )
   } finally {
-    refetchingAfterGrantRevoke = false
+    refetchingAfterUserShareRevoke = false
   }
 }
-const stopGrantRevokedListener = onGrantRevoked(() => {
-  void refetchAfterGrantRevoke()
+const stopUserShareRevokedListener = onUserShareRevoked(() => {
+  void refetchAfterUserShareRevoke()
 })
 
 onMounted(() => {
@@ -224,7 +224,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  stopGrantRevokedListener()
+  stopUserShareRevokedListener()
   const el = imageContainerRef.value
   if (el) {
     el.removeEventListener('wheel', onWheel)
