@@ -6,17 +6,17 @@
 use rocket::http::{ContentType, Status};
 use serde_json::{Value, json};
 
-use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
-use crate::storage::grants::{create_grant, revoke_grant};
+use crate::model::user_share::{UserShare, UserSharePermission, UserShareSubject};
+use crate::storage::user_shares::{create_user_share, revoke_user_share};
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home};
 use crate::tests::share_ownership::{enable_users_home, personal_album_id};
 
-fn grant(grantor: &str, grantee: &str, subject: GrantSubject) -> PersonalGrant {
-    PersonalGrant {
-        grantor: grantor.to_string(),
-        grantee: grantee.to_string(),
+fn user_share(sharer: &str, recipient: &str, subject: UserShareSubject) -> UserShare {
+    UserShare {
+        sharer: sharer.to_string(),
+        recipient: recipient.to_string(),
         subject,
-        permission: GrantPermission::Read,
+        permission: UserSharePermission::Read,
     }
 }
 
@@ -618,7 +618,7 @@ fn write_photo(path: &std::path::Path) {
 }
 
 #[test]
-fn get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted() {
+fn get_albums_keeps_user_shared_foreign_with_marker_and_omits_unshared() {
     let _guard = lock();
     let client = setup_image_home();
     let users_home = enable_users_home();
@@ -630,12 +630,12 @@ fn get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted() {
     let carol_album = personal_album_id(&users_home, "carol");
 
     assert!(
-        create_grant(&grant(
+        create_user_share(&user_share(
             "alice",
             "bob",
-            GrantSubject::Album(alice_album.clone())
+            UserShareSubject::Album(alice_album.clone())
         ))
-        .expect("album grant")
+        .expect("album user share")
     );
 
     let albums: Value = client
@@ -645,21 +645,21 @@ fn get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted() {
         .into_json()
         .expect("get-albums json");
     let rows = albums.as_array().expect("album array");
-    let granted = rows
+    let user_shared = rows
         .iter()
         .find(|a| a["albumId"].as_str() == Some(&alice_album))
-        .expect("granted album must be listed for the grantee");
-    assert_eq!(granted["root"], "personal");
-    assert_eq!(granted["owner"], "alice");
+        .expect("user-shared album must be listed for the recipient");
+    assert_eq!(user_shared["root"], "personal");
+    assert_eq!(user_shared["owner"], "alice");
     assert_eq!(
-        granted["grantedBy"], "alice",
-        "granted foreign row must carry its grantor marker"
+        user_shared["grantedBy"], "alice",
+        "user-shared foreign row must carry its sharer marker"
     );
     assert!(
         !rows
             .iter()
             .any(|a| a["albumId"].as_str() == Some(&carol_album)),
-        "ungranted foreign album must stay hidden"
+        "unshared foreign album must stay hidden"
     );
     let own = rows
         .iter()
@@ -667,11 +667,15 @@ fn get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted() {
         .expect("own album");
     assert!(
         own["grantedBy"].is_null(),
-        "own album has no grantor marker: {own}"
+        "own album has no sharer marker: {own}"
     );
 
-    revoke_grant("alice", "bob", &GrantSubject::Album(alice_album.clone()))
-        .expect("revoke album grant");
+    revoke_user_share(
+        "alice",
+        "bob",
+        &UserShareSubject::Album(alice_album.clone()),
+    )
+    .expect("revoke album user share");
     let albums: Value = client
         .get("/get/get-albums")
         .cookie(cookie("bob", false))
@@ -689,7 +693,7 @@ fn get_albums_keeps_granted_foreign_with_marker_and_omits_ungranted() {
 }
 
 #[test]
-fn prefetch_my_albums_includes_granted_root_but_timeline_excludes_it() {
+fn prefetch_my_albums_includes_user_shared_root_but_timeline_excludes_it() {
     let _guard = lock();
     let client = setup_image_home();
     let users_home = enable_users_home();
@@ -703,7 +707,10 @@ fn prefetch_my_albums_includes_granted_root_but_timeline_excludes_it() {
     crate::tasks::actor::album_index::index_album_with_root("/", false, None)
         .expect("index accepted");
     wait_for_index_completion();
-    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant"));
+    assert!(
+        create_user_share(&user_share("alice", "bob", UserShareSubject::Root))
+            .expect("root user share")
+    );
 
     let root_filter = json!({
         "And": [
@@ -752,7 +759,7 @@ fn prefetch_my_albums_includes_granted_root_but_timeline_excludes_it() {
     let (_, dirs) = fetch_dirs(&root_filter);
     assert!(
         dirs.iter().any(|dir| is_alice(dir)),
-        "granted personal root missing from MyAlbums: {dirs:?}"
+        "user-shared personal root missing from MyAlbums: {dirs:?}"
     );
 
     let timeline_filter = json!({
@@ -762,13 +769,16 @@ fn prefetch_my_albums_includes_granted_root_but_timeline_excludes_it() {
         ]
     });
     let (n, dirs) = fetch_dirs(&timeline_filter);
-    assert_eq!(n, 1, "timeline must not merge the grantee's granted photo");
+    assert_eq!(
+        n, 1,
+        "timeline must not merge the recipient's user-shared photo"
+    );
     assert!(
         !dirs.iter().any(|dir| is_alice(dir)),
-        "granted photo leaked into timeline: {dirs:?}"
+        "user-shared photo leaked into timeline: {dirs:?}"
     );
 
-    revoke_grant("alice", "bob", &GrantSubject::Root).expect("revoke root grant");
+    revoke_user_share("alice", "bob", &UserShareSubject::Root).expect("revoke root user share");
     let (_, dirs) = fetch_dirs(&root_filter);
     assert!(
         !dirs.iter().any(|dir| is_alice(dir)),
@@ -779,14 +789,17 @@ fn prefetch_my_albums_includes_granted_root_but_timeline_excludes_it() {
 }
 
 #[test]
-fn bare_root_personal_never_yields_the_grantor_tree() {
+fn bare_root_personal_never_yields_the_sharer_tree() {
     let _guard = lock();
     let _client = setup_image_home();
     let _users_home = enable_users_home();
     for user in ["alice", "bob"] {
         seed(user, false, None);
     }
-    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant"));
+    assert!(
+        create_user_share(&user_share("alice", "bob", UserShareSubject::Root))
+            .expect("root user share")
+    );
 
     let resolve = |id: &str| crate::process::dir_album::resolve_album_dir_str(id, "bob");
     assert_eq!(
@@ -804,37 +817,38 @@ fn bare_root_personal_never_yields_the_grantor_tree() {
 }
 
 #[test]
-fn parent_album_filter_shows_only_the_granted_subtree_to_grantee() {
+fn parent_album_filter_shows_only_the_user_shared_subtree_to_recipient() {
     let _guard = lock();
     let client = setup_image_home();
     let users_home = enable_users_home();
     for user in ["alice", "bob"] {
         seed(user, false, None);
     }
-    let granted_dir = users_home.join("alice").join("holiday");
+    let user_shared_dir = users_home.join("alice").join("holiday");
     let sibling_dir = users_home.join("alice").join("private");
-    std::fs::create_dir_all(&granted_dir).expect("granted dir");
+    std::fs::create_dir_all(&user_shared_dir).expect("user-shared dir");
     std::fs::create_dir_all(&sibling_dir).expect("sibling dir");
-    crate::process::dir_album::get_or_create_dir_album(granted_dir.clone()).expect("granted album");
+    crate::process::dir_album::get_or_create_dir_album(user_shared_dir.clone())
+        .expect("user-shared album");
     crate::process::dir_album::get_or_create_dir_album(sibling_dir.clone()).expect("sibling album");
     crate::tasks::actor::album_index::index_album_with_root("/", false, None)
         .expect("index accepted");
     wait_for_index_completion();
 
-    // Resolve ids after indexing so the grant subject matches the live cache.
-    let granted_id = crate::process::dir_album::get_album_id_for_dir(&granted_dir)
-        .expect("granted album id")
+    // Resolve ids after indexing so the user share subject matches the live cache.
+    let user_shared_id = crate::process::dir_album::get_album_id_for_dir(&user_shared_dir)
+        .expect("user-shared album id")
         .to_string();
     let private_id = crate::process::dir_album::get_album_id_for_dir(&sibling_dir)
         .expect("sibling album id")
         .to_string();
     assert!(
-        create_grant(&grant(
+        create_user_share(&user_share(
             "alice",
             "bob",
-            GrantSubject::Album(granted_id.clone())
+            UserShareSubject::Album(user_shared_id.clone())
         ))
-        .expect("album grant")
+        .expect("album user share")
     );
 
     let filter = json!({"ParentAlbum": "root:personal:alice"});
@@ -851,7 +865,7 @@ fn parent_album_filter_shows_only_the_granted_subtree_to_grantee() {
 
     let body = prefetch();
     let n = body["prefetch"]["dataLength"].as_u64().expect("length");
-    assert!(n >= 1, "granted album must be reachable: {body}");
+    assert!(n >= 1, "user-shared album must be reachable: {body}");
     let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
     let token = body["token"].as_str().expect("token");
     let data: Value = client
@@ -871,11 +885,11 @@ fn parent_album_filter_shows_only_the_granted_subtree_to_grantee() {
         .filter_map(|row| row["assetId"].as_str())
         .collect();
     assert!(
-        ids.contains(&granted_id.as_str()),
-        "granted album missing: {ids:?}"
+        ids.contains(&user_shared_id.as_str()),
+        "user-shared album missing: {ids:?}"
     );
     assert!(
         !ids.contains(&private_id.as_str()),
-        "ungranted sibling leaked: {ids:?}"
+        "unshared sibling leaked: {ids:?}"
     );
 }

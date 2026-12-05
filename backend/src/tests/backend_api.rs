@@ -1376,7 +1376,7 @@ fn process_mint_timestamp_token(call: &Value, vars: &mut HashMap<String, String>
         resolved_share_opt: None,
         timestamp,
         exp,
-        grants_rev: 0,
+        user_shares_rev: 0,
         typ: crate::router::auth::TokenType::Snapshot,
     };
     vars.insert(name.trim_start_matches('$').to_string(), claims.encode());

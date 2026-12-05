@@ -198,25 +198,29 @@ pub struct ClaimsSnapshot {
     pub resolved_share_opt: Option<ResolvedShare>,
     pub timestamp: i64,
     pub exp: u64,
-    /// Per-grantee grants revision this snapshot was computed at. Tokens minted
-    /// before the claim existed decode as `0`; guards reject only when the
-    /// caller's stored revision differs, so a pre-grant token stays valid while
-    /// any later grant/write revokes it immediately.
-    #[serde(default)]
-    pub grants_rev: u64,
+    /// Per-recipient user-shares revision this snapshot was computed at.
+    /// Tokens minted before the claim existed decode as `0`; guards reject
+    /// only when the caller's stored revision differs, so a pre-share token
+    /// stays valid while any later share/write revokes it immediately.
+    ///
+    /// The JWT key stays `grantsRev`: it is an opaque signed claim consumed
+    /// only by this server, and changing it would invalidate outstanding
+    /// tokens for no wire benefit.
+    #[serde(rename = "grantsRev", default)]
+    pub user_shares_rev: u64,
     /// Type marker; always [`TokenType::Snapshot`].
     #[serde(rename = "typ")]
     pub typ: TokenType,
 }
 
 impl ClaimsSnapshot {
-    /// Mint a snapshot bound to the caller's grants revision; share snapshots
-    /// use `0` because no grant table applies to them.
-    pub fn new_with_grants_rev(
+    /// Mint a snapshot bound to the caller's user shares revision; share snapshots
+    /// use `0` because no user share table applies to them.
+    pub fn new_with_user_shares_rev(
         caller: String,
         resolved_share_opt: Option<ResolvedShare>,
         timestamp: i64,
-        grants_rev: u64,
+        user_shares_rev: u64,
     ) -> Self {
         #[allow(clippy::cast_sign_loss)]
         let exp = (Utc::now().timestamp_millis() / 1000) as u64 + 300;
@@ -226,7 +230,7 @@ impl ClaimsSnapshot {
             resolved_share_opt,
             timestamp,
             exp,
-            grants_rev,
+            user_shares_rev,
             typ: TokenType::Snapshot,
         }
     }
@@ -305,7 +309,7 @@ mod tests {
         use super::{ClaimsSnapshot, TokenType, decode_typed};
         let _ = &*crate::tests::bootstrap::TEST_ENV;
         let claims =
-            ClaimsSnapshot::new_with_grants_rev("alice".to_string(), None, 1_700_000_000, 0);
+            ClaimsSnapshot::new_with_user_shares_rev("alice".to_string(), None, 1_700_000_000, 0);
         let token = claims.encode();
         let decoded: ClaimsSnapshot = decode_typed(&token, &VALIDATION).expect("decode round-trip");
         assert_eq!(decoded.caller, "alice");
@@ -314,14 +318,14 @@ mod tests {
     }
 
     #[test]
-    fn claims_snapshot_grants_rev_round_trip_and_legacy_default() {
+    fn claims_snapshot_user_shares_rev_round_trip_and_legacy_default() {
         use super::{ClaimsSnapshot, decode_typed};
         let _ = &*crate::tests::bootstrap::TEST_ENV;
         let claims =
-            ClaimsSnapshot::new_with_grants_rev("alice".to_string(), None, 1_700_000_000, 7);
+            ClaimsSnapshot::new_with_user_shares_rev("alice".to_string(), None, 1_700_000_000, 7);
         let token = claims.encode();
         let decoded: ClaimsSnapshot = decode_typed(&token, &VALIDATION).expect("round-trip");
-        assert_eq!(decoded.grants_rev, 7);
+        assert_eq!(decoded.user_shares_rev, 7);
 
         let secret = crate::model::config::APP_CONFIG
             .get()
@@ -345,7 +349,7 @@ mod tests {
         let legacy_decoded: ClaimsSnapshot =
             decode_typed(&legacy_token, &VALIDATION).expect("legacy decode");
         assert_eq!(
-            legacy_decoded.grants_rev, 0,
+            legacy_decoded.user_shares_rev, 0,
             "tokens minted before grantsRev default to revision 0"
         );
     }
@@ -922,22 +926,24 @@ fn revalidate_share_record(album_id: &str, share_id: &str) -> Result<(), AppErro
     Ok(())
 }
 
-/// 401 message for a snapshot whose grant revision is stale. Distinct from
-/// session rejection so clients refetch the snapshot instead of logging out.
-pub const GRANT_REVOKED_MESSAGE: &str = "grant revoked";
+/// 401 message for a snapshot whose user-shares revision is stale. Distinct
+/// from session rejection so clients refetch the snapshot instead of logging
+/// out. The wire text stays the legacy `grant revoked` for this
+/// backend-only rename step.
+pub const USER_SHARE_REVOKED_MESSAGE: &str = "grant revoked";
 
-/// Whether a snapshot's grant revision still matches the caller's stored one.
-/// Share snapshots have an empty caller and carry revision 0; no grant table
-/// applies to them. A storage read failure fails closed.
-fn grants_rev_matches_caller(claims: &ClaimsSnapshot) -> bool {
+/// Whether a snapshot's user-shares revision still matches the caller's
+/// stored one. Share snapshots have an empty caller and carry revision 0; no
+/// user-share table applies to them. A storage read failure fails closed.
+fn user_shares_rev_matches_caller(claims: &ClaimsSnapshot) -> bool {
     if claims.caller.is_empty() {
-        return claims.grants_rev == 0;
+        return claims.user_shares_rev == 0;
     }
-    match crate::storage::grants::get_grants_revision(&claims.caller) {
-        Ok(rev) => rev == claims.grants_rev,
+    match crate::storage::user_shares::get_user_shares_revision(&claims.caller) {
+        Ok(rev) => rev == claims.user_shares_rev,
         Err(err) => {
             log::warn!(
-                "Failed to read grants revision for {}: {err}",
+                "Failed to read user-shares revision for {}: {err}",
                 claims.caller
             );
             false
@@ -1655,14 +1661,14 @@ pub async fn renew_hash_token(
             revalidate_share_record(&resolved.album_id, &resolved.share.url)?;
         }
 
-        // Outstanding asset tokens are bound to the same grant revision as
+        // Outstanding asset tokens are bound to the same user share revision as
         // their presenter snapshot, so a revoke kills renewal as well.
-        if !grants_rev_matches_caller(&auth.claims) {
+        if !user_shares_rev_matches_caller(&auth.claims) {
             warn!(
-                "Asset renewal grant revision mismatch for {}",
+                "Asset renewal user share revision mismatch for {}",
                 auth.claims.caller
             );
-            return Err(AppError::new(ErrorKind::Auth, GRANT_REVOKED_MESSAGE));
+            return Err(AppError::new(ErrorKind::Auth, USER_SHARE_REVOKED_MESSAGE));
         }
 
         // Presenter-scope check on the asset being renewed.
@@ -1958,18 +1964,18 @@ impl<'r> FromRequest<'r> for GuardSnapshot {
             }
         }
 
-        // A grant written since this snapshot was minted kills every token
+        // A user share written since this snapshot was minted kills every token
         // that still carries the old revision: no cache hit can resurrect a
         // revoked path through get-data/get-rows.
-        if !grants_rev_matches_caller(&claims) {
+        if !user_shares_rev_matches_caller(&claims) {
             log::warn!(
-                "Snapshot grant revision mismatch for {}: token {}",
+                "Snapshot user share revision mismatch for {}: token {}",
                 claims.caller,
-                claims.grants_rev
+                claims.user_shares_rev
             );
             return Outcome::Error((
                 Status::Unauthorized,
-                AppError::new(ErrorKind::Auth, GRANT_REVOKED_MESSAGE),
+                AppError::new(ErrorKind::Auth, USER_SHARE_REVOKED_MESSAGE),
             ));
         }
 
@@ -2099,19 +2105,19 @@ pub async fn renew_timestamp_token(
             revalidate_share_record(&resolved.album_id, &resolved.share.url)?;
         }
 
-        if !grants_rev_matches_caller(&claims) {
+        if !user_shares_rev_matches_caller(&claims) {
             warn!(
-                "Snapshot renewal grant revision mismatch for {}",
+                "Snapshot renewal user share revision mismatch for {}",
                 claims.caller
             );
-            return Err(AppError::new(ErrorKind::Auth, GRANT_REVOKED_MESSAGE));
+            return Err(AppError::new(ErrorKind::Auth, USER_SHARE_REVOKED_MESSAGE));
         }
 
-        let new_claims = ClaimsSnapshot::new_with_grants_rev(
+        let new_claims = ClaimsSnapshot::new_with_user_shares_rev(
             claims.caller,
             claims.resolved_share_opt,
             claims.timestamp,
-            claims.grants_rev,
+            claims.user_shares_rev,
         );
         let new_token = new_claims.encode();
 

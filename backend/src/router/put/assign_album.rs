@@ -462,30 +462,30 @@ fn move_album_into_album(
             )
         })?;
 
-        // The rename and the row rewrites are durable; now drop the grants
-        // whose subject left the grantor's personal space. An album still
-        // classified as the grantor's personal path keeps its grant (moves
-        // within the grantor's own tree); any other scope — public, another
+        // The rename and the row rewrites are durable; now drop the user shares
+        // whose subject left the sharer's personal space. An album still
+        // classified as the sharer's personal path keeps its user share (moves
+        // within the sharer's own tree); any other scope — public, another
         // user, or a directory that no longer resolves — prunes in its own
-        // write, bumping that subject's grantees once. A crash between the
+        // write, bumping that subject's recipients once. A crash between the
         // rename and this prune leaves a stale row that fails closed on
         // resolve, because the album no longer classifies as
-        // grantor-personal.
+        // sharer-personal.
         for plan in &plans {
             if plan.record.kind != crate::model::asset::AssetKind::Album {
                 continue;
             }
             let subject =
-                crate::model::personal_grant::GrantSubject::Album(plan.record.asset_id.to_string());
+                crate::model::user_share::UserShareSubject::Album(plan.record.asset_id.to_string());
             let new_path = plan.new_location.absolute_path().unwrap_or_default();
             let new_path = new_path.as_path();
-            for grantor in crate::storage::grants::grantors_for_subject(&subject)? {
+            for sharer in crate::storage::user_shares::sharers_for_subject(&subject)? {
                 if !matches!(
                     crate::storage::files::classify_path(new_path),
                     crate::storage::files::PathClassification::Personal { owner }
-                        if owner == grantor
+                        if owner == sharer
                 ) {
-                    crate::storage::grants::prune_grants_for_subject(&grantor, &subject)?;
+                    crate::storage::user_shares::prune_user_shares_for_subject(&sharer, &subject)?;
                 }
             }
         }

@@ -212,18 +212,27 @@ pub const INVITES: TableDefinition<&str, &str> = TableDefinition::new("invites")
 /// revokes. Runtime state, not identity.
 pub const REVOCATIONS: TableDefinition<&str, &str> = TableDefinition::new("revocations");
 
-/// Maps a length-prefixed `(grantee, grantor, subject)` key → JSON-serialized
-/// [`crate::model::personal_grant::PersonalGrant`]. The key starts with the
-/// grantee so a prefix scan lists one grantee's grants; no filesystem paths
-/// are stored. Key text is distinct from the other tables in this database.
-pub const PERSONAL_GRANTS: TableDefinition<&str, &str> = TableDefinition::new("personal_grants_v1");
+/// Maps a length-prefixed `(recipient, sharer, subject)` key → JSON-serialized
+/// [`crate::model::user_share::UserShare`]. The key starts with the
+/// recipient so a prefix scan lists one recipient's user shares; no
+/// filesystem paths are stored. Key text is distinct from the other tables in
+/// this database.
+///
+/// The redb name stays `personal_grants_v1`: it is an on-disk identifier, and
+/// renaming it would orphan rows written by this unreleased feature. Only the
+/// Rust constant follows the user-share vocabulary.
+pub const USER_SHARES: TableDefinition<&str, &str> = TableDefinition::new("personal_grants_v1");
 
-/// Maps `grantee` → `grantsRevision`. Absent means 0. The counter is bumped
-/// in the same write transaction as any grant create/revoke/prune affecting
-/// that grantee, so a snapshot can detect revoked grants. Read by the
-/// prefetch/token path from I2 on; until then only tests exercise it.
+/// Maps `recipient` → user-shares revision (the signed `grantsRev` claim).
+/// Absent means 0. The counter is bumped in the same write transaction as any
+/// user-share create/revoke/prune affecting that recipient, so a snapshot can
+/// detect revoked user shares. Read by the prefetch/token path.
+///
+/// The redb name stays `grants_revision_v1` for the same on-disk compatibility
+/// reason as [`USER_SHARES`].
 #[allow(dead_code)]
-pub const GRANTS_REVISION: TableDefinition<&str, u64> = TableDefinition::new("grants_revision_v1");
+pub const USER_SHARES_REVISION: TableDefinition<&str, u64> =
+    TableDefinition::new("grants_revision_v1");
 
 /// Whether `caller` may see a share in an album listing: the creator's own
 /// shares, plus every share when `caller` is an admin. Non-admin callers

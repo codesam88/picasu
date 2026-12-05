@@ -5,8 +5,8 @@ pub fn generate_delete_routes() -> Vec<Route> {
     routes![
         delete_data,
         delete_invite,
-        delete_grant,
-        delete_admin_grant,
+        delete_user_share,
+        delete_admin_user_share,
         delete_user_handler
     ]
 }
@@ -147,12 +147,12 @@ pub(crate) fn cleanup_album_descendants(
     abstract_data_to_remove: &[AbstractData],
 ) -> Result<(), AppError> {
     // Every album id whose directory tree this delete removes: the listed
-    // albums plus each dir-album below them. Grant subjects are keyed on
+    // albums plus each dir-album below them. User share subjects are keyed on
     // these ids, so the set is collected before records are evicted.
     let mut deleted_album_ids: Vec<ArrayString<64>> = Vec::new();
     // Owners whose whole personal tree this delete removes. A deleted
-    // personal root ends the scope every root grant of that owner covers, so
-    // those grantors' root subjects are pruned alongside the album subjects.
+    // personal root ends the scope every root user share of that owner covers, so
+    // those sharers' root subjects are pruned alongside the album subjects.
     // Collected before any removal, while the directories still exist.
     let mut deleted_root_owners: Vec<String> = Vec::new();
 
@@ -222,7 +222,7 @@ pub(crate) fn cleanup_album_descendants(
             };
             let dir_path = dir_path_buf.as_path();
             // A directory equal to its owner's personal root ends the scope
-            // of that owner's root grants. Descendant albums can never match
+            // of that owner's root user shares. Descendant albums can never match
             // (they sit strictly below the root), so this only fires for a
             // deleted personal tree itself.
             if let crate::storage::files::PathClassification::Personal { owner } =
@@ -293,25 +293,25 @@ pub(crate) fn cleanup_album_descendants(
         }
     }
 
-    // Every directory tree is gone; drop the grants whose subjects were
-    // deleted. The row key starts with the grantee, so the grantors come from
+    // Every directory tree is gone; drop the user shares whose subjects were
+    // deleted. The row key starts with the recipient, so the sharers come from
     // the rows that still exist for each subject. This runs only after the
     // filesystem removals are durable: a crash in between leaves a stale row
     // that fails closed on resolve, because the album id no longer resolves to
-    // a grantor-personal directory. The prune deletes grant rows only, never
+    // a sharer-personal directory. The prune deletes user share rows only, never
     // files.
     for album_id in &deleted_album_ids {
-        let subject = crate::model::personal_grant::GrantSubject::Album(album_id.to_string());
-        for grantor in crate::storage::grants::grantors_for_subject(&subject)? {
-            crate::storage::grants::prune_grants_for_subject(&grantor, &subject)?;
+        let subject = crate::model::user_share::UserShareSubject::Album(album_id.to_string());
+        for sharer in crate::storage::user_shares::sharers_for_subject(&subject)? {
+            crate::storage::user_shares::prune_user_shares_for_subject(&sharer, &subject)?;
         }
     }
     // A deleted personal tree ends its owner's root scope: without this, the
-    // root grant rows would survive the scope they cover and silently revive
+    // root user share rows would survive the scope they cover and silently revive
     // if the directory were ever recreated and rescanned.
     for owner in &deleted_root_owners {
-        let subject = crate::model::personal_grant::GrantSubject::Root;
-        crate::storage::grants::prune_grants_for_subject(owner, &subject)?;
+        let subject = crate::model::user_share::UserShareSubject::Root;
+        crate::storage::user_shares::prune_user_shares_for_subject(owner, &subject)?;
     }
     Ok(())
 }
@@ -607,29 +607,30 @@ pub fn delete_invite(
     Ok(())
 }
 
-/// Body for `DELETE /delete/grants`: the grantee and subject of the
-/// caller's own grant to revoke. There is no `grantor` field — revocation is
-/// caller-keyed, so only the caller's own row can match.
+/// Body for `DELETE /delete/user-shares`: the recipient and subject of the
+/// caller's own user share to revoke. There is no `sharer` field — revocation
+/// is caller-keyed, so only the caller's own row can match.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RevokeGrantRequest {
-    pub grantee: String,
-    pub subject: crate::model::personal_grant::GrantSubject,
+pub struct RevokeUserShareRequest {
+    pub recipient: String,
+    pub subject: crate::model::user_share::UserShareSubject,
 }
 
-/// Revoke one of the caller's own grants.
+/// Revoke one of the caller's own user shares.
 ///
 /// Caller-keyed: only a row issued by the session caller can match, so a
-/// non-grantor (or a nonexistent row) answers the same 404 — no oracle about
-/// other users' grants. A successful revoke bumps the grantee's
-/// `grantsRevision`, killing their next prefetch and outstanding snapshots.
+/// non-sharer (or a nonexistent row) answers the same 404 — no oracle about
+/// other users' user shares. A successful revoke bumps the recipient's
+/// user-shares revision, killing their next prefetch and outstanding
+/// snapshots.
 ///
-/// Errors: 400 invalid `grantee` — 401 missing or invalid credentials —
-/// 404 no such grant of the caller — 405 read-only mode — 500 storage
+/// Errors: 400 invalid `recipient` — 401 missing or invalid credentials —
+/// 404 no such user share of the caller — 405 read-only mode — 500 storage
 /// failure.
 #[utoipa::path(
         tag = "auth",
-        request_body = RevokeGrantRequest,
+        request_body = RevokeUserShareRequest,
         security(("cookie_jwt" = [])),
         extensions(("x-picasu-auth" = json!({
             "guards": ["GuardUser", "GuardMutate"],
@@ -640,55 +641,55 @@ pub struct RevokeGrantRequest {
             "invariants": ["AUTH-12"]
         }))),
         responses(
-            (status = 200, description = "Grant revoked"),
+            (status = 200, description = "User share revoked"),
             (status = 400, description = "Invalid input"),
             (status = 422, description = "Unprocessable entity"),
             (status = 401, response = Unauthorized),
             (status = 403, description = "Forbidden"),
-            (status = 404, description = "No such grant of the caller"),
+            (status = 404, description = "No such user share of the caller"),
             (status = 405, description = "Read-only mode"),
             (status = 500, description = "Internal error"),
         )
     )
 ]
-#[delete("/delete/grants", format = "json", data = "<body>")]
-pub fn delete_grant(
+#[delete("/delete/user-shares", format = "json", data = "<body>")]
+pub fn delete_user_share(
     auth: GuardResult<GuardUser>,
     mutation: GuardResult<GuardMutate>,
-    body: Json<RevokeGrantRequest>,
+    body: Json<RevokeUserShareRequest>,
 ) -> AppResult<()> {
     let GuardUser { claims } = auth?;
     let _ = mutation?;
     let (caller, _) = crate::router::put::users_password::caller_identity(&claims);
     let req = body.into_inner();
-    if !crate::storage::grants::revoke_grant(&caller, &req.grantee, &req.subject)? {
-        return Err(AppError::new(ErrorKind::NotFound, "Grant not found"));
+    if !crate::storage::user_shares::revoke_user_share(&caller, &req.recipient, &req.subject)? {
+        return Err(AppError::new(ErrorKind::NotFound, "User share not found"));
     }
     Ok(())
 }
 
-/// Body for `DELETE /delete/admin/grants`: the full grant key. Admins may
-/// remove any row (cleanup for disabled grantors); v1 grants carry no
-/// adjustable permission, so delete is the only remediation.
+/// Body for `DELETE /delete/admin/user-shares`: the full user-share key.
+/// Admins may remove any row (cleanup for disabled sharers); v1 user shares
+/// carry no adjustable permission, so delete is the only remediation.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AdminDeleteGrantRequest {
-    pub grantor: String,
-    pub grantee: String,
-    pub subject: crate::model::personal_grant::GrantSubject,
+pub struct AdminDeleteUserShareRequest {
+    pub sharer: String,
+    pub recipient: String,
+    pub subject: crate::model::user_share::UserShareSubject,
 }
 
-/// Delete any grant (admin cleanup).
+/// Delete any user share (admin cleanup).
 ///
 /// Admin-only: a non-admin, share, or missing credential is denied at
 /// dispatch with 401.
 ///
 /// Errors: 400 invalid ids — 401 missing or invalid credentials, non-admin
-/// caller, or share credentials — 404 no such grant — 405 read-only mode —
-/// 500 storage failure.
+/// caller, or share credentials — 404 no such user share — 405 read-only
+/// mode — 500 storage failure.
 #[utoipa::path(
         tag = "auth",
-        request_body = AdminDeleteGrantRequest,
+        request_body = AdminDeleteUserShareRequest,
         security(("cookie_jwt" = [])),
         extensions(("x-picasu-auth" = json!({
             "guards": ["GuardAdmin", "GuardMutate"],
@@ -699,27 +700,27 @@ pub struct AdminDeleteGrantRequest {
             "invariants": ["AUTH-11", "AUTH-12"]
         }))),
         responses(
-            (status = 200, description = "Grant deleted"),
+            (status = 200, description = "User share deleted"),
             (status = 400, description = "Invalid input"),
             (status = 422, description = "Unprocessable entity"),
             (status = 401, response = Unauthorized),
-            (status = 404, description = "No such grant"),
+            (status = 404, description = "No such user share"),
             (status = 405, description = "Read-only mode"),
             (status = 500, description = "Internal error"),
         )
     )
 ]
-#[delete("/delete/admin/grants", format = "json", data = "<body>")]
-pub fn delete_admin_grant(
+#[delete("/delete/admin/user-shares", format = "json", data = "<body>")]
+pub fn delete_admin_user_share(
     auth: GuardResult<GuardAdmin>,
     mutation: GuardResult<GuardMutate>,
-    body: Json<AdminDeleteGrantRequest>,
+    body: Json<AdminDeleteUserShareRequest>,
 ) -> AppResult<()> {
     let _ = auth?;
     let _ = mutation?;
     let req = body.into_inner();
-    if !crate::storage::grants::revoke_grant(&req.grantor, &req.grantee, &req.subject)? {
-        return Err(AppError::new(ErrorKind::NotFound, "Grant not found"));
+    if !crate::storage::user_shares::revoke_user_share(&req.sharer, &req.recipient, &req.subject)? {
+        return Err(AppError::new(ErrorKind::NotFound, "User share not found"));
     }
     Ok(())
 }
