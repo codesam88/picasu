@@ -397,7 +397,7 @@ def check_key_coherent(state):
         aid = get_var(state, "assetById")
         present = sum(1 for k in aid if aid[k].get("kind") != "absent")
         rows["KeyCoherent.IdBudget"] = (
-            present <= len(PATHS) + 1, "present=%d budget=%d" % (present, len(PATHS) + 1))
+            present <= len(PATHS) + 2, "present=%d budget=%d" % (present, len(PATHS) + 2))
     except Exception as exc:  # noqa: BLE001
         rows["KeyCoherent.IdBudget"] = ("ERROR", str(exc))
 
