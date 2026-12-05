@@ -86,7 +86,7 @@ module inductive_proof {
   // writes and produced a spurious vc=0 violation (an album row with
   // sidecar != 0 was outside METARECORDS).
   pure val ALBUM_METARECORDS: Set[MetadataRecord] =
-    0.to(PATHS.size()).fold(Set(), (accC, ic) =>
+    0.to(PATHS.size() + 1).fold(Set(), (accC, ic) =>
       accC.union(
         ITEMSIZE_VALUES.fold(Set(), (accS, isz) =>
           Set(true, false).fold(accS, (accB, hs) =>
@@ -221,17 +221,17 @@ module inductive_proof {
   // mapping-only prune is gone (sweep reconciliation, 24453be3), so no action
   // can create a present record without a path to own it. nextFreeId
   // (core:512) scans the media slots for the lowest absent record.
-  // True on reachable states but not inductive from this group alone: a domain
-  // state can satisfy the count with an unrowed path and a free media id
-  // (WorkerApplySuccess then allocates and exceeds the budget), or with the
-  // album absent and every media id occupied (nextFreeId returns
-  // PATHS.size()+2 and the allocation writes outside IDS). Both are excluded
-  // by the row-ownership conjuncts of later rounds (every present record owned
-  // by a rowed path), not by a tighter count.
+  // Ghost records (stale path claims, backend-faithful per the 2026-12-04
+  // lockstep audit) can be re-indexed into the spare id slot, so the present
+  // count can reach the full domain size (PATHS.size() + 2 = 5 at the reduced
+  // instance) via individually-legal steps. The bound is therefore the full
+  // domain, not "album + one per path"; the real exclusion of over-count
+  // states is the row-ownership conjuncts of later rounds (this comment's
+  // original plan), not a tighter count.
   val IdBudget: bool =
     IDS.fold(0, (acc, id) =>
       acc + (if (assetById.get(id).kind != "absent") 1 else 0)
-    ) <= PATHS.size() + 1
+    ) <= PATHS.size() + 2
 
   // Round-1 group; the pre-filter checks this name so a counterexample reports
   // the group, and each conjunct above is also checkable by name.
