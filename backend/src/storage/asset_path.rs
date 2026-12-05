@@ -29,7 +29,7 @@
 //! than lossily aliased into one key).
 
 // Some helpers (encoding width checks, error variants) are only exercised by
-// the unit tests. File-level allow matches the style in `storage/grants.rs`.
+// the unit tests. File-level allow matches the style in `storage/user_shares.rs`.
 #![allow(dead_code, clippy::must_use_candidate)]
 
 use std::path::{Component, Path, PathBuf};
@@ -250,7 +250,7 @@ impl AssetLocation {
     }
 
     /// Encode as the length-prefixed key form for `ASSET_BY_PATH`
-    /// (mirrors the `storage/grants.rs` `{:03}:{len}:{seg}` pattern).
+    /// (mirrors the `storage/user_shares.rs` `{:03}:{len}:{seg}` pattern).
     ///
     /// # Errors
     /// Validation errors when the location is not storable.
@@ -326,7 +326,7 @@ impl AssetLocation {
     }
 }
 
-/// Parse one `len:value` field (the `storage/grants.rs` pattern): the
+/// Parse one `len:value` field (the `storage/user_shares.rs` pattern): the
 /// length is in bytes and its canonical encoding is zero-padded to a width
 /// of 3, so one location cannot produce two distinct keys.
 fn take_field(s: &str) -> Result<(&str, &str), AssetPathError> {

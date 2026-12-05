@@ -1,12 +1,12 @@
-//! I4 grant CRUD HTTP routes (TDD RED).
+//! I4 user share CRUD HTTP routes (TDD RED).
 //!
-//! Creation authorization choice: the grantor is always the session caller —
-//! the request body carries no `grantor` field, so a caller cannot mint a
-//! grant on another user's tree (`falsifier`: a body naming another grantor
+//! Creation authorization choice: the sharer is always the session caller —
+//! the request body carries no `sharer` field, so a caller cannot mint a
+//! user share on another user's tree (`falsifier`: a body naming another sharer
 //! is rejected by `deny_unknown_fields`, pinned by
-//! `create_rejects_grantor_field`).
-//! Non-grantor revoke answers 404 (no-oracle): the same status as a
-//! nonexistent row, so the denial leaks nothing about other users' grants.
+//! `create_rejects_sharer_field`).
+//! Non-sharer revoke answers 404 (no-oracle): the same status as a
+//! nonexistent row, so the denial leaks nothing about other users' user shares.
 
 #![cfg(test)]
 
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home};
 use crate::tests::share_ownership::{enable_users_home, personal_album_id};
 
-fn setup_grant_users() -> rocket::local::blocking::Client {
+fn setup_user_share_users() -> rocket::local::blocking::Client {
     let client = setup_image_home();
     let _ = enable_users_home();
     seed("g-alice", false, None);
@@ -26,14 +26,14 @@ fn setup_grant_users() -> rocket::local::blocking::Client {
     client
 }
 
-fn post_grant(
+fn post_user_share(
     client: &rocket::local::blocking::Client,
     user: &str,
     admin: bool,
     body: &Value,
 ) -> Status {
     client
-        .post("/post/grants")
+        .post("/post/user-shares")
         .cookie(cookie(user, admin))
         .header(ContentType::JSON)
         .body(body.to_string())
@@ -41,14 +41,14 @@ fn post_grant(
         .status()
 }
 
-fn delete_grant(
+fn delete_user_share(
     client: &rocket::local::blocking::Client,
     user: &str,
     admin: bool,
     body: &Value,
 ) -> Status {
     client
-        .delete("/delete/grants")
+        .delete("/delete/user-shares")
         .cookie(cookie(user, admin))
         .header(ContentType::JSON)
         .body(body.to_string())
@@ -56,20 +56,20 @@ fn delete_grant(
         .status()
 }
 
-fn root_body(grantee: &str) -> Value {
-    json!({ "grantee": grantee, "subject": { "type": "root" } })
+fn root_body(recipient: &str) -> Value {
+    json!({ "recipient": recipient, "subject": { "type": "root" } })
 }
 
-fn album_body(grantee: &str, album_id: &str) -> Value {
-    json!({ "grantee": grantee, "subject": { "type": "album", "albumId": album_id } })
+fn album_body(recipient: &str, album_id: &str) -> Value {
+    json!({ "recipient": recipient, "subject": { "type": "album", "albumId": album_id } })
 }
 
 #[test]
-fn create_root_grant_for_existing_user_is_200() {
+fn create_root_user_share_for_existing_user_is_200() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-bob")),
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok
     );
 }
@@ -77,19 +77,19 @@ fn create_root_grant_for_existing_user_is_200() {
 #[test]
 fn create_for_unknown_user_is_404() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-ghost")),
+        post_user_share(&client, "g-alice", false, &root_body("g-ghost")),
         Status::NotFound
     );
 }
 
 #[test]
-fn create_self_grant_is_400() {
+fn create_self_share_is_400() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-alice")),
+        post_user_share(&client, "g-alice", false, &root_body("g-alice")),
         Status::BadRequest
     );
 }
@@ -97,18 +97,18 @@ fn create_self_grant_is_400() {
 #[test]
 fn create_duplicate_is_idempotent_200() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-bob")),
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok
     );
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-bob")),
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok,
-        "duplicate grant must stay an idempotent 200"
+        "duplicate user share must stay an idempotent 200"
     );
     let outgoing: Value = client
-        .get("/get/grants/outgoing")
+        .get("/get/user-shares/outgoing")
         .cookie(cookie("g-alice", false))
         .dispatch()
         .into_json()
@@ -119,15 +119,15 @@ fn create_duplicate_is_idempotent_200() {
 #[test]
 fn create_on_someone_elses_tree_is_404() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     let users_home = enable_users_home();
     seed("g-alice2", false, None);
     seed("g-bob2", false, None);
     seed("g-carol2", false, None);
     let alice_album = personal_album_id(&users_home, "g-alice2");
-    // Bob (grantor == caller) names Alice's album: not his tree, no oracle.
+    // Bob (sharer == caller) names Alice's album: not his tree, no oracle.
     assert_eq!(
-        post_grant(
+        post_user_share(
             &client,
             "g-bob2",
             false,
@@ -138,31 +138,31 @@ fn create_on_someone_elses_tree_is_404() {
 }
 
 #[test]
-fn create_rejects_grantor_field() {
+fn create_rejects_sharer_field() {
     let _guard = lock();
-    let client = setup_grant_users();
-    // The grantor is the caller, always: a body naming another grantor must
+    let client = setup_user_share_users();
+    // The sharer is the caller, always: a body naming another sharer must
     // not mint — `deny_unknown_fields` rejects it.
-    let status = post_grant(
+    let status = post_user_share(
         &client,
         "g-alice",
         false,
-        &json!({ "grantor": "g-bob", "grantee": "g-bob", "subject": { "type": "root" } }),
+        &json!({ "sharer": "g-bob", "recipient": "g-bob", "subject": { "type": "root" } }),
     );
     assert!(
         status == Status::BadRequest || status == Status::UnprocessableEntity,
-        "grantor field must be rejected, got {status}"
+        "sharer field must be rejected, got {status}"
     );
 }
 
 #[test]
-fn create_album_grant_on_own_tree_is_200() {
+fn create_album_user_share_on_own_tree_is_200() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     let users_home = enable_users_home();
     let alice_album = personal_album_id(&users_home, "g-alice");
     assert_eq!(
-        post_grant(
+        post_user_share(
             &client,
             "g-alice",
             false,
@@ -173,26 +173,26 @@ fn create_album_grant_on_own_tree_is_200() {
 }
 
 #[test]
-fn revoke_by_grantor_is_200_and_closes_incoming() {
+fn revoke_by_sharer_is_200_and_closes_incoming() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-bob")),
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok
     );
     let incoming: Value = client
-        .get("/get/grants/incoming")
+        .get("/get/user-shares/incoming")
         .cookie(cookie("g-bob", false))
         .dispatch()
         .into_json()
         .expect("incoming json");
     assert_eq!(incoming.as_array().expect("array").len(), 1);
     assert_eq!(
-        delete_grant(&client, "g-alice", false, &root_body("g-bob")),
+        delete_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok
     );
     let incoming: Value = client
-        .get("/get/grants/incoming")
+        .get("/get/user-shares/incoming")
         .cookie(cookie("g-bob", false))
         .dispatch()
         .into_json()
@@ -200,26 +200,26 @@ fn revoke_by_grantor_is_200_and_closes_incoming() {
     assert_eq!(
         incoming.as_array().expect("array").len(),
         0,
-        "revoke must close the grantee's incoming list"
+        "revoke must close the recipient's incoming list"
     );
 }
 
 #[test]
-fn revoke_by_non_grantor_is_404_no_oracle() {
+fn revoke_by_non_sharer_is_404_no_oracle() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-bob")),
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok
     );
-    // Carol is neither grantor nor admin: same 404 as a nonexistent row.
+    // Carol is neither sharer nor admin: same 404 as a nonexistent row.
     assert_eq!(
-        delete_grant(&client, "g-carol", false, &root_body("g-bob")),
+        delete_user_share(&client, "g-carol", false, &root_body("g-bob")),
         Status::NotFound
     );
-    // The grant survives the foreign revoke attempt.
+    // The user share survives the foreign revoke attempt.
     let incoming: Value = client
-        .get("/get/grants/incoming")
+        .get("/get/user-shares/incoming")
         .cookie(cookie("g-bob", false))
         .dispatch()
         .into_json()
@@ -230,13 +230,13 @@ fn revoke_by_non_grantor_is_404_no_oracle() {
 #[test]
 fn admin_lists_all_and_deletes() {
     let _guard = lock();
-    let client = setup_grant_users();
+    let client = setup_user_share_users();
     assert_eq!(
-        post_grant(&client, "g-alice", false, &root_body("g-bob")),
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
         Status::Ok
     );
     let all: Value = client
-        .get("/get/admin/grants")
+        .get("/get/admin/user-shares")
         .cookie(cookie("g-root", true))
         .dispatch()
         .into_json()
@@ -244,25 +244,25 @@ fn admin_lists_all_and_deletes() {
     assert_eq!(all.as_array().expect("array").len(), 1);
     // Non-admin callers are not admitted to the admin list.
     let status = client
-        .get("/get/admin/grants")
+        .get("/get/admin/user-shares")
         .cookie(cookie("g-bob", false))
         .dispatch()
         .status();
     assert_eq!(status, Status::Unauthorized);
     // Admin delete removes the row.
     let status = client
-        .delete("/delete/admin/grants")
+        .delete("/delete/admin/user-shares")
         .cookie(cookie("g-root", true))
         .header(ContentType::JSON)
         .body(
-            json!({ "grantor": "g-alice", "grantee": "g-bob", "subject": { "type": "root" } })
+            json!({ "sharer": "g-alice", "recipient": "g-bob", "subject": { "type": "root" } })
                 .to_string(),
         )
         .dispatch()
         .status();
     assert_eq!(status, Status::Ok);
     let all: Value = client
-        .get("/get/admin/grants")
+        .get("/get/admin/user-shares")
         .cookie(cookie("g-root", true))
         .dispatch()
         .into_json()

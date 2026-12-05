@@ -13,9 +13,9 @@ use rocket::local::blocking::Client;
 use serde_json::{Value, json};
 use snapfab::{PhotoSpec, generate_batch};
 
-use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
+use crate::model::user_share::{UserShare, UserSharePermission, UserShareSubject};
 use crate::router::auth::{ClaimsAsset, ClaimsSnapshot, decode_typed};
-use crate::storage::grants::{create_grant, get_grants_revision, revoke_grant};
+use crate::storage::user_shares::{create_user_share, get_user_shares_revision, revoke_user_share};
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home, test_image_home};
 use crate::tests::fixtures::wait::index_timeout_ms;
 use crate::tests::fixtures::{
@@ -824,7 +824,7 @@ fn b4_bob_cannot_renew_alices_personal_asset_token() {
     expired.exp = 0;
     let expired_token = expired.encode();
 
-    let bob_snapshot = ClaimsSnapshot::new_with_grants_rev("bob".to_string(), None, ts, 0);
+    let bob_snapshot = ClaimsSnapshot::new_with_user_shares_rev("bob".to_string(), None, ts, 0);
 
     let resp = client
         .post("/post/renew-hash-token")
@@ -874,7 +874,7 @@ fn b4_alice_renews_own_expired_asset_token() {
     expired.exp = 0;
     let expired_token = expired.encode();
 
-    let alice_snapshot = ClaimsSnapshot::new_with_grants_rev("alice".to_string(), None, ts, 0);
+    let alice_snapshot = ClaimsSnapshot::new_with_user_shares_rev("alice".to_string(), None, ts, 0);
 
     let resp = client
         .post("/post/renew-hash-token")
@@ -1096,12 +1096,12 @@ fn b5_renew_hash_preserves_caller_and_share() {
     assert_eq!(decoded.resolved_share_opt, resolved_share);
 }
 
-fn personal_grant(grantor: &str, grantee: &str) -> PersonalGrant {
-    PersonalGrant {
-        grantor: grantor.to_string(),
-        grantee: grantee.to_string(),
-        subject: GrantSubject::Root,
-        permission: GrantPermission::Read,
+fn user_share(sharer: &str, recipient: &str) -> UserShare {
+    UserShare {
+        sharer: sharer.to_string(),
+        recipient: recipient.to_string(),
+        subject: UserShareSubject::Root,
+        permission: UserSharePermission::Read,
     }
 }
 
@@ -1119,13 +1119,14 @@ fn generate_personal_photo(dir: &std::path::Path) {
     .expect("generate photo");
 }
 
-fn renew_grantee_asset<'a>(
+fn renew_recipient_asset<'a>(
     client: &'a Client,
     snapshot_rev: u64,
     expired_token: &str,
     ts: i64,
 ) -> rocket::local::blocking::LocalResponse<'a> {
-    let snapshot = ClaimsSnapshot::new_with_grants_rev("bob".to_string(), None, ts, snapshot_rev);
+    let snapshot =
+        ClaimsSnapshot::new_with_user_shares_rev("bob".to_string(), None, ts, snapshot_rev);
     client
         .post("/post/renew-hash-token")
         .header(Header::new(
@@ -1138,7 +1139,7 @@ fn renew_grantee_asset<'a>(
 }
 
 #[test]
-fn grant_revoke_rejects_outstanding_snapshot_get_data_and_renewal() {
+fn user_share_revoke_rejects_outstanding_snapshot_get_data_and_renewal() {
     let _g = lock();
     let client = setup_image_home();
     let users_home = enable_users_home();
@@ -1150,7 +1151,7 @@ fn grant_revoke_rejects_outstanding_snapshot_get_data_and_renewal() {
     crate::tasks::actor::album_index::index_album_with_root("/", false, None)
         .expect("index accepted");
     wait_for_index_completion();
-    assert!(create_grant(&personal_grant("alice", "bob")).expect("root grant"));
+    assert!(create_user_share(&user_share("alice", "bob")).expect("root user share"));
 
     let filter = json!({
         "And": [
@@ -1169,12 +1170,12 @@ fn grant_revoke_rejects_outstanding_snapshot_get_data_and_renewal() {
     assert_eq!(
         body["prefetch"]["dataLength"].as_u64(),
         Some(0),
-        "unscoped timeline must not merge the grantee's granted photo"
+        "unscoped timeline must not merge the recipient's user-shared photo"
     );
     let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
     let token = body["token"].as_str().expect("token");
 
-    revoke_grant("alice", "bob", &GrantSubject::Root).expect("revoke");
+    revoke_user_share("alice", "bob", &UserShareSubject::Root).expect("revoke");
 
     let resp = client
         .get(format!("/get/get-data?timestamp={ts}&start=0&end=1"))
@@ -1233,7 +1234,7 @@ fn grant_revoke_rejects_outstanding_snapshot_get_data_and_renewal() {
 }
 
 #[test]
-fn renew_hash_token_presenter_scope_follows_live_grants() {
+fn renew_hash_token_presenter_scope_follows_live_user_shares() {
     let _g = lock();
     let client = setup_image_home();
     let users_home = enable_users_home();
@@ -1245,7 +1246,7 @@ fn renew_hash_token_presenter_scope_follows_live_grants() {
     crate::tasks::actor::album_index::index_album_with_root("/", false, None)
         .expect("index accepted");
     wait_for_index_completion();
-    assert!(create_grant(&personal_grant("alice", "bob")).expect("root grant"));
+    assert!(create_user_share(&user_share("alice", "bob")).expect("root user share"));
 
     let (asset_id, hash) = alice_personal_asset();
     let ts: i64 = 999_999_997;
@@ -1253,21 +1254,21 @@ fn renew_hash_token_presenter_scope_follows_live_grants() {
     expired.exp = 0;
     let expired_token = expired.encode();
 
-    let rev = get_grants_revision("bob").expect("revision");
-    let resp = renew_grantee_asset(&client, rev, &expired_token, ts);
+    let rev = get_user_shares_revision("bob").expect("revision");
+    let resp = renew_recipient_asset(&client, rev, &expired_token, ts);
     assert_eq!(
         resp.status(),
         Status::Ok,
-        "grantee may renew in granted tree"
+        "recipient may renew in user-shared tree"
     );
 
-    revoke_grant("alice", "bob", &GrantSubject::Root).expect("revoke");
-    let rev = get_grants_revision("bob").expect("revision");
-    let resp = renew_grantee_asset(&client, rev, &expired_token, ts);
+    revoke_user_share("alice", "bob", &UserShareSubject::Root).expect("revoke");
+    let rev = get_user_shares_revision("bob").expect("revision");
+    let resp = renew_recipient_asset(&client, rev, &expired_token, ts);
     assert_eq!(
         resp.status(),
         Status::Unauthorized,
-        "revoked grant must close the renewal scope check"
+        "revoked user share must close the renewal scope check"
     );
     let body: Value = resp.into_json().expect("renew error json");
     assert!(

@@ -26,13 +26,13 @@ pub(crate) mod share_ownership;
 mod personal_reads;
 
 #[cfg(test)]
-mod personal_grants;
+mod user_shares;
 
 #[cfg(test)]
-mod personal_grant_lifecycle;
+mod user_share_lifecycle;
 
 #[cfg(test)]
-mod personal_grant_routes;
+mod user_share_routes;
 
 #[cfg(test)]
 mod user_writes;

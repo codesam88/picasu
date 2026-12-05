@@ -50,14 +50,14 @@ impl Expression {
     }
 
     /// Whether the query is scoped to an album instead of being an unscoped
-    /// timeline query. Prefetch uses this to keep granted rows in album
+    /// timeline query. Prefetch uses this to keep user-shared rows in album
     /// navigation (`ParentAlbum`, `Album`, root albums) while excluding them
     /// from the timeline even with `include_personal=true`.
     pub fn has_album_scope(&self) -> bool {
         match self {
             Expression::Album(AlbumFilterValue::Value(_)) | Expression::ParentAlbum(_) => true,
             // `RootAlbum(false)` and album-existence checks appear in ordinary
-            // timeline filters; they must not turn a timeline into a grant
+            // timeline filters; they must not turn a timeline into a user share
             // navigation query.
             Expression::RootAlbum(value) => *value,
             Expression::And(exprs) | Expression::Or(exprs) => {

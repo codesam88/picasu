@@ -57,23 +57,23 @@
         ],
         "type": "object"
       },
-      "AdminDeleteGrantRequest": {
+      "AdminDeleteUserShareRequest": {
         "additionalProperties": false,
-        "description": "Body for `DELETE /delete/admin/grants`: the full grant key. Admins may\nremove any row (cleanup for disabled grantors); v1 grants carry no\nadjustable permission, so delete is the only remediation.",
+        "description": "Body for `DELETE /delete/admin/user-shares`: the full user-share key.\nAdmins may remove any row (cleanup for disabled sharers); v1 user shares\ncarry no adjustable permission, so delete is the only remediation.",
         "properties": {
-          "grantee": {
+          "recipient": {
             "type": "string"
           },
-          "grantor": {
+          "sharer": {
             "type": "string"
           },
           "subject": {
-            "$ref": "#/components/schemas/GrantSubject"
+            "$ref": "#/components/schemas/UserShareSubject"
           }
         },
         "required": [
-          "grantor",
-          "grantee",
+          "sharer",
+          "recipient",
           "subject"
         ],
         "type": "object"
@@ -172,7 +172,7 @@
             ]
           },
           "grantedBy": {
-            "description": "Grantor id when this is a foreign personal album kept solely because\nof a live read grant; `null` for the caller's own and global albums.",
+            "description": "Sharer id when this is a foreign personal album kept solely because\nof a live read user share; `null` for the caller's own and global albums.",
             "type": [
               "string",
               "null"
@@ -551,23 +551,6 @@
         ],
         "type": "object"
       },
-      "CreateGrantRequest": {
-        "additionalProperties": false,
-        "description": "Body for `POST /post/grants`. There is deliberately no `grantor` field:\nthe grantor is always the session caller (creation requires\ncaller == grantor), so a caller cannot mint a grant on another user's\ntree. A body naming `grantor` is rejected by `deny_unknown_fields`.\nThe subject uses the shared [`GrantSubject`] wire form\n(`{\"type\": \"root\"}` or `{\"type\": \"album\", \"albumId\": \"<id>\"}`); V1\ncarries no expiry, password, or group flags.",
-        "properties": {
-          "grantee": {
-            "type": "string"
-          },
-          "subject": {
-            "$ref": "#/components/schemas/GrantSubject"
-          }
-        },
-        "required": [
-          "grantee",
-          "subject"
-        ],
-        "type": "object"
-      },
       "CreateInviteRequest": {
         "description": "Body for `POST /post/invites`.",
         "properties": {
@@ -658,6 +641,23 @@
         "required": [
           "link",
           "fingerprint"
+        ],
+        "type": "object"
+      },
+      "CreateUserShareRequest": {
+        "additionalProperties": false,
+        "description": "Body for `POST /post/user-shares`. There is deliberately no `sharer`\nfield: the sharer is always the session caller (creation requires\ncaller == sharer), so a caller cannot mint a user share on another user's\ntree. A body naming `sharer` is rejected by `deny_unknown_fields`.\nThe subject uses the shared [`UserShareSubject`] wire form\n(`{\"type\": \"root\"}` or `{\"type\": \"album\", \"albumId\": \"<id>\"}`); V1\ncarries no expiry, password, or group flags.",
+        "properties": {
+          "recipient": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/UserShareSubject"
+          }
+        },
+        "required": [
+          "recipient",
+          "subject"
         ],
         "type": "object"
       },
@@ -875,50 +875,6 @@
           "is_default"
         ],
         "type": "object"
-      },
-      "GrantPermission": {
-        "description": "Access a grant conveys. V1 has exactly one value; a stored write\npermission cannot be decoded, so it cannot be created or revived.",
-        "enum": [
-          "read"
-        ],
-        "type": "string"
-      },
-      "GrantSubject": {
-        "description": "What a grant covers. `Album` carries the stable dir-album id, never a path.\n\nThe wire form is adjacently tagged (`{\"type\": \"root\"}` /\n`{\"type\": \"album\", \"albumId\": \"<id>\"}`): the same shape the grant routes\naccept and return, so request and response never diverge. Rows written\nbefore the unification (external tagging) are still readable through the\nlegacy fallback in `storage::grants::decode_grant`; new rows are always\nwritten in this form.",
-        "oneOf": [
-          {
-            "properties": {
-              "type": {
-                "enum": [
-                  "root"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "type"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "albumId": {
-                "type": "string"
-              },
-              "type": {
-                "enum": [
-                  "album"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "albumId",
-              "type"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "IndexAlbumRequest": {
         "properties": {
@@ -1238,30 +1194,6 @@
         },
         "type": "object"
       },
-      "PersonalGrant": {
-        "description": "A durable read permission from `grantor` to `grantee`.",
-        "properties": {
-          "grantee": {
-            "type": "string"
-          },
-          "grantor": {
-            "type": "string"
-          },
-          "permission": {
-            "$ref": "#/components/schemas/GrantPermission"
-          },
-          "subject": {
-            "$ref": "#/components/schemas/GrantSubject"
-          }
-        },
-        "required": [
-          "grantor",
-          "grantee",
-          "subject",
-          "permission"
-        ],
-        "type": "object"
-      },
       "Prefetch": {
         "properties": {
           "dataLength": {
@@ -1400,19 +1332,19 @@
         ],
         "type": "object"
       },
-      "RevokeGrantRequest": {
+      "RevokeUserShareRequest": {
         "additionalProperties": false,
-        "description": "Body for `DELETE /delete/grants`: the grantee and subject of the\ncaller's own grant to revoke. There is no `grantor` field — revocation is\ncaller-keyed, so only the caller's own row can match.",
+        "description": "Body for `DELETE /delete/user-shares`: the recipient and subject of the\ncaller's own user share to revoke. There is no `sharer` field — revocation\nis caller-keyed, so only the caller's own row can match.",
         "properties": {
-          "grantee": {
+          "recipient": {
             "type": "string"
           },
           "subject": {
-            "$ref": "#/components/schemas/GrantSubject"
+            "$ref": "#/components/schemas/UserShareSubject"
           }
         },
         "required": [
-          "grantee",
+          "recipient",
           "subject"
         ],
         "type": "object"
@@ -1884,6 +1816,74 @@
         ],
         "type": "object"
       },
+      "UserShare": {
+        "description": "A durable read permission from `sharer` to `recipient`.",
+        "properties": {
+          "permission": {
+            "$ref": "#/components/schemas/UserSharePermission"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "sharer": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/UserShareSubject"
+          }
+        },
+        "required": [
+          "sharer",
+          "recipient",
+          "subject",
+          "permission"
+        ],
+        "type": "object"
+      },
+      "UserSharePermission": {
+        "description": "Access a user share conveys. V1 has exactly one value; a stored write\npermission cannot be decoded, so it cannot be created or revived.",
+        "enum": [
+          "read"
+        ],
+        "type": "string"
+      },
+      "UserShareSubject": {
+        "description": "What a user share covers. `Album` carries the stable dir-album id, never a\npath.\n\nThe wire form is adjacently tagged (`{\"type\": \"root\"}` /\n`{\"type\": \"album\", \"albumId\": \"<id>\"}`): the same shape the user-share\nroutes accept and return, so request and response never diverge. Rows\nwritten before the unification (external tagging and/or the old\n`grantor`/`grantee` key names) are still readable through the legacy\nfallback in `storage::user_shares::decode_user_share`; new rows are always\nwritten in this form.",
+        "oneOf": [
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "root"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "albumId": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "album"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "albumId",
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "UserSummary": {
         "description": "Summary of a user record. Password hashes are never exported.",
         "properties": {
@@ -2019,15 +2019,15 @@
         ]
       }
     },
-    "/delete/admin/grants": {
+    "/delete/admin/user-shares": {
       "delete": {
-        "description": "Admin-only: a non-admin, share, or missing credential is denied at\ndispatch with 401.\n\nErrors: 400 invalid ids — 401 missing or invalid credentials, non-admin\ncaller, or share credentials — 404 no such grant — 405 read-only mode —\n500 storage failure.",
-        "operationId": "delete_admin_grant",
+        "description": "Admin-only: a non-admin, share, or missing credential is denied at\ndispatch with 401.\n\nErrors: 400 invalid ids — 401 missing or invalid credentials, non-admin\ncaller, or share credentials — 404 no such user share — 405 read-only\nmode — 500 storage failure.",
+        "operationId": "delete_admin_user_share",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdminDeleteGrantRequest"
+                "$ref": "#/components/schemas/AdminDeleteUserShareRequest"
               }
             }
           },
@@ -2035,7 +2035,7 @@
         },
         "responses": {
           "200": {
-            "description": "Grant deleted"
+            "description": "User share deleted"
           },
           "400": {
             "description": "Invalid input"
@@ -2044,7 +2044,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "No such grant"
+            "description": "No such user share"
           },
           "405": {
             "description": "Read-only mode"
@@ -2061,7 +2061,7 @@
             "cookie_jwt": []
           }
         ],
-        "summary": "Delete any grant (admin cleanup).",
+        "summary": "Delete any user share (admin cleanup).",
         "tags": [
           "auth"
         ],
@@ -2153,74 +2153,6 @@
         }
       }
     },
-    "/delete/grants": {
-      "delete": {
-        "description": "Caller-keyed: only a row issued by the session caller can match, so a\nnon-grantor (or a nonexistent row) answers the same 404 — no oracle about\nother users' grants. A successful revoke bumps the grantee's\n`grantsRevision`, killing their next prefetch and outstanding snapshots.\n\nErrors: 400 invalid `grantee` — 401 missing or invalid credentials —\n404 no such grant of the caller — 405 read-only mode — 500 storage\nfailure.",
-        "operationId": "delete_grant",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeGrantRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Grant revoked"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "No such grant of the caller"
-          },
-          "405": {
-            "description": "Read-only mode"
-          },
-          "422": {
-            "description": "Unprocessable entity"
-          },
-          "500": {
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "cookie_jwt": []
-          }
-        ],
-        "summary": "Revoke one of the caller's own grants.",
-        "tags": [
-          "auth"
-        ],
-        "x-picasu-auth": {
-          "admin": "any",
-          "credentials": [
-            "session"
-          ],
-          "effects": [
-            "write"
-          ],
-          "guards": [
-            "GuardUser",
-            "GuardMutate"
-          ],
-          "invariants": [
-            "AUTH-12"
-          ],
-          "shareScope": "n-a"
-        }
-      }
-    },
     "/delete/invites/{invite_id}": {
       "delete": {
         "description": "Admin-only. The invite's row is removed, so its token stops redeeming\nimmediately; a registration attempt afterwards answers 404. Ids come\nfrom `GET /get/invites`.\n\nCorner cases: Revoking an already-removed id is a 404, not a success —\nthe second caller cannot distinguish \"revoked twice\" from \"never\nexisted\", which leaks nothing.\n\nErrors: 401 missing or invalid admin credentials — 404 unknown invite\nid — 405 read-only mode — 500 storage failure.",
@@ -2276,6 +2208,74 @@
           ],
           "invariants": [
             "AUTH-11",
+            "AUTH-12"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/delete/user-shares": {
+      "delete": {
+        "description": "Caller-keyed: only a row issued by the session caller can match, so a\nnon-sharer (or a nonexistent row) answers the same 404 — no oracle about\nother users' user shares. A successful revoke bumps the recipient's\nuser-shares revision, killing their next prefetch and outstanding\nsnapshots.\n\nErrors: 400 invalid `recipient` — 401 missing or invalid credentials —\n404 no such user share of the caller — 405 read-only mode — 500 storage\nfailure.",
+        "operationId": "delete_user_share",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeUserShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "User share revoked"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "No such user share of the caller"
+          },
+          "405": {
+            "description": "Read-only mode"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "Revoke one of the caller's own user shares.",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "write"
+          ],
+          "guards": [
+            "GuardUser",
+            "GuardMutate"
+          ],
+          "invariants": [
             "AUTH-12"
           ],
           "shareScope": "n-a"
@@ -2469,23 +2469,23 @@
         }
       }
     },
-    "/get/admin/grants": {
+    "/get/admin/user-shares": {
       "get": {
         "description": "Admin-only: a non-admin, share, or missing credential is denied at\ndispatch with 401.\n\nErrors: 401 missing or invalid credentials, non-admin caller, or share\ncredentials — 500 storage failure.",
-        "operationId": "list_all_grants_handler",
+        "operationId": "list_all_user_shares_handler",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/PersonalGrant"
+                    "$ref": "#/components/schemas/UserShare"
                   },
                   "type": "array"
                 }
               }
             },
-            "description": "All grants"
+            "description": "All user shares"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2499,7 +2499,7 @@
             "cookie_jwt": []
           }
         ],
-        "summary": "List every grant (admin cleanup view, e.g. for disabled grantors).",
+        "summary": "List every user share (admin cleanup view, e.g. for disabled sharers).",
         "tags": [
           "auth"
         ],
@@ -2629,7 +2629,7 @@
     },
     "/get/get-albums": {
       "get": {
-        "description": "Returns one entry per album with `albumId`, `albumName`, the album's\n`shareList` share definitions, `dirPath` and `parentAlbumId`.\n\nCorner cases: `dirPath` is reported relative to the configured `imagePath`\n(or `users_home` for personal albums); albums outside both roots have a\nnull `dirPath` so no host absolute path crosses the API. `parentAlbumId`\nnames the direct parent directory album and is `null` for top-level dir\nalbums and all manually created albums. Share entries carry `hasPassword`\npresence only — the stored password is never returned by an album read.\nEach album's\n`shareList` is scoped to the caller: only shares they created are listed\n(see [`crate::storage::db::share_visible_to`]). A foreign personal album\nappears only while a read grant is live, marked by `grantedBy`; ungranted\nforeign albums are omitted.\n\nErrors: 401 missing, invalid or share-role session — 403 no enrolled\nusers — 500 storage failure.",
+        "description": "Returns one entry per album with `albumId`, `albumName`, the album's\n`shareList` share definitions, `dirPath` and `parentAlbumId`.\n\nCorner cases: `dirPath` is reported relative to the configured `imagePath`\n(or `users_home` for personal albums); albums outside both roots have a\nnull `dirPath` so no host absolute path crosses the API. `parentAlbumId`\nnames the direct parent directory album and is `null` for top-level dir\nalbums and all manually created albums. Share entries carry `hasPassword`\npresence only — the stored password is never returned by an album read.\nEach album's\n`shareList` is scoped to the caller: only shares they created are listed\n(see [`crate::storage::db::share_visible_to`]). A foreign personal album\nappears only while a read user share is live, marked by `grantedBy`;\nunshared foreign albums are omitted.\n\nErrors: 401 missing, invalid or share-role session — 403 no enrolled\nusers — 500 storage failure.",
         "operationId": "get_albums",
         "responses": {
           "200": {
@@ -3011,116 +3011,6 @@
             "GuardUser"
           ],
           "invariants": [],
-          "shareScope": "n-a"
-        }
-      }
-    },
-    "/get/grants/incoming": {
-      "get": {
-        "description": "Errors: 401 missing or invalid credentials — 500 storage failure.",
-        "operationId": "list_incoming_grants",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PersonalGrant"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Grants held by the caller"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "cookie_jwt": []
-          }
-        ],
-        "summary": "List the grants the caller holds (incoming).",
-        "tags": [
-          "auth"
-        ],
-        "x-picasu-auth": {
-          "admin": "any",
-          "credentials": [
-            "session"
-          ],
-          "effects": [
-            "read"
-          ],
-          "guards": [
-            "GuardUser"
-          ],
-          "invariants": [
-            "AUTH-17"
-          ],
-          "shareScope": "n-a"
-        }
-      }
-    },
-    "/get/grants/outgoing": {
-      "get": {
-        "description": "Errors: 401 missing or invalid credentials — 500 storage failure.",
-        "operationId": "list_outgoing_grants",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PersonalGrant"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Grants issued by the caller"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "cookie_jwt": []
-          }
-        ],
-        "summary": "List the grants the caller issued (outgoing).",
-        "tags": [
-          "auth"
-        ],
-        "x-picasu-auth": {
-          "admin": "any",
-          "credentials": [
-            "session"
-          ],
-          "effects": [
-            "read"
-          ],
-          "guards": [
-            "GuardUser"
-          ],
-          "invariants": [
-            "AUTH-17"
-          ],
           "shareScope": "n-a"
         }
       }
@@ -3655,6 +3545,116 @@
           ],
           "invariants": [
             "AUTH-11"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/get/user-shares/incoming": {
+      "get": {
+        "description": "Errors: 401 missing or invalid credentials — 500 storage failure.",
+        "operationId": "list_incoming_user_shares",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserShare"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "User shares held by the caller"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "List the user shares the caller holds (incoming).",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardUser"
+          ],
+          "invariants": [
+            "AUTH-17"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/get/user-shares/outgoing": {
+      "get": {
+        "description": "Errors: 401 missing or invalid credentials — 500 storage failure.",
+        "operationId": "list_outgoing_user_shares",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserShare"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "User shares issued by the caller"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "List the user shares the caller issued (outgoing).",
+        "tags": [
+          "auth"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "read"
+          ],
+          "guards": [
+            "GuardUser"
+          ],
+          "invariants": [
+            "AUTH-17"
           ],
           "shareScope": "n-a"
         }
@@ -4322,81 +4322,6 @@
         }
       }
     },
-    "/post/grants": {
-      "post": {
-        "description": "The grantor is the session caller; the subject must resolve inside the\ncaller's own personal space (a root grant covers the caller's tree, an\nalbum grant must name the caller's personal album). A duplicate grant is\nan idempotent 200 with no revision bump.\n\nErrors: 400 self-grant or invalid `grantee` — 401 missing or invalid\ncredentials — 404 unknown `grantee`, missing album, or an album outside\nthe caller's personal tree (no oracle) — 405 read-only mode — 500\nstorage failure.",
-        "operationId": "create_grant_handler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateGrantRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PersonalGrant"
-                }
-              }
-            },
-            "description": "Grant created (or already present)"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Unknown grantee or album outside the caller's tree"
-          },
-          "405": {
-            "description": "Read-only mode"
-          },
-          "422": {
-            "description": "Unprocessable entity"
-          },
-          "500": {
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "cookie_jwt": []
-          }
-        ],
-        "summary": "Grant the caller-owned personal subject to `grantee` (read-only, v1).",
-        "tags": [
-          "auth"
-        ],
-        "x-picasu-auth": {
-          "admin": "any",
-          "credentials": [
-            "session"
-          ],
-          "effects": [
-            "write"
-          ],
-          "guards": [
-            "GuardUser",
-            "GuardMutate"
-          ],
-          "invariants": [
-            "AUTH-12"
-          ],
-          "shareScope": "n-a"
-        }
-      }
-    },
     "/post/index/album": {
       "post": {
         "description": "`album` is a directory path relative to `IMAGE_HOME`, where `\"/\"` selects\nthe root. The walk is asynchronous: the response returns once the job is\naccepted, and progress — the scanned, matched, processed and failed\ncounters plus the final state — is reported by `GET /get/index/status`.\n\nCorner cases: One album-index job runs at a time, so a request made while\nanother job is running is a 409. The walk does not stop at a file it cannot\nread or decode; it counts the failure and carries on.\n\nErrors: 400 no `imagePath` configured, a path that is missing or not a\ndirectory, or a Picasu internal data directory — 401 missing or invalid\ncredentials — 405 read-only mode — 409 an index job is already running.",
@@ -4821,6 +4746,81 @@
         "summary": "Upload a single media file into an album or the upload folder and store it.",
         "tags": [
           "upload"
+        ],
+        "x-picasu-auth": {
+          "admin": "any",
+          "credentials": [
+            "session"
+          ],
+          "effects": [
+            "write"
+          ],
+          "guards": [
+            "GuardUser",
+            "GuardMutate"
+          ],
+          "invariants": [
+            "AUTH-12"
+          ],
+          "shareScope": "n-a"
+        }
+      }
+    },
+    "/post/user-shares": {
+      "post": {
+        "description": "The sharer is the session caller; the subject must resolve inside the\ncaller's own personal space (a root subject covers the caller's tree, an\nalbum subject must name the caller's personal album). A duplicate user\nshare is an idempotent 200 with no revision bump.\n\nErrors: 400 self-share or invalid `recipient` — 401 missing or invalid\ncredentials — 404 unknown `recipient`, missing album, or an album outside\nthe caller's personal tree (no oracle) — 405 read-only mode — 500\nstorage failure.",
+        "operationId": "create_user_share_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserShare"
+                }
+              }
+            },
+            "description": "User share created (or already present)"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Unknown recipient or album outside the caller's tree"
+          },
+          "405": {
+            "description": "Read-only mode"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "cookie_jwt": []
+          }
+        ],
+        "summary": "Share the caller-owned personal subject with `recipient` (read-only, v1).",
+        "tags": [
+          "auth"
         ],
         "x-picasu-auth": {
           "admin": "any",

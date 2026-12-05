@@ -26,10 +26,10 @@ use rocket::local::blocking::Client;
 use serde_json::{Value, json};
 
 use crate::model::asset::{AssetKind, AssetRecord};
-use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
+use crate::model::user_share::{UserShare, UserSharePermission, UserShareSubject};
 use crate::storage::asset_path::{AssetLocation, AssetRoot};
 use crate::storage::db::{ASSET_BY_ID, ASSET_BY_PATH, TREE};
-use crate::storage::grants::{create_grant, list_grants_for_grantee};
+use crate::storage::user_shares::{create_user_share, list_user_shares_for_recipient};
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home, test_image_home};
 use crate::tests::fixtures::auth_cookie;
 use crate::tests::fixtures::wait::{index_timeout_ms, wait_for_album_index};
@@ -71,13 +71,17 @@ fn get_albums(client: &Client, user: &str) -> Value {
     resp.into_json().expect("get-albums json")
 }
 
-fn get_grants(client: &Client, user: &str, direction: &str) -> Value {
+fn get_user_shares(client: &Client, user: &str, direction: &str) -> Value {
     let resp = client
-        .get(format!("/get/grants/{direction}"))
+        .get(format!("/get/user-shares/{direction}"))
         .cookie(cookie(user, false))
         .dispatch();
-    assert_eq!(resp.status(), Status::Ok, "grants {direction} for {user}");
-    resp.into_json().expect("grants json")
+    assert_eq!(
+        resp.status(),
+        Status::Ok,
+        "user shares {direction} for {user}"
+    );
+    resp.into_json().expect("user shares json")
 }
 
 /// Prefetch a media-only snapshot as `user` and return the served rows.
@@ -540,28 +544,30 @@ fn home_move_re_resolves_rows_without_rewriting_the_database() {
     crate::tasks::queue::writer::barrier_sync();
 
     assert!(
-        create_grant(&PersonalGrant {
-            grantor: "alice".to_string(),
-            grantee: "bob".to_string(),
-            subject: GrantSubject::Root,
-            permission: GrantPermission::Read,
+        create_user_share(&UserShare {
+            sharer: "alice".to_string(),
+            recipient: "bob".to_string(),
+            subject: UserShareSubject::Root,
+            permission: UserSharePermission::Read,
         })
-        .expect("create personal root grant")
+        .expect("create personal root user share")
     );
 
     let before_rows = identity_rows();
     let before_albums = get_albums(&client, "alice");
-    let before_outgoing = get_grants(&client, "alice", "outgoing");
-    let before_incoming = get_grants(&client, "bob", "incoming");
+    let before_outgoing = get_user_shares(&client, "alice", "outgoing");
+    let before_incoming = get_user_shares(&client, "bob", "incoming");
     let before_prefetch = prefetch_media_rows(&client, "alice");
     assert!(
         !before_prefetch.is_empty(),
         "baseline prefetch must have rows"
     );
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants").len(),
+        list_user_shares_for_recipient("bob")
+            .expect("bob user shares")
+            .len(),
         1,
-        "baseline grant row"
+        "baseline user share row"
     );
     assert_all_records_resolve(&image_home, &users_home);
 
@@ -585,17 +591,17 @@ fn home_move_re_resolves_rows_without_rewriting_the_database() {
     );
     assert_all_records_resolve(&new_image, &users_home);
 
-    // Listings, grants and prefetch serve the same data from the moved root.
+    // Listings, user shares and prefetch serve the same data from the moved root.
     assert_eq!(get_albums(&client, "alice"), before_albums, "album listing");
     assert_eq!(
-        get_grants(&client, "alice", "outgoing"),
+        get_user_shares(&client, "alice", "outgoing"),
         before_outgoing,
-        "outgoing grants"
+        "outgoing user shares"
     );
     assert_eq!(
-        get_grants(&client, "bob", "incoming"),
+        get_user_shares(&client, "bob", "incoming"),
         before_incoming,
-        "incoming grants"
+        "incoming user shares"
     );
     assert_eq!(
         prefetch_media_rows(&client, "alice"),
@@ -615,14 +621,14 @@ fn home_move_re_resolves_rows_without_rewriting_the_database() {
 
     assert_eq!(get_albums(&client, "alice"), before_albums, "album listing");
     assert_eq!(
-        get_grants(&client, "alice", "outgoing"),
+        get_user_shares(&client, "alice", "outgoing"),
         before_outgoing,
-        "outgoing grants"
+        "outgoing user shares"
     );
     assert_eq!(
-        get_grants(&client, "bob", "incoming"),
+        get_user_shares(&client, "bob", "incoming"),
         before_incoming,
-        "incoming grants"
+        "incoming user shares"
     );
     assert_eq!(
         prefetch_media_rows(&client, "alice"),

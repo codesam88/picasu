@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-//! Lifecycle of identity-bound grants across album/user operations: a real
-//! delete or an out-of-scope move drops the subject's grant rows (bumping
-//! each affected grantee), while trash/restore, user disable and Scan Now
+//! Lifecycle of identity-bound user shares across album/user operations: a real
+//! delete or an out-of-scope move drops the subject's user share rows (bumping
+//! each affected recipient), while trash/restore, user disable and Scan Now
 //! change nothing. Residue left by a crash mid-operation must fail closed on
 //! the read gate.
 
@@ -10,21 +10,21 @@ use rocket::http::{ContentType, Header, Status};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-use crate::model::personal_grant::{GrantPermission, GrantSubject, PersonalGrant};
+use crate::model::user_share::{UserShare, UserSharePermission, UserShareSubject};
 use crate::storage::files::{PathClassification, classify_path, visible_to};
-use crate::storage::grants::{
-    can_read_personal_path, can_read_personal_path_with_grants, create_grant, get_grants_revision,
-    list_grants_by_grantor, list_grants_for_grantee,
+use crate::storage::user_shares::{
+    can_read_personal_path, can_read_personal_path_with_user_shares, create_user_share,
+    get_user_shares_revision, list_user_shares_by_sharer, list_user_shares_for_recipient,
 };
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home, test_image_home};
 use crate::tests::share_ownership::{enable_users_home, personal_album_id};
 
-fn grant(grantor: &str, grantee: &str, subject: GrantSubject) -> PersonalGrant {
-    PersonalGrant {
-        grantor: grantor.to_string(),
-        grantee: grantee.to_string(),
+fn user_share(sharer: &str, recipient: &str, subject: UserShareSubject) -> UserShare {
+    UserShare {
+        sharer: sharer.to_string(),
+        recipient: recipient.to_string(),
         subject,
-        permission: GrantPermission::Read,
+        permission: UserSharePermission::Read,
     }
 }
 
@@ -144,32 +144,32 @@ fn album_ids_in_listing(client: &rocket::local::blocking::Client, user: &str) ->
         .collect()
 }
 
-/// A permanent delete of a granted album removes every grant row on that
-/// subject and bumps each affected grantee exactly once.
+/// A permanent delete of a user-shared album removes every user share row on that
+/// subject and bumps each affected recipient exactly once.
 #[test]
-fn permanent_delete_of_granted_album_prunes_subject_grants_and_bumps() {
+fn permanent_delete_of_user_shared_album_prunes_subject_user_shares_and_bumps() {
     let _guard = lock();
     let (client, users_home) = setup_users();
     let album_id = create_dir_album(&users_home.join("alice").join("vacation"));
 
     assert!(
-        create_grant(&grant(
+        create_user_share(&user_share(
             "alice",
             "bob",
-            GrantSubject::Album(album_id.clone())
+            UserShareSubject::Album(album_id.clone())
         ))
-        .expect("grant to bob")
+        .expect("user share to bob")
     );
     assert!(
-        create_grant(&grant(
+        create_user_share(&user_share(
             "alice",
             "carol",
-            GrantSubject::Album(album_id.clone())
+            UserShareSubject::Album(album_id.clone())
         ))
-        .expect("grant to carol")
+        .expect("user share to carol")
     );
-    let bob_rev = get_grants_revision("bob").expect("bob revision");
-    let carol_rev = get_grants_revision("carol").expect("carol revision");
+    let bob_rev = get_user_shares_revision("bob").expect("bob revision");
+    let carol_rev = get_user_shares_revision("carol").expect("carol revision");
 
     let resp = client
         .delete("/delete/delete-data")
@@ -184,33 +184,33 @@ fn permanent_delete_of_granted_album_prunes_subject_grants_and_bumps() {
     );
 
     assert!(
-        list_grants_for_grantee("bob")
-            .expect("bob grants")
+        list_user_shares_for_recipient("bob")
+            .expect("bob user shares")
             .is_empty(),
-        "bob's grant on the deleted album must be pruned"
+        "bob's user share on the deleted album must be pruned"
     );
     assert!(
-        list_grants_for_grantee("carol")
-            .expect("carol grants")
+        list_user_shares_for_recipient("carol")
+            .expect("carol user shares")
             .is_empty(),
-        "carol's grant on the deleted album must be pruned"
+        "carol's user share on the deleted album must be pruned"
     );
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         bob_rev + 1,
-        "each affected grantee is bumped exactly once by the prune write"
+        "each affected recipient is bumped exactly once by the prune write"
     );
     assert_eq!(
-        get_grants_revision("carol").expect("carol revision"),
+        get_user_shares_revision("carol").expect("carol revision"),
         carol_rev + 1
     );
 }
 
-/// Deleting the grantor's whole personal tree prunes root grants too: the
+/// Deleting the sharer's whole personal tree prunes root user shares too: the
 /// root scope no longer exists, so the rows must go with it instead of
 /// lingering until a recreated directory silently revives them.
 #[test]
-fn permanent_delete_of_personal_root_prunes_root_grants() {
+fn permanent_delete_of_personal_root_prunes_root_user_shares() {
     let _guard = lock();
     let (client, users_home) = setup_users();
     let root_album = personal_album_id(&users_home, "alice");
@@ -222,18 +222,21 @@ fn permanent_delete_of_personal_root_prunes_root_grants() {
         "fixture must resolve alice's personal root"
     );
 
-    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant"));
-    // A sub-album grant on the same tree prunes with its own subject.
+    assert!(
+        create_user_share(&user_share("alice", "bob", UserShareSubject::Root))
+            .expect("root user share")
+    );
+    // A sub-album user share on the same tree prunes with its own subject.
     let sub_album = create_dir_album(&users_home.join("alice").join("vacation"));
     assert!(
-        create_grant(&grant(
+        create_user_share(&user_share(
             "alice",
             "bob",
-            GrantSubject::Album(sub_album.clone())
+            UserShareSubject::Album(sub_album.clone())
         ))
-        .expect("sub-album grant")
+        .expect("sub-album user share")
     );
-    let bob_rev = get_grants_revision("bob").expect("bob revision");
+    let bob_rev = get_user_shares_revision("bob").expect("bob revision");
 
     let resp = client
         .delete("/delete/delete-data")
@@ -244,26 +247,26 @@ fn permanent_delete_of_personal_root_prunes_root_grants() {
     assert_eq!(resp.status(), Status::Ok, "owner deletes own personal root");
 
     assert!(
-        list_grants_for_grantee("bob")
-            .expect("bob grants")
+        list_user_shares_for_recipient("bob")
+            .expect("bob user shares")
             .is_empty(),
-        "deleting the personal tree prunes root and sub-album grants alike"
+        "deleting the personal tree prunes root and sub-album user shares alike"
     );
     assert!(
-        get_grants_revision("bob").expect("bob revision") > bob_rev,
-        "affected grantee is bumped by the prune"
+        get_user_shares_revision("bob").expect("bob revision") > bob_rev,
+        "affected recipient is bumped by the prune"
     );
     assert!(
         !album_ids_in_listing(&client, "bob").contains(&sub_album),
-        "grantee no longer lists the deleted tree"
+        "recipient no longer lists the deleted tree"
     );
 }
 
-/// Moving a granted album out of the grantor's personal space (to public)
-/// prunes the grant and bumps the grantee; moving it within the grantor's
-/// personal space keeps the grant and does not bump.
+/// Moving a user-shared album out of the sharer's personal space (to public)
+/// prunes the user share and bumps the recipient; moving it within the sharer's
+/// personal space keeps the user share and does not bump.
 #[test]
-fn out_of_scope_move_prunes_grants_but_intra_personal_move_keeps_them() {
+fn out_of_scope_move_prunes_user_shares_but_intra_personal_move_keeps_them() {
     let _guard = lock();
     let (client, users_home) = setup_users();
 
@@ -273,18 +276,22 @@ fn out_of_scope_move_prunes_grants_but_intra_personal_move_keeps_them() {
     let public_dest = create_dir_album(&test_image_home().join("pubdest"));
 
     assert!(
-        create_grant(&grant(
+        create_user_share(&user_share(
             "alice",
             "bob",
-            GrantSubject::Album(vacation.clone())
+            UserShareSubject::Album(vacation.clone())
         ))
-        .expect("grant vacation")
+        .expect("user share vacation")
     );
     assert!(
-        create_grant(&grant("alice", "bob", GrantSubject::Album(trip.clone())))
-            .expect("grant trip")
+        create_user_share(&user_share(
+            "alice",
+            "bob",
+            UserShareSubject::Album(trip.clone())
+        ))
+        .expect("user share trip")
     );
-    let rev = get_grants_revision("bob").expect("bob revision");
+    let rev = get_user_shares_revision("bob").expect("bob revision");
 
     let resp = client
         .put("/put/assign_album")
@@ -300,17 +307,17 @@ fn out_of_scope_move_prunes_grants_but_intra_personal_move_keeps_them() {
         )
         .dispatch();
     assert_eq!(resp.status(), Status::Ok, "intra-personal move");
-    let grants = list_grants_for_grantee("bob").expect("bob grants");
+    let user_shares = list_user_shares_for_recipient("bob").expect("bob user shares");
     assert!(
-        grants
+        user_shares
             .iter()
-            .any(|g| g.subject == GrantSubject::Album(trip.clone())),
-        "grant must survive a move within the grantor's personal space: {grants:?}"
+            .any(|g| g.subject == UserShareSubject::Album(trip.clone())),
+        "user share must survive a move within the sharer's personal space: {user_shares:?}"
     );
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         rev,
-        "intra-personal move must not bump the grantee"
+        "intra-personal move must not bump the recipient"
     );
 
     let resp = client
@@ -327,23 +334,23 @@ fn out_of_scope_move_prunes_grants_but_intra_personal_move_keeps_them() {
         )
         .dispatch();
     assert_eq!(resp.status(), Status::Ok, "out-of-scope move");
-    let grants = list_grants_for_grantee("bob").expect("bob grants");
+    let user_shares = list_user_shares_for_recipient("bob").expect("bob user shares");
     assert_eq!(
-        grants,
-        vec![grant("alice", "bob", GrantSubject::Album(trip))],
-        "the out-of-scope subject's grant must be pruned"
+        user_shares,
+        vec![user_share("alice", "bob", UserShareSubject::Album(trip))],
+        "the out-of-scope subject's user share must be pruned"
     );
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         rev + 1,
-        "the prune must bump the grantee once"
+        "the prune must bump the recipient once"
     );
 }
 
-/// Trash is a flag: the grant rows and the grantee revision are untouched
-/// across trash and restore, and the grant still resolves afterwards.
+/// Trash is a flag: the user share rows and the recipient revision are untouched
+/// across trash and restore, and the user share still resolves afterwards.
 #[test]
-fn trash_then_restore_keeps_the_grant() {
+fn trash_then_restore_keeps_the_user_share() {
     let _guard = lock();
     let (client, users_home) = setup_users();
     let vault_dir = users_home.join("alice").join("vault");
@@ -356,27 +363,35 @@ fn trash_then_restore_keeps_the_grant() {
         .expect("vault album id")
         .to_string();
     assert!(
-        create_grant(&grant("alice", "bob", GrantSubject::Album(vault.clone())))
-            .expect("grant vault")
+        create_user_share(&user_share(
+            "alice",
+            "bob",
+            UserShareSubject::Album(vault.clone())
+        ))
+        .expect("user share vault")
     );
-    let rev = get_grants_revision("bob").expect("bob revision");
+    let rev = get_user_shares_revision("bob").expect("bob revision");
 
     let untrashed = json!({ "And": [{"ExtType": "album"}, {"Trashed": false}] });
     let (ts, idx) = snapshot_index(&client, "alice", &untrashed, &vault);
     assert_eq!(
         set_trashed(&client, "alice", ts, idx, true),
         Status::Ok,
-        "trash the granted album"
+        "trash the user-shared album"
     );
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants"),
-        vec![grant("alice", "bob", GrantSubject::Album(vault.clone()))],
-        "trash must not prune the grant"
+        list_user_shares_for_recipient("bob").expect("bob user shares"),
+        vec![user_share(
+            "alice",
+            "bob",
+            UserShareSubject::Album(vault.clone())
+        )],
+        "trash must not prune the user share"
     );
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         rev,
-        "trash must not bump the grantee"
+        "trash must not bump the recipient"
     );
 
     // The trashed album is still addressable: no `Trashed` clause in filter.
@@ -385,46 +400,46 @@ fn trash_then_restore_keeps_the_grant() {
     assert_eq!(
         set_trashed(&client, "alice", ts, idx, false),
         Status::Ok,
-        "restore the granted album"
+        "restore the user-shared album"
     );
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants"),
-        vec![grant("alice", "bob", GrantSubject::Album(vault))],
-        "restore must not prune the grant"
+        list_user_shares_for_recipient("bob").expect("bob user shares"),
+        vec![user_share("alice", "bob", UserShareSubject::Album(vault))],
+        "restore must not prune the user share"
     );
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         rev,
-        "restore must not bump the grantee"
+        "restore must not bump the recipient"
     );
     assert!(
         can_read_personal_path("bob", "alice", &vault_dir),
-        "the grant still resolves after restore"
+        "the user share still resolves after restore"
     );
 }
 
-/// Deleting a user removes the grants on both sides of its identity:
-/// rows it issued (it is the grantor) and rows it holds (it is the
-/// grantee). Every surviving grantee is bumped once; unrelated rows and
+/// Deleting a user removes the user shares on both sides of its identity:
+/// rows it issued (it is the sharer) and rows it holds (it is the
+/// recipient). Every surviving recipient is bumped once; unrelated rows and
 /// their revisions stay untouched.
 #[test]
-fn user_delete_prunes_grants_on_both_sides_and_bumps_survivors() {
+fn user_delete_prunes_user_shares_on_both_sides_and_bumps_survivors() {
     let _guard = lock();
     let (client, users_home) = setup_users();
     let alice_home = personal_album_id(&users_home, "alice");
 
     for g in [
-        grant("alice", "bob", GrantSubject::Root),
-        grant("alice", "bob", GrantSubject::Album(alice_home)),
-        grant("carol", "alice", GrantSubject::Root),
-        grant("carol", "bob", GrantSubject::Root),
+        user_share("alice", "bob", UserShareSubject::Root),
+        user_share("alice", "bob", UserShareSubject::Album(alice_home)),
+        user_share("carol", "alice", UserShareSubject::Root),
+        user_share("carol", "bob", UserShareSubject::Root),
     ] {
-        assert!(create_grant(&g).expect("create grant"));
+        assert!(create_user_share(&g).expect("create user share"));
     }
     // bob: 3 creates; alice: 1; carol: 0.
-    let bob_rev = get_grants_revision("bob").expect("bob revision");
-    let alice_rev = get_grants_revision("alice").expect("alice revision");
-    let carol_rev = get_grants_revision("carol").expect("carol revision");
+    let bob_rev = get_user_shares_revision("bob").expect("bob revision");
+    let alice_rev = get_user_shares_revision("alice").expect("alice revision");
+    let carol_rev = get_user_shares_revision("carol").expect("carol revision");
     assert_eq!((bob_rev, alice_rev, carol_rev), (3, 1, 0));
 
     let resp = client
@@ -438,60 +453,60 @@ fn user_delete_prunes_grants_on_both_sides_and_bumps_survivors() {
     assert_eq!(resp.status(), Status::Ok, "delete alice");
 
     assert!(
-        list_grants_for_grantee("alice")
-            .expect("alice as grantee")
+        list_user_shares_for_recipient("alice")
+            .expect("alice as recipient")
             .is_empty(),
         "rows the deleted user held must be pruned"
     );
     assert!(
-        list_grants_by_grantor("alice")
-            .expect("alice as grantor")
+        list_user_shares_by_sharer("alice")
+            .expect("alice as sharer")
             .is_empty(),
         "rows the deleted user issued must be pruned"
     );
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants"),
-        vec![grant("carol", "bob", GrantSubject::Root)],
+        list_user_shares_for_recipient("bob").expect("bob user shares"),
+        vec![user_share("carol", "bob", UserShareSubject::Root)],
         "unrelated rows must survive"
     );
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         bob_rev + 1,
-        "the surviving grantee is bumped once by the prune write"
+        "the surviving recipient is bumped once by the prune write"
     );
     assert_eq!(
-        get_grants_revision("alice").expect("alice revision"),
+        get_user_shares_revision("alice").expect("alice revision"),
         alice_rev + 1
     );
     assert_eq!(
-        get_grants_revision("carol").expect("carol revision"),
+        get_user_shares_revision("carol").expect("carol revision"),
         carol_rev,
-        "an untouched grantee must not be bumped"
+        "an untouched recipient must not be bumped"
     );
 }
 
-/// Disabling an account is a no-action for grants: rows, listings and
+/// Disabling an account is a no-action for user shares: rows, listings and
 /// revisions on both sides are byte-identical before and after.
 #[test]
-fn disabling_a_user_leaves_grants_and_revisions_untouched() {
+fn disabling_a_user_leaves_user_shares_and_revisions_untouched() {
     let _guard = lock();
     let (client, users_home) = setup_users();
     let alice_home = personal_album_id(&users_home, "alice");
 
     for g in [
-        grant("alice", "bob", GrantSubject::Root),
-        grant("alice", "bob", GrantSubject::Album(alice_home)),
-        grant("carol", "alice", GrantSubject::Root),
-        grant("bob", "carol", GrantSubject::Root),
+        user_share("alice", "bob", UserShareSubject::Root),
+        user_share("alice", "bob", UserShareSubject::Album(alice_home)),
+        user_share("carol", "alice", UserShareSubject::Root),
+        user_share("bob", "carol", UserShareSubject::Root),
     ] {
-        assert!(create_grant(&g).expect("create grant"));
+        assert!(create_user_share(&g).expect("create user share"));
     }
-    let bob_before = list_grants_for_grantee("bob").expect("bob grants");
-    let alice_before = list_grants_for_grantee("alice").expect("alice grants");
+    let bob_before = list_user_shares_for_recipient("bob").expect("bob user shares");
+    let alice_before = list_user_shares_for_recipient("alice").expect("alice user shares");
     let revs_before = (
-        get_grants_revision("bob").expect("bob revision"),
-        get_grants_revision("alice").expect("alice revision"),
-        get_grants_revision("carol").expect("carol revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
+        get_user_shares_revision("alice").expect("alice revision"),
+        get_user_shares_revision("carol").expect("carol revision"),
     );
 
     let resp = client
@@ -503,20 +518,20 @@ fn disabling_a_user_leaves_grants_and_revisions_untouched() {
     assert_eq!(resp.status(), Status::Ok, "disable alice");
 
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants"),
+        list_user_shares_for_recipient("bob").expect("bob user shares"),
         bob_before,
-        "disable must not prune grantor-side rows"
+        "disable must not prune sharer-side rows"
     );
     assert_eq!(
-        list_grants_for_grantee("alice").expect("alice grants"),
+        list_user_shares_for_recipient("alice").expect("alice user shares"),
         alice_before,
-        "disable must not prune grantee-side rows"
+        "disable must not prune recipient-side rows"
     );
     assert_eq!(
         (
-            get_grants_revision("bob").expect("bob revision"),
-            get_grants_revision("alice").expect("alice revision"),
-            get_grants_revision("carol").expect("carol revision"),
+            get_user_shares_revision("bob").expect("bob revision"),
+            get_user_shares_revision("alice").expect("alice revision"),
+            get_user_shares_revision("carol").expect("carol revision"),
         ),
         revs_before,
         "disable must not bump any revision"
@@ -526,17 +541,20 @@ fn disabling_a_user_leaves_grants_and_revisions_untouched() {
 /// Crash-residue proof for the delete path: the filesystem deletion is
 /// durable but the prune never ran, so a stale row keyed on the deleted
 /// album id survives — and must deny, because the id no longer resolves to
-/// a grantor-personal directory.
+/// a sharer-personal directory.
 #[test]
-fn stale_grant_row_for_a_deleted_album_fails_closed() {
+fn stale_user_share_row_for_a_deleted_album_fails_closed() {
     let _guard = lock();
     let (_client, users_home) = setup_users();
     let vault_dir = users_home.join("alice").join("vault");
     let vault = create_dir_album(&vault_dir);
-    assert!(create_grant(&grant("alice", "bob", GrantSubject::Album(vault))).expect("grant vault"));
+    assert!(
+        create_user_share(&user_share("alice", "bob", UserShareSubject::Album(vault)))
+            .expect("user share vault")
+    );
     assert!(
         can_read_personal_path("bob", "alice", &vault_dir),
-        "precondition: the live grant resolves"
+        "precondition: the live user share resolves"
     );
 
     // Build the residue directly: removal durable, prune not yet run.
@@ -544,7 +562,9 @@ fn stale_grant_row_for_a_deleted_album_fails_closed() {
     crate::process::dir_album::evict_dir_album(&vault_dir);
 
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants").len(),
+        list_user_shares_for_recipient("bob")
+            .expect("bob user shares")
+            .len(),
         1,
         "the stale row must still exist — this is the crash window"
     );
@@ -552,9 +572,9 @@ fn stale_grant_row_for_a_deleted_album_fails_closed() {
         !can_read_personal_path("bob", "alice", &vault_dir),
         "a stale row for a deleted album must fail closed on resolve"
     );
-    let grants = list_grants_for_grantee("bob").expect("grants");
+    let user_shares = list_user_shares_for_recipient("bob").expect("user shares");
     assert!(
-        !can_read_personal_path_with_grants("bob", "alice", &vault_dir, &grants),
+        !can_read_personal_path_with_user_shares("bob", "alice", &vault_dir, &user_shares),
         "the batch form must fail closed too"
     );
     assert!(
@@ -565,19 +585,22 @@ fn stale_grant_row_for_a_deleted_album_fails_closed() {
 
 /// Crash-residue proof for the move path: the filesystem rename is durable
 /// but the prune never ran. The stale row survives while the album no longer
-/// classifies as grantor-personal, and the grant gate must deny it — the
+/// classifies as sharer-personal, and the user share gate must deny it — the
 /// album's public visibility after the move comes from its new scope, not
-/// from the grant.
+/// from the user share.
 #[test]
-fn stale_grant_row_for_an_album_moved_out_of_scope_fails_closed() {
+fn stale_user_share_row_for_an_album_moved_out_of_scope_fails_closed() {
     let _guard = lock();
     let (_client, users_home) = setup_users();
     let vault_dir = users_home.join("alice").join("vault");
     let vault = create_dir_album(&vault_dir);
-    assert!(create_grant(&grant("alice", "bob", GrantSubject::Album(vault))).expect("grant vault"));
+    assert!(
+        create_user_share(&user_share("alice", "bob", UserShareSubject::Album(vault)))
+            .expect("user share vault")
+    );
     assert!(
         can_read_personal_path("bob", "alice", &vault_dir),
-        "precondition: the live grant resolves"
+        "precondition: the live user share resolves"
     );
 
     // Build the residue directly: rename durable, prune not yet run.
@@ -589,10 +612,12 @@ fn stale_grant_row_for_an_album_moved_out_of_scope_fails_closed() {
     assert_eq!(
         classify_path(&dest),
         PathClassification::Public,
-        "precondition: the album no longer classifies as grantor-personal"
+        "precondition: the album no longer classifies as sharer-personal"
     );
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants").len(),
+        list_user_shares_for_recipient("bob")
+            .expect("bob user shares")
+            .len(),
         1,
         "the stale row must still exist — this is the crash window"
     );
@@ -600,26 +625,29 @@ fn stale_grant_row_for_an_album_moved_out_of_scope_fails_closed() {
         !can_read_personal_path("bob", "alice", &dest),
         "a stale row for an out-of-scope album must fail closed"
     );
-    let grants = list_grants_for_grantee("bob").expect("grants");
+    let user_shares = list_user_shares_for_recipient("bob").expect("user shares");
     assert!(
-        !can_read_personal_path_with_grants("bob", "alice", &dest, &grants),
+        !can_read_personal_path_with_user_shares("bob", "alice", &dest, &user_shares),
         "the batch form must fail closed too"
     );
 }
 
-/// Scan Now walks filesystem roots; it does not touch the grant table and
+/// Scan Now walks filesystem roots; it does not touch the user share table and
 /// does not widen read visibility. After a scan the revisions are
-/// unchanged, the grantee still resolves through its grant, and a user
-/// without a grant still sees nothing of the scanned personal tree.
+/// unchanged, the recipient still resolves through its user share, and a user
+/// without a user share still sees nothing of the scanned personal tree.
 #[test]
-fn scan_now_does_not_widen_granted_visibility() {
+fn scan_now_does_not_widen_user_shared_visibility() {
     let _guard = lock();
     let (client, users_home) = setup_users();
     write_photo(&users_home.join("alice").join("secret.jpg"));
 
-    assert!(create_grant(&grant("alice", "bob", GrantSubject::Root)).expect("root grant to bob"));
-    let bob_rev = get_grants_revision("bob").expect("bob revision");
-    let carol_rev = get_grants_revision("carol").expect("carol revision");
+    assert!(
+        create_user_share(&user_share("alice", "bob", UserShareSubject::Root))
+            .expect("root user share to bob")
+    );
+    let bob_rev = get_user_shares_revision("bob").expect("bob revision");
+    let carol_rev = get_user_shares_revision("carol").expect("carol revision");
     let alice_home = personal_album_id(&users_home, "alice");
 
     let resp = client
@@ -632,32 +660,34 @@ fn scan_now_does_not_widen_granted_visibility() {
     wait_for_index_completion();
 
     assert_eq!(
-        get_grants_revision("bob").expect("bob revision"),
+        get_user_shares_revision("bob").expect("bob revision"),
         bob_rev,
-        "a scan must not bump grantsRevision"
+        "a scan must not bump user-shares revision"
     );
     assert_eq!(
-        get_grants_revision("carol").expect("carol revision"),
+        get_user_shares_revision("carol").expect("carol revision"),
         carol_rev,
-        "a scan must not bump grantsRevision"
+        "a scan must not bump user-shares revision"
     );
     assert_eq!(
-        list_grants_for_grantee("bob").expect("bob grants").len(),
+        list_user_shares_for_recipient("bob")
+            .expect("bob user shares")
+            .len(),
         1,
-        "a scan must not create or remove grant rows"
+        "a scan must not create or remove user share rows"
     );
 
     assert!(
         can_read_personal_path("bob", "alice", &users_home.join("alice")),
-        "the existing grant still resolves after the scan"
+        "the existing user share still resolves after the scan"
     );
     assert!(
         !visible_to("carol", &users_home.join("alice")),
-        "the scan must not grant a stranger access"
+        "the scan must not user share a stranger access"
     );
     assert!(
         album_ids_in_listing(&client, "bob").contains(&alice_home),
-        "the grantee still lists the granted album"
+        "the recipient still lists the user-shared album"
     );
     assert!(
         !album_ids_in_listing(&client, "carol").contains(&alice_home),

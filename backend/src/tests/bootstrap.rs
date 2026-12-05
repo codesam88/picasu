@@ -287,13 +287,13 @@ fn fence_intake_queue() {
 
 /// The revision table has a `u64` value type, so it cannot share the
 /// generic string-keyed drain loop with the other asset tables.
-fn clear_grants_revision(txn: &redb::WriteTransaction) {
+fn clear_user_shares_revision(txn: &redb::WriteTransaction) {
     let mut table = txn
-        .open_table(crate::storage::db::GRANTS_REVISION)
-        .expect("open GRANTS_REVISION for cleanup");
+        .open_table(crate::storage::db::USER_SHARES_REVISION)
+        .expect("open USER_SHARES_REVISION for cleanup");
     let keys: Vec<String> = table
         .iter()
-        .expect("iterate GRANTS_REVISION")
+        .expect("iterate USER_SHARES_REVISION")
         .map(|r| r.expect("read row").0.value().to_string())
         .collect();
     for key in &keys {
@@ -367,7 +367,7 @@ pub fn reset_backend_state() {
         crate::storage::db::DUPE_INDEX,
         crate::storage::db::INVITES,
         crate::storage::db::REVOCATIONS,
-        crate::storage::db::PERSONAL_GRANTS,
+        crate::storage::db::USER_SHARES,
     ] {
         let mut table = txn
             .open_table(table_def)
@@ -381,7 +381,7 @@ pub fn reset_backend_state() {
             table.remove(key.as_str()).expect("remove key");
         }
     }
-    clear_grants_revision(&txn);
+    clear_user_shares_revision(&txn);
     txn.commit().expect("commit asset table drain");
 
     // Wipe everything under DATA_PATH except the open `db/` directory.

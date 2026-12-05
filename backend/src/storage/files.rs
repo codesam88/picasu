@@ -293,29 +293,31 @@ pub fn classify_path(canonical: &Path) -> PathClassification {
 }
 
 /// Whether `caller` may see the data at `path`: public paths are always
-/// visible, personal paths to their owner or to a grantee holding a live root
-/// or album grant, and the users root itself is never visible. Paths outside
+/// visible, personal paths to their owner or to a recipient holding a live root
+/// or album user share, and the users root itself is never visible. Paths outside
 /// both roots are treated as public (legacy). Read-only: this does not widen
 /// [`write_gate`].
 pub fn visible_to(caller: &str, path: &Path) -> bool {
     match classify_path(path) {
         PathClassification::Public | PathClassification::Outside => true,
         PathClassification::UsersRoot => false,
-        // Own paths need no grant lookup: keep the old short-circuit so a
-        // grant-store failure cannot lock the owner out of their own tree.
+        // Own paths need no user share lookup: keep the old short-circuit so a
+        // user-share store failure cannot lock the owner out of their own tree.
         PathClassification::Personal { owner } if owner == caller => true,
         PathClassification::Personal { .. } => {
-            let Ok(grants) = crate::storage::grants::list_grants_for_grantee(caller) else {
+            let Ok(user_shares) =
+                crate::storage::user_shares::list_user_shares_for_recipient(caller)
+            else {
                 return false;
             };
-            visible_to_with_grants(caller, path, &grants)
+            visible_to_with_user_shares(caller, path, &user_shares)
         }
     }
 }
 
 /// Whether `caller` may manage (create, edit, delete, reveal) shares on the
-/// album at `path`. Personal paths are owner-only: a live grant confers
-/// read access, never share management (AUTH-19), so a grantee on a foreign
+/// album at `path`. Personal paths are owner-only: a live user share confers
+/// read access, never share management (AUTH-19), so a recipient on a foreign
 /// personal album is refused exactly like an invisible one. Public, outside
 /// and users-root paths keep the [`visible_to`] rule.
 pub fn share_mintable_to(caller: &str, path: &Path) -> bool {
@@ -326,20 +328,23 @@ pub fn share_mintable_to(caller: &str, path: &Path) -> bool {
 }
 
 /// Batch form of [`visible_to`] for read paths that classify many rows in one
-/// request: pass a grantee grant list fetched once for the whole request.
-/// Public/outside paths and the users root need no grant list at all.
-pub fn visible_to_with_grants(
+/// request: pass a recipient user share list fetched once for the whole request.
+/// Public/outside paths and the users root need no user share list at all.
+pub fn visible_to_with_user_shares(
     caller: &str,
     path: &Path,
-    grants: &[crate::model::personal_grant::PersonalGrant],
+    user_shares: &[crate::model::user_share::UserShare],
 ) -> bool {
     match classify_path(path) {
         PathClassification::Public | PathClassification::Outside => true,
         PathClassification::UsersRoot => false,
         PathClassification::Personal { owner } => {
             owner == caller
-                || crate::storage::grants::can_read_personal_path_with_grants(
-                    caller, &owner, path, grants,
+                || crate::storage::user_shares::can_read_personal_path_with_user_shares(
+                    caller,
+                    &owner,
+                    path,
+                    user_shares,
                 )
         }
     }
@@ -825,21 +830,21 @@ mod tests {
         }
     }
 
-    /// Shared setup for grant-aware `visible_to` checks: fresh roots, three
-    /// users, and a personal root grant from alice to bob.
-    fn setup_grant() -> PathBuf {
+    /// Shared setup for user-share-aware `visible_to` checks: fresh roots, three
+    /// users, and a personal root user share from alice to bob.
+    fn setup_user_share() -> PathBuf {
         let _client = crate::tests::bootstrap::setup_image_home();
         let users_home = crate::tests::share_ownership::enable_users_home();
         for user in ["alice", "bob", "carol"] {
             crate::tests::bootstrap::seed(user, false, None);
         }
-        let grant = crate::model::personal_grant::PersonalGrant {
-            grantor: "alice".to_string(),
-            grantee: "bob".to_string(),
-            subject: crate::model::personal_grant::GrantSubject::Root,
-            permission: crate::model::personal_grant::GrantPermission::Read,
+        let user_share = crate::model::user_share::UserShare {
+            sharer: "alice".to_string(),
+            recipient: "bob".to_string(),
+            subject: crate::model::user_share::UserShareSubject::Root,
+            permission: crate::model::user_share::UserSharePermission::Read,
         };
-        crate::storage::grants::create_grant(&grant).expect("root grant");
+        crate::storage::user_shares::create_user_share(&user_share).expect("root user share");
         users_home
     }
 
@@ -853,9 +858,9 @@ mod tests {
     }
 
     #[test]
-    fn visible_to_root_grant_covers_personal_tree_only() {
+    fn visible_to_root_user_share_covers_personal_tree_only() {
         let _g = crate::tests::bootstrap::lock();
-        let users_home = setup_grant();
+        let users_home = setup_user_share();
         let alice_dir = users_home.join("alice");
         let alice_file = alice_dir.join("photo.jpg");
         let public_file = get_resolved_image_home()
@@ -864,16 +869,19 @@ mod tests {
 
         assert!(
             visible_to("bob", &alice_file),
-            "root grant must cover files"
+            "root user share must cover files"
         );
-        assert!(visible_to("bob", &alice_dir), "root grant covers its root");
+        assert!(
+            visible_to("bob", &alice_dir),
+            "root user share covers its root"
+        );
         assert!(
             !visible_to("bob", &users_home),
-            "users root is never visible, even to a grantee"
+            "users root is never visible, even to a recipient"
         );
         assert!(
             !visible_to("carol", &alice_file),
-            "non-grantee stays denied"
+            "non-recipient stays denied"
         );
         assert!(visible_to("bob", &public_file), "public unchanged");
         assert!(
@@ -881,46 +889,47 @@ mod tests {
             "outside unchanged"
         );
 
-        crate::storage::grants::revoke_grant(
+        crate::storage::user_shares::revoke_user_share(
             "alice",
             "bob",
-            &crate::model::personal_grant::GrantSubject::Root,
+            &crate::model::user_share::UserShareSubject::Root,
         )
-        .expect("revoke root grant");
+        .expect("revoke root user share");
         assert!(!visible_to("bob", &alice_file), "revoke closes access");
         disable_users_home();
     }
 
     #[test]
-    fn visible_to_album_grant_covers_dir_and_descendants_only() {
+    fn visible_to_album_user_share_covers_dir_and_descendants_only() {
         let _g = crate::tests::bootstrap::lock();
-        let users_home = setup_grant();
+        let users_home = setup_user_share();
         let alice_dir = users_home.join("alice");
-        let granted_dir = alice_dir.join("holiday");
+        let user_shared_dir = alice_dir.join("holiday");
         let sibling_dir = alice_dir.join("other");
-        std::fs::create_dir_all(&granted_dir).expect("granted dir");
+        std::fs::create_dir_all(&user_shared_dir).expect("user-shared dir");
         std::fs::create_dir_all(&sibling_dir).expect("sibling dir");
-        let album_id = crate::process::dir_album::get_or_create_dir_album(granted_dir.clone())
+        let album_id = crate::process::dir_album::get_or_create_dir_album(user_shared_dir.clone())
             .expect("dir album")
             .to_string();
-        // Drop the root grant: only the album grant remains.
-        crate::storage::grants::revoke_grant(
+        // Drop the root user share: only the album user share remains.
+        crate::storage::user_shares::revoke_user_share(
             "alice",
             "bob",
-            &crate::model::personal_grant::GrantSubject::Root,
+            &crate::model::user_share::UserShareSubject::Root,
         )
-        .expect("revoke root grant");
-        let album_grant = crate::model::personal_grant::PersonalGrant {
-            grantor: "alice".to_string(),
-            grantee: "bob".to_string(),
-            subject: crate::model::personal_grant::GrantSubject::Album(album_id.clone()),
-            permission: crate::model::personal_grant::GrantPermission::Read,
+        .expect("revoke root user share");
+        let album_user_share = crate::model::user_share::UserShare {
+            sharer: "alice".to_string(),
+            recipient: "bob".to_string(),
+            subject: crate::model::user_share::UserShareSubject::Album(album_id.clone()),
+            permission: crate::model::user_share::UserSharePermission::Read,
         };
-        crate::storage::grants::create_grant(&album_grant).expect("album grant");
+        crate::storage::user_shares::create_user_share(&album_user_share)
+            .expect("album user share");
 
-        assert!(visible_to("bob", &granted_dir), "album dir visible");
+        assert!(visible_to("bob", &user_shared_dir), "album dir visible");
         assert!(
-            visible_to("bob", &granted_dir.join("nested").join("x.jpg")),
+            visible_to("bob", &user_shared_dir.join("nested").join("x.jpg")),
             "descendants visible"
         );
         assert!(
@@ -931,75 +940,82 @@ mod tests {
             !visible_to("bob", &alice_dir.join("root.jpg")),
             "personal root outside album stays denied"
         );
-        assert!(!visible_to("carol", &granted_dir), "non-grantee denied");
+        assert!(
+            !visible_to("carol", &user_shared_dir),
+            "non-recipient denied"
+        );
 
-        crate::storage::grants::revoke_grant(
+        crate::storage::user_shares::revoke_user_share(
             "alice",
             "bob",
-            &crate::model::personal_grant::GrantSubject::Album(album_id),
+            &crate::model::user_share::UserShareSubject::Album(album_id),
         )
-        .expect("revoke album grant");
-        assert!(!visible_to("bob", &granted_dir), "revoke closes album");
+        .expect("revoke album user share");
+        assert!(!visible_to("bob", &user_shared_dir), "revoke closes album");
         disable_users_home();
     }
 
     #[test]
     fn visible_to_overlap_is_union_and_revoke_is_subject_scoped() {
         let _g = crate::tests::bootstrap::lock();
-        let users_home = setup_grant();
-        let granted_dir = users_home.join("alice").join("shared");
+        let users_home = setup_user_share();
+        let user_shared_dir = users_home.join("alice").join("shared");
         let sibling_dir = users_home.join("alice").join("private");
-        std::fs::create_dir_all(&granted_dir).expect("granted dir");
+        std::fs::create_dir_all(&user_shared_dir).expect("user-shared dir");
         std::fs::create_dir_all(&sibling_dir).expect("sibling dir");
-        let album_id = crate::process::dir_album::get_or_create_dir_album(granted_dir.clone())
+        let album_id = crate::process::dir_album::get_or_create_dir_album(user_shared_dir.clone())
             .expect("dir album")
             .to_string();
-        let album_grant = crate::model::personal_grant::PersonalGrant {
-            grantor: "alice".to_string(),
-            grantee: "bob".to_string(),
-            subject: crate::model::personal_grant::GrantSubject::Album(album_id.clone()),
-            permission: crate::model::personal_grant::GrantPermission::Read,
+        let album_user_share = crate::model::user_share::UserShare {
+            sharer: "alice".to_string(),
+            recipient: "bob".to_string(),
+            subject: crate::model::user_share::UserShareSubject::Album(album_id.clone()),
+            permission: crate::model::user_share::UserSharePermission::Read,
         };
-        crate::storage::grants::create_grant(&album_grant).expect("album grant");
+        crate::storage::user_shares::create_user_share(&album_user_share)
+            .expect("album user share");
 
-        let path = granted_dir.join("x.jpg");
-        assert!(visible_to("bob", &path), "both grants cover the path");
+        let path = user_shared_dir.join("x.jpg");
+        assert!(visible_to("bob", &path), "both user shares cover the path");
 
-        // Revoking the root leaves the sub-album grant live, but nothing else.
-        crate::storage::grants::revoke_grant(
+        // Revoking the root leaves the sub-album user share live, but nothing else.
+        crate::storage::user_shares::revoke_user_share(
             "alice",
             "bob",
-            &crate::model::personal_grant::GrantSubject::Root,
+            &crate::model::user_share::UserShareSubject::Root,
         )
-        .expect("revoke root grant");
-        assert!(visible_to("bob", &path), "album grant survives root revoke");
+        .expect("revoke root user share");
+        assert!(
+            visible_to("bob", &path),
+            "album user share survives root revoke"
+        );
         assert!(
             !visible_to("bob", &sibling_dir.join("y.jpg")),
             "root revoke closes the rest of the tree"
         );
 
         // Revoking the album does not resurrect the root.
-        crate::storage::grants::revoke_grant(
+        crate::storage::user_shares::revoke_user_share(
             "alice",
             "bob",
-            &crate::model::personal_grant::GrantSubject::Album(album_id),
+            &crate::model::user_share::UserShareSubject::Album(album_id),
         )
-        .expect("revoke album grant");
-        assert!(!visible_to("bob", &path), "both grants are gone");
+        .expect("revoke album user share");
+        assert!(!visible_to("bob", &path), "both user shares are gone");
         disable_users_home();
     }
 
     #[test]
-    fn grantee_write_is_still_denied_by_write_gate() {
+    fn recipient_write_is_still_denied_by_write_gate() {
         let _g = crate::tests::bootstrap::lock();
-        let users_home = setup_grant();
+        let users_home = setup_user_share();
         let alice_file = users_home.join("alice").join("photo.jpg");
 
-        assert!(visible_to("bob", &alice_file), "read grant is live");
+        assert!(visible_to("bob", &alice_file), "read user share is live");
         assert_eq!(
             write_gate("bob", Some(&alice_file), None),
             Err(WriteDenial::NotOwner),
-            "read-only grant must never permit writes"
+            "read-only user share must never permit writes"
         );
         disable_users_home();
     }

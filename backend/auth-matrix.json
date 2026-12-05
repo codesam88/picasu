@@ -46,8 +46,8 @@
   {
     "method": "DELETE",
     "modeled": true,
-    "operationId": "delete_admin_grant",
-    "path": "/delete/admin/grants",
+    "operationId": "delete_admin_user_share",
+    "path": "/delete/admin/user-shares",
     "security": [
       {
         "cookie_jwt": []
@@ -115,40 +115,6 @@
   {
     "method": "DELETE",
     "modeled": true,
-    "operationId": "delete_grant",
-    "path": "/delete/grants",
-    "security": [
-      {
-        "cookie_jwt": []
-      }
-    ],
-    "tags": [
-      "auth"
-    ],
-    "x-picasu-auth": {
-      "admin": "any",
-      "credentials": [
-        "session"
-      ],
-      "effects": [
-        "write"
-      ],
-      "fallback": [],
-      "guards": [
-        "GuardUser",
-        "GuardMutate"
-      ],
-      "invariants": [
-        "AUTH-12"
-      ],
-      "public": false,
-      "shareScope": "n-a",
-      "waivers": {}
-    }
-  },
-  {
-    "method": "DELETE",
-    "modeled": true,
     "operationId": "delete_invite",
     "path": "/delete/invites/{invite_id}",
     "security": [
@@ -174,6 +140,40 @@
       ],
       "invariants": [
         "AUTH-11",
+        "AUTH-12"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "DELETE",
+    "modeled": true,
+    "operationId": "delete_user_share",
+    "path": "/delete/user-shares",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "write"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser",
+        "GuardMutate"
+      ],
+      "invariants": [
         "AUTH-12"
       ],
       "public": false,
@@ -297,8 +297,8 @@
   {
     "method": "GET",
     "modeled": true,
-    "operationId": "list_all_grants_handler",
-    "path": "/get/admin/grants",
+    "operationId": "list_all_user_shares_handler",
+    "path": "/get/admin/user-shares",
     "security": [
       {
         "cookie_jwt": []
@@ -595,72 +595,6 @@
   {
     "method": "GET",
     "modeled": true,
-    "operationId": "list_incoming_grants",
-    "path": "/get/grants/incoming",
-    "security": [
-      {
-        "cookie_jwt": []
-      }
-    ],
-    "tags": [
-      "auth"
-    ],
-    "x-picasu-auth": {
-      "admin": "any",
-      "credentials": [
-        "session"
-      ],
-      "effects": [
-        "read"
-      ],
-      "fallback": [],
-      "guards": [
-        "GuardUser"
-      ],
-      "invariants": [
-        "AUTH-17"
-      ],
-      "public": false,
-      "shareScope": "n-a",
-      "waivers": {}
-    }
-  },
-  {
-    "method": "GET",
-    "modeled": true,
-    "operationId": "list_outgoing_grants",
-    "path": "/get/grants/outgoing",
-    "security": [
-      {
-        "cookie_jwt": []
-      }
-    ],
-    "tags": [
-      "auth"
-    ],
-    "x-picasu-auth": {
-      "admin": "any",
-      "credentials": [
-        "session"
-      ],
-      "effects": [
-        "read"
-      ],
-      "fallback": [],
-      "guards": [
-        "GuardUser"
-      ],
-      "invariants": [
-        "AUTH-17"
-      ],
-      "public": false,
-      "shareScope": "n-a",
-      "waivers": {}
-    }
-  },
-  {
-    "method": "GET",
-    "modeled": true,
     "operationId": "get_album_index_status",
     "path": "/get/index/status",
     "security": [
@@ -943,6 +877,72 @@
       ],
       "invariants": [
         "AUTH-11"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "list_incoming_user_shares",
+    "path": "/get/user-shares/incoming",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser"
+      ],
+      "invariants": [
+        "AUTH-17"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "GET",
+    "modeled": true,
+    "operationId": "list_outgoing_user_shares",
+    "path": "/get/user-shares/outgoing",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "read"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser"
+      ],
+      "invariants": [
+        "AUTH-17"
       ],
       "public": false,
       "shareScope": "n-a",
@@ -1336,40 +1336,6 @@
   {
     "method": "POST",
     "modeled": true,
-    "operationId": "create_grant_handler",
-    "path": "/post/grants",
-    "security": [
-      {
-        "cookie_jwt": []
-      }
-    ],
-    "tags": [
-      "auth"
-    ],
-    "x-picasu-auth": {
-      "admin": "any",
-      "credentials": [
-        "session"
-      ],
-      "effects": [
-        "write"
-      ],
-      "fallback": [],
-      "guards": [
-        "GuardUser",
-        "GuardMutate"
-      ],
-      "invariants": [
-        "AUTH-12"
-      ],
-      "public": false,
-      "shareScope": "n-a",
-      "waivers": {}
-    }
-  },
-  {
-    "method": "POST",
-    "modeled": true,
     "operationId": "index_album_handler",
     "path": "/post/index/album",
     "security": [
@@ -1579,6 +1545,40 @@
     ],
     "tags": [
       "upload"
+    ],
+    "x-picasu-auth": {
+      "admin": "any",
+      "credentials": [
+        "session"
+      ],
+      "effects": [
+        "write"
+      ],
+      "fallback": [],
+      "guards": [
+        "GuardUser",
+        "GuardMutate"
+      ],
+      "invariants": [
+        "AUTH-12"
+      ],
+      "public": false,
+      "shareScope": "n-a",
+      "waivers": {}
+    }
+  },
+  {
+    "method": "POST",
+    "modeled": true,
+    "operationId": "create_user_share_handler",
+    "path": "/post/user-shares",
+    "security": [
+      {
+        "cookie_jwt": []
+      }
+    ],
+    "tags": [
+      "auth"
     ],
     "x-picasu-auth": {
       "admin": "any",
