@@ -1,34 +1,53 @@
 import { describe, expect, test } from 'vitest'
-import { groupSharedBySharer } from './userShareGroups'
+import { groupSharedSubAlbums } from './userShareGroups'
 import type { AlbumInfo } from '@type/types'
 
-const album = (albumId: string, displayName: string, grantedBy?: string | null): AlbumInfo => ({
+const album = (
+  albumId: string,
+  displayName: string,
+  grantedBy?: string | null,
+  dirPath: string | null = null,
+  owner = 'alice'
+): AlbumInfo => ({
   albumId,
   albumName: displayName,
   shareList: new Map(),
   displayName,
-  dirPath: null,
+  dirPath,
   root: 'personal',
-  owner: 'alice',
+  owner,
   parentAlbumId: null,
   ...(grantedBy === undefined ? {} : { grantedBy })
 })
 
-describe('groupSharedBySharer', () => {
-  test('groups granted rows by sharer marker, omitting own rows', () => {
-    const groups = groupSharedBySharer([
-      album('own', 'Mine'),
-      album('a1', 'Zebra', 'alice'),
-      album('a2', 'Apple', 'alice'),
-      album('c1', 'Solo', 'carol'),
-      album('null-marker', 'Plain', null)
+describe('groupSharedSubAlbums', () => {
+  test('groups non-root granted albums by sharer with sub-root paths, in path order', () => {
+    const groups = groupSharedSubAlbums([
+      album('own-root', 'Mine', undefined, 'bob', 'bob'),
+      album('alice-root', 'Alice', 'alice', 'alice', 'alice'),
+      album('vault', 'Vault', 'alice', 'alice/vault', 'alice'),
+      album('holiday', 'Holiday', 'alice', 'alice/archive/holiday', 'alice'),
+      album('cavern', 'Cavern', 'carol', 'carol/cavern', 'carol'),
+      album('own-sub', 'Own Sub', undefined, 'bob/sub', 'bob'),
+      album('no-dir', 'No Dir', 'alice', null, 'alice')
     ])
     expect(groups.map((g) => g.sharer)).toEqual(['alice', 'carol'])
-    expect(groups[0]?.albums.map((a) => a.albumId)).toEqual(['a2', 'a1'])
-    expect(groups[1]?.albums.map((a) => a.albumId)).toEqual(['c1'])
+    const alice = groups[0]?.albums ?? []
+    // 'archive/holiday' sorts before 'vault'; the root album itself is out.
+    expect(alice.map((e) => e.subPath)).toEqual(['archive/holiday', 'vault'])
+    expect(alice.map((e) => e.album.albumId)).toEqual(['holiday', 'vault'])
+    expect(alice[0]?.parent).toBe('archive')
+    expect(alice[1]?.parent).toBeNull()
+    expect(groups[1]?.albums.map((e) => e.subPath)).toEqual(['cavern'])
   })
 
-  test('empty input yields no groups', () => {
-    expect(groupSharedBySharer([])).toEqual([])
+  test('empty input and ungranted rows yield no groups', () => {
+    expect(groupSharedSubAlbums([])).toEqual([])
+    expect(
+      groupSharedSubAlbums([
+        album('own', 'Mine', undefined, 'bob', 'bob'),
+        album('other', 'Other', undefined, 'alice/x', 'alice')
+      ])
+    ).toEqual([])
   })
 })

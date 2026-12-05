@@ -269,3 +269,74 @@ fn admin_lists_all_and_deletes() {
         .expect("admin all json after delete");
     assert_eq!(all.as_array().expect("array").len(), 0);
 }
+
+#[test]
+fn user_share_listings_carry_identity_and_subject() {
+    let _guard = lock();
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    for (user, admin) in [
+        ("g-alice", false),
+        ("g-bob", false),
+        ("g-carol", false),
+        ("g-root", true),
+    ] {
+        seed(user, admin, None);
+    }
+    let carol_album = personal_album_id(&users_home, "g-carol");
+    assert_eq!(
+        post_user_share(&client, "g-alice", false, &root_body("g-bob")),
+        Status::Ok
+    );
+    assert_eq!(
+        post_user_share(
+            &client,
+            "g-carol",
+            false,
+            &album_body("g-bob", &carol_album)
+        ),
+        Status::Ok
+    );
+
+    // Outgoing: the sharer's own rows, addressed to the recipient.
+    let outgoing: Value = client
+        .get("/get/user-shares/outgoing")
+        .cookie(cookie("g-alice", false))
+        .dispatch()
+        .into_json()
+        .expect("outgoing json");
+    let rows = outgoing.as_array().expect("array");
+    assert_eq!(rows.len(), 1, "alice issued one user share: {rows:?}");
+    assert_eq!(rows[0]["sharer"], "g-alice");
+    assert_eq!(rows[0]["recipient"], "g-bob");
+    assert_eq!(rows[0]["subject"], json!({"type": "root"}));
+    assert_eq!(rows[0]["permission"], "read");
+
+    // Incoming: the same rows, seen by the recipient, grouped by sharer.
+    let incoming: Value = client
+        .get("/get/user-shares/incoming")
+        .cookie(cookie("g-bob", false))
+        .dispatch()
+        .into_json()
+        .expect("incoming json");
+    let rows = incoming.as_array().expect("array");
+    assert_eq!(rows.len(), 2, "bob holds two user shares: {rows:?}");
+    let album_row = rows
+        .iter()
+        .find(|r| r["sharer"] == "g-carol")
+        .expect("carol's user share in bob's incoming");
+    assert_eq!(album_row["recipient"], "g-bob");
+    assert_eq!(
+        album_row["subject"],
+        json!({"type": "album", "albumId": carol_album})
+    );
+
+    // Admin sees every row.
+    let all: Value = client
+        .get("/get/admin/user-shares")
+        .cookie(cookie("g-root", true))
+        .dispatch()
+        .into_json()
+        .expect("admin all json");
+    assert_eq!(all.as_array().expect("array").len(), 2);
+}
