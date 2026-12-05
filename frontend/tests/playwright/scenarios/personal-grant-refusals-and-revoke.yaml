@@ -91,26 +91,11 @@ steps:
       - click.testid: picker-cancel
     assert:
       - ui.modal: closed
-  # ── a granted album is never offered as a user-share subject ────────────
-  # The scoped picker renders only the caller's own personal tree: foreign
-  # (granted) roots and albums are absent, so the refusal message in
-  # `forbid-user-shared` stays a defence-in-depth path with no UI surface.
-  - when:
-      - navigate: /shares
-      - click.testid: user-share-pick-subject
-    assert:
-      - ui.modal: open
-      - ui.text_visible: My Albums
-      - ui.hidden: tab/Global Albums
-      # Scoped to the caller's own tree: alice's root node and her albums
-      # have no picker testids at all. The outgoing list stays empty (bob
-      # holds the share, he did not issue it).
-      - ui.hidden: testid/picker-node-root:personal:alice
-      - ui.hidden: testid/picker-node-${vault}
-  - when:
-      - click.testid: picker-cancel
-    assert:
-      - ui.modal: closed
+  # ── no grant-subject picker exists anymore: the album dialog pre-selects ─
+  # the album it was opened from, so a granted album can never be offered
+  # as a user-share subject. Re-share is prevented structurally (the Share
+  # album entry itself is absent on granted albums, asserted above) and by
+  # the owner check in the backend.
   # ── bob opens the granted photo, alice revokes, bob's next access re-seeds ─
   - when:
       - navigate: /album/${vault}

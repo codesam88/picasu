@@ -16,6 +16,20 @@
       data-testid="user-share-dialog-recipient"
     ></v-autocomplete>
 
+    <div class="text-subtitle-2 mt-4 mb-1">What to share</div>
+    <v-radio-group v-model="scope" density="compact" hide-details>
+      <v-radio
+        :label="`This album (${albumName})`"
+        value="album"
+        data-testid="user-share-scope-album"
+      ></v-radio>
+      <v-radio
+        label="Entire personal library"
+        value="root"
+        data-testid="user-share-scope-root"
+      ></v-radio>
+    </v-radio-group>
+
     <template #actions>
       <v-btn variant="text" data-testid="user-share-dialog-cancel" @click="open = false">
         Cancel
@@ -65,6 +79,7 @@ const albumName = computed(() =>
 
 const recipient = ref<string | null>('')
 const recipientOptions = ref<string[]>([])
+const scope = ref<'album' | 'root'>('album')
 const saving = ref(false)
 
 const canSubmit = computed(
@@ -84,6 +99,7 @@ watch(
   (isOpen) => {
     if (!isOpen) return
     recipient.value = ''
+    scope.value = 'album'
     void loadRecipients()
   },
   { immediate: true }
@@ -96,9 +112,13 @@ const submit = async () => {
     messageStore.error('Select a user from the list.')
     return
   }
+  const subject =
+    scope.value === 'root'
+      ? { type: 'root' as const }
+      : { type: 'album' as const, albumId: albumId.value }
   saving.value = true
   try {
-    await createUserShare(target, { type: 'album', albumId: albumId.value })
+    await createUserShare(target, subject)
     messageStore.success(`Shared with ${target}`)
     open.value = false
   } catch (error: unknown) {
