@@ -27,22 +27,23 @@ function isTokenRenewUrl(url: string | undefined): boolean {
   return url !== undefined && TOKEN_RENEW_URLS.includes(url)
 }
 
-/// Grant revocation is a snapshot-tier 401, not a rejected session: the
-/// backend sends this distinct AppError message from GuardSnapshot and both
-/// renewal endpoints. Listeners re-seed the snapshot instead of logging out.
-const GRANT_REVOKED_MESSAGE = 'grant revoked'
-const grantRevokedListeners = new Set<() => void>()
+/// User-share revocation is a snapshot-tier 401, not a rejected session: the
+/// backend sends the distinct `grant revoked` AppError message from
+/// GuardSnapshot and both renewal endpoints. Listeners re-seed the snapshot
+/// instead of logging out.
+const USER_SHARE_REVOKED_MESSAGE = 'grant revoked'
+const userShareRevokedListeners = new Set<() => void>()
 
-export function onGrantRevoked(listener: () => void): () => void {
-  grantRevokedListeners.add(listener)
-  return () => grantRevokedListeners.delete(listener)
+export function onUserShareRevoked(listener: () => void): () => void {
+  userShareRevokedListeners.add(listener)
+  return () => userShareRevokedListeners.delete(listener)
 }
 
-function isGrantRevoked(error: AxiosError): boolean {
+function isUserShareRevoked(error: AxiosError): boolean {
   const body: unknown = error.response?.data
   if (error.response?.status !== 401 || typeof body !== 'object' || body === null) return false
   const message = (body as { message?: unknown }).message
-  return typeof message === 'string' && message.includes(GRANT_REVOKED_MESSAGE)
+  return typeof message === 'string' && message.includes(USER_SHARE_REVOKED_MESSAGE)
 }
 
 // --- Helpers ---
@@ -182,11 +183,12 @@ async function handleAxiosResponseError(error: AxiosError) {
   if (!error.response) return Promise.reject(error)
 
   // Checked before the renewal carve-out and the share/general split: a
-  // revoked grant kills the snapshot (including renewals), but the session
-  // stays alive and the gallery re-seeds through onGrantRevoked listeners.
-  if (isGrantRevoked(error)) {
+  // revoked user share kills the snapshot (including renewals), but the
+  // session stays alive and the gallery re-seeds through
+  // onUserShareRevoked listeners.
+  if (isUserShareRevoked(error)) {
     useTokenStore('mainId').timestampToken = null
-    grantRevokedListeners.forEach((listener) => {
+    userShareRevokedListeners.forEach((listener) => {
       listener()
     })
     return Promise.reject(error)

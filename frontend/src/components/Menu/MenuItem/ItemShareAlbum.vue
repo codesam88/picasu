@@ -57,6 +57,6 @@ const openShare = () => {
   const albumId = singleSelectedAlbumId.value
   if (albumId === null) return
   modalStore.shareAlbumId = albumId
-  modalStore.showShareModal = true
+  modalStore.showShareAlbumOptions = true
 }
 </script>

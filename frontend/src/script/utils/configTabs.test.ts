@@ -82,6 +82,12 @@ describe('shares nav entry', () => {
     expect(navPanel).not.toMatch(/title="Links"/)
   })
 
+  test('no separate Sharing entry points at /config any more', () => {
+    expect(navPanel).toMatch(/title="Shares"[\s\S]{0,120}to="\/shares"/)
+    expect(navPanel).not.toMatch(/title="Sharing"/)
+    expect(navPanel).not.toMatch(/to="\/config"[\s\S]{0,80}title="Sharing"/)
+  })
+
   test('page and document titles call it Shares', () => {
     expect(galleryBar).toMatch(/shares:\s*'Shares'/)
     expect(routes).toMatch(/shares:\s*'Shares'/)

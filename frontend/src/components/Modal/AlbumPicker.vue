@@ -229,13 +229,15 @@ const props = defineProps({
   action: { type: String, default: 'Move' },
   conflictMode: { type: String as () => 'shown' | 'hidden', default: 'shown' },
   mode: { type: String as () => 'assign' | 'select', default: 'assign' },
-  // Grant-subject picking: a granted row is never a valid grant subject
-  // (re-share) — the submit is refused with a message instead. Only set by
-  // the grant management view; other select-mode callers are unaffected.
-  forbidGranted: { type: Boolean, default: false },
+  // User-share subject picking: an album shared with the caller is never a
+  // valid user-share subject (re-share) — the submit is refused with a
+  // message instead. Only set by the user-share panel; other select-mode
+  // callers are unaffected.
+  forbidUserShared: { type: Boolean, default: false },
   // Root scope of the tree. `own-personal` locks the picker to the caller's
   // own personal root ("My Albums"): no tab bar, no other users' roots.
-  // Only the grant-subject picker uses this; every other caller shows all.
+  // Only the user-share subject picker uses this; every other caller shows
+  // all.
   scope: { type: String as () => 'all' | 'own-personal', default: 'all' },
   modelValue: { type: Boolean, default: true }
 })
@@ -387,7 +389,7 @@ const personalItems = computed<PickerItem[]>(() => {
   for (const [id, info] of albums) {
     if (roots.has(id)) continue
     if (info.root !== 'personal') continue
-    // Grant-subject scope: only the caller's own tree is shareable, so
+    // User-share subject scope: only the caller's own tree is shareable, so
     // other users' roots never render in this mode.
     if (props.scope === 'own-personal' && info.owner !== currentUserId.value) continue
     const parent = info.parentAlbumId ?? null
@@ -654,11 +656,11 @@ function hasNestedAlbumSelection(indices: number[]): boolean {
 
 async function handleSubmit() {
   if (props.mode === 'select' || props.action === 'Select') {
-    if (props.forbidGranted && selectedAlbumId.value !== null) {
+    if (props.forbidUserShared && selectedAlbumId.value !== null) {
       const info = albumStore.albums.get(selectedAlbumId.value)
       if (info?.grantedBy != null) {
         messageStore.error(
-          'Granted albums cannot be re-shared. Only your own albums can be shared.'
+          'Albums shared with you cannot be re-shared. Only your own albums can be shared.'
         )
         return
       }
@@ -670,7 +672,7 @@ async function handleSubmit() {
 
   if (selectedAlbumId.value === null) return
 
-  // A granted row is never a valid move destination: it lives in another
+  // A user-shared row is never a valid move destination: it lives in another
   // user's tree, so refuse with a message instead of a server round-trip.
   if (albumStore.albums.get(selectedAlbumId.value)?.grantedBy != null) {
     messageStore.error('Cannot move into an album shared with you. Choose one of your own albums.')

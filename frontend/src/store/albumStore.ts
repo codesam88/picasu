@@ -4,7 +4,7 @@ import axios from 'axios'
 import { defineStore } from 'pinia'
 import { useSessionStore } from '@/store/sessionStore'
 import { useConfigStore } from '@/store/configStore'
-import { groupGrantedByGrantor, type GrantorGroup } from '@/script/utils/grantGroups'
+import { groupSharedBySharer, type SharerGroup } from '@/script/utils/userShareGroups'
 import { z } from 'zod'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 
@@ -30,13 +30,13 @@ export const useAlbumStore = (isolationId: IsolationId) =>
 
           // Full re-sync: the endpoint returns the complete visible set, so
           // rows deleted or unshared since the last fetch must drop out
-          // (revoked grants, permanent deletes) instead of lingering.
+          // (revoked user shares, permanent deletes) instead of lingering.
           this.albums.clear()
           const currentUserId = useSessionStore('mainId').profile?.userId ?? null
           albums.forEach((album) => {
             // Defensive: never retain another user's personal album unless it
             // carries a live grant marker (the server already filters; this
-            // is belt-and-braces). Granted rows are read-only navigation
+            // is belt-and-braces). User-shared rows are read-only navigation
             // entries; the shared-with-me section is built in a later increment.
             if (album.owner != null && album.owner !== currentUserId && album.grantedBy == null) {
               return
@@ -59,11 +59,11 @@ export const useAlbumStore = (isolationId: IsolationId) =>
         if (currentUserId === null || !personalEnabled) return ['shared']
         return ['shared', 'personal']
       },
-      /// Grant-held rows grouped by grantor for the shared-with-me section.
-      /// The timeline never merges these (excluded v1); the picker and the
-      /// Settings incoming list render them from here.
-      sharedWithMe(): GrantorGroup[] {
-        return groupGrantedByGrantor(this.albums.values())
+      /// User-shared rows grouped by sharer for the shared-with-me section.
+      /// The timeline never merges these (excluded v1); the picker and My
+      /// Albums granted roots render them from here.
+      sharedWithMe(): SharerGroup[] {
+        return groupSharedBySharer(this.albums.values())
       }
     }
   })()
