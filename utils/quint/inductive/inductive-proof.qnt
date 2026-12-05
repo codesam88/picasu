@@ -317,6 +317,46 @@ module inductive_proof {
     ConvergedFlagSetRowAll and
     AlbumRowCoherent
 
+  // ---------- section: round 2b — album aggregate bound ----------
+  // Promotion of the core's test-only album conjuncts (AlbumStatsNoPhantom,
+  // core test section) into the proof entry. The core asserts the aggregate
+  // bounds only in `run` blocks, so they are run-level evidence, not part of a
+  // checked invariant; making the album-row universe bound derivable from
+  // state needs them as a conjunct. Only id 0 is ever an album (round 1's
+  // MetadataKeyCoherent), so the NoPhantom count and size halves are restated
+  // for the single album row, with the total-map sentinel guards of the
+  // neighbouring conjuncts. The member set is every present, non-trashed
+  // record whose albumId is 0; in this model that is exactly the media rows
+  // (every media write pins albumId 0, the absent and album sentinels carry
+  // -1). The <= form comes first because it is the bound the round needs; the
+  // full == form (AlbumStatsConsistent) is a later ladder item.
+  def AlbumItemCountBound: bool =
+    assetById.get(0).kind == "absent" or
+    metadataPayload.get(0).itemCount <=
+      0.to(PATHS.size() + 1).filter(m =>
+        assetById.get(m).albumId == 0 and
+        assetById.get(m).kind != "absent" and
+        not(assetById.get(m).isTrashed)
+      ).size()
+
+  def AlbumItemSizeBound: bool =
+    assetById.get(0).kind == "absent" or
+    metadataPayload.get(0).itemSize <=
+      0.to(PATHS.size() + 1).filter(m =>
+        assetById.get(m).albumId == 0 and
+        assetById.get(m).kind != "absent" and
+        not(assetById.get(m).isTrashed)
+      ).fold(0, (acc, m) =>
+        acc + (if (metadataPayload.get(m).kind != "absent") metadataPayload.get(m).fileSize else 0)
+      )
+
+  // Group val so a counterexample names the group, not the half that broke.
+  val AlbumAggregateBound: bool = AlbumItemCountBound and AlbumItemSizeBound
+
+  // Round 2b = Round 2 + the album aggregate bound (the promotion of the
+  // core's test-only conjuncts; ladder item 3.5).
+  val Round2b: bool = Round2 and AlbumAggregateBound
+
   // ---------- section: round 3 — GuardSupport ----------
   // Plan §3.2 item 4. The model-fidelity guard classes and the state fact
   // each leaves behind. Three classes carry a state conjunct; the other two
