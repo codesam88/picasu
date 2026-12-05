@@ -1,5 +1,12 @@
 # Spurious `state invariant N violated` verdicts with satisfying counterexamples (constraint-loss pattern)
 
+**UPDATE 2026-12-05:** superseded twice — first by the mislabeling finding
+(RESOLVED-filter-mislabeling.md), now by the minimal fold-skolem
+reproducer (UPDATE-fold-skolem-reproducer.md): a spurious violation of
+the map-domain conjunct itself on a one-step state whose every row is
+inside the declared universe, with skolem constants visible in the
+printed formula. That is the current record.
+
 **RESOLVED 2026-12-04 — classification corrected.** Not spurious SAT /
 constraint loss: this is a **filtered-check mislabeling** on states
 that break multiple verification conditions. Every instance
