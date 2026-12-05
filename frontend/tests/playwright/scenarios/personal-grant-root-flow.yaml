@@ -24,7 +24,8 @@ given:
   - photo: ../users/alice/root-level.jpg
   - index: '/'
 steps:
-  # ── alice user-shares her whole personal tree from /shares ─────────────
+  # ── alice user-shares her whole personal tree from the Vault album ──────
+  # (dialog pre-selects Vault; the scope switch upgrades it to the library)
   - when:
       - login:
           user: alice
@@ -32,33 +33,39 @@ steps:
     assert:
       - ui.route: /timeline
   - when:
-      - navigate: /shares
+      - navigate: /my-albums
     assert:
-      - ui.route: /shares
-      - ui.visible: tab/User Shares
-      - ui.visible: combobox/Share with (user ID)
+      - ui.text_visible: Alice
   - when:
+      - click.text: Alice
+      - click.select_text: Vault
+      - click.testid: batch-menu
+      - click: option/Share album
+    assert:
+      - ui.modal: open
+      - ui.text_visible: User Share
+      - ui.text_visible: Public Share
+  - when:
+      - click.testid: share-album-user-share
+    assert:
+      - ui.modal: open
+      - ui.visible: testid/user-share-dialog-recipient
+  - when:
+      # The scope radio's testid sits on the non-toggling root element, so
+      # select via its accessible name like assistive tech would.
+      - click: radio/Entire personal library
       - fill: combobox/Share with (user ID)
         value: bob
       # Autocomplete: accept the filtered user option.
       - keyboard: Enter
-      - click.testid: user-share-pick-subject
-    assert:
-      - ui.modal: open
-      # Scoped picker: the caller's own root is offered without a tab bar.
-      - ui.text_visible: My Albums
-      - ui.hidden: tab/Global Albums
-  - when:
-      - click.testid: picker-node-root:personal
-      - click: button/Select
-    assert:
-      - ui.text_visible: Entire personal library
-  - when:
-      - click.testid: user-share-create
+      - click.testid: user-share-dialog-submit
     assert:
       - ui.toast:
           type: success
           contains: Shared with bob
+  - when:
+      - navigate: /shares
+    assert:
       - ui.visible: testid/user-share-row-bob
       - ui.text: testid/user-share-row-bob
         contains: Entire personal library

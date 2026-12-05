@@ -47,16 +47,17 @@ describe('shares page tabs', () => {
 })
 
 describe('user shares panel', () => {
-  test('creates and revokes through the user-share api', () => {
-    expect(userSharesPanel).toMatch(/createUserShare/)
+  test('is overview-only: lists and revokes, creation lives in the album dialog', () => {
     expect(userSharesPanel).toMatch(/revokeUserShare/)
-    expect(userSharesPanel).toMatch(/newRecipient/)
-    expect(userSharesPanel).not.toMatch(/newGrantee/)
+    expect(userSharesPanel).toMatch(/listOutgoingUserShares/)
+    expect(userSharesPanel).not.toMatch(/createUserShare/)
+    expect(userSharesPanel).not.toMatch(/newRecipient/)
+    expect(userSharesPanel).not.toMatch(/AlbumPicker/)
   })
 
-  test('keeps the granted-album refusal on the subject picker', () => {
-    expect(userSharesPanel).toMatch(/forbid-user-shared/)
-    expect(userSharesPanel).toMatch(/grantedBy/)
+  test('renders one flat row per share with a stable testid', () => {
+    expect(userSharesPanel).toMatch(/user-share-row-\$\{/)
+    expect(userSharesPanel).not.toMatch(/v-list-item/)
   })
 })
 
