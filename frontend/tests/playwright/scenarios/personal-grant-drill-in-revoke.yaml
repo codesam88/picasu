@@ -1,0 +1,126 @@
+name: Revoking a grant prunes the grantor entry and drill-in
+server:
+  bootstrap_admin: false
+given:
+  - cli_user:
+      user_id: admin
+      password: e2e_test_pwd
+      admin: true
+  - cli_user:
+      user_id: alice
+      password: e2e_test_pwd
+  - cli_user:
+      user_id: bob
+      password: e2e_test_pwd
+  - dir_album: ../users/alice/vault
+  - photo: ../users/alice/vault/granted.jpg
+  - index: '/'
+steps:
+  # alice grants bob only the Vault album.
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+      - click.text: Alice
+      - click.text: Vault
+    assert:
+      - ui.route: /album/
+  - when:
+      - capture:
+          param: albumId
+          id_as: $vault
+    assert:
+      - ui.visible: main/
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /post/user-shares
+          method: POST
+          body:
+            recipient: bob
+            subject:
+              type: album
+              albumId: ${vault}
+          status: 200
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  # ── bob: the grantor entry opens the drill-in ───────────────────────────
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+    assert:
+      - ui.visible: testid/virtual-root-alice
+      - ui.count: .virtual-grantor-card
+        equals: 1
+  - when:
+      - click.testid: virtual-root-alice
+    assert:
+      - ui.route: /my-albums/alice
+      - ui.text_visible: Vault
+      - ui.visible: testid/virtual-root-album-${vault}
+  # ── alice revokes the grant ─────────────────────────────────────────────
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  - when:
+      - login:
+          user: alice
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /timeline
+    assert:
+      - api.response:
+          url: /delete/user-shares
+          method: DELETE
+          body:
+            recipient: bob
+            subject:
+              type: album
+              albumId: ${vault}
+          status: 200
+  - when:
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Log out
+    assert:
+      - ui.route: /login
+  # ── bob: the entry and its drill-in rows are gone on the next fetch ─────
+  - when:
+      - login:
+          user: bob
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /my-albums
+    assert:
+      - ui.count: .virtual-grantor-card
+        equals: 0
+      - ui.hidden: testid/virtual-root-alice
+      - ui.text_hidden: Alice
+      - ui.text_hidden: Vault
+  - when:
+      - navigate: /my-albums/alice
+    assert:
+      - ui.route: /my-albums/alice
+      - ui.text_hidden: Vault
+      - ui.hidden: testid/virtual-root-album-${vault}

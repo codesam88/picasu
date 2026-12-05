@@ -551,6 +551,18 @@ pub fn can_read_personal_path_with_user_shares(
     })
 }
 
+/// Whether `recipient` holds a whole-root user share from `sharer` in the
+/// supplied snapshot. The My Albums roots view uses this to keep a grantor's
+/// own root tile as the single entry: when the root is readable, its albums
+/// are reached by navigating the root, not flattened into the roots grid.
+pub fn has_root_user_share(recipient: &str, sharer: &str, user_shares: &[UserShare]) -> bool {
+    user_shares.iter().any(|user_share| {
+        user_share.recipient == recipient
+            && user_share.sharer == sharer
+            && matches!(user_share.subject, UserShareSubject::Root)
+    })
+}
+
 #[cfg(test)]
 mod decode_tests {
     use super::*;
@@ -562,6 +574,24 @@ mod decode_tests {
             subject,
             permission: crate::model::user_share::UserSharePermission::Read,
         }
+    }
+
+    #[test]
+    fn root_share_detection_binds_recipient_sharer_and_subject() {
+        let shares = vec![
+            stored("alice", "bob", UserShareSubject::Root),
+            stored("alice", "bob", UserShareSubject::Album("id".to_string())),
+        ];
+        assert!(has_root_user_share("bob", "alice", &shares));
+        assert!(!has_root_user_share("carol", "alice", &shares));
+        assert!(!has_root_user_share("bob", "carol", &shares));
+
+        let album_only = vec![stored(
+            "alice",
+            "bob",
+            UserShareSubject::Album("id".to_string()),
+        )];
+        assert!(!has_root_user_share("bob", "alice", &album_only));
     }
 
     #[test]

@@ -16,6 +16,7 @@ import { useQueueStore } from '@/store/queueStore'
 import { useRowStore } from '@/store/rowStore'
 import { useOffsetStore } from '@/store/offsetStore'
 import { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
+import { drillInSharer } from '@/script/utils/drillInSharer'
 
 export function usePrefetch(
   filterJsonString: string | null,
@@ -86,12 +87,14 @@ export async function processPrefetchChain(
 ) {
   // 1. Fetch main data (Critical step)
   const includePersonal = includePersonalOverride ?? getIncludePersonal()
+  const sharer = drillInSharer(route)
   const prefetchReturn = await prefetch(
     filterJsonString,
     priorityId,
     reverse,
     locate,
-    includePersonal
+    includePersonal,
+    sharer
   )
 
   // 2. Sync Store immediately after prefetch returns

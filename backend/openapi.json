@@ -2629,7 +2629,7 @@
     },
     "/get/get-albums": {
       "get": {
-        "description": "Returns one entry per album with `albumId`, `albumName`, the album's\n`shareList` share definitions, `dirPath` and `parentAlbumId`.\n\nCorner cases: `dirPath` is reported relative to the configured `imagePath`\n(or `users_home` for personal albums); albums outside both roots have a\nnull `dirPath` so no host absolute path crosses the API. `parentAlbumId`\nnames the direct parent directory album and is `null` for top-level dir\nalbums and all manually created albums. Share entries carry `hasPassword`\npresence only — the stored password is never returned by an album read.\nEach album's\n`shareList` is scoped to the caller: only shares they created are listed\n(see [`crate::storage::db::share_visible_to`]). A foreign personal album\nappears only while a read user share is live, marked by `grantedBy`;\nunshared foreign albums are omitted.\n\nErrors: 401 missing, invalid or share-role session — 403 no enrolled\nusers — 500 storage failure.",
+        "description": "Returns one entry per album with `albumId`, `albumName`, the album's\n`shareList` share definitions, `dirPath` and `parentAlbumId`.\n\nCorner cases: `dirPath` is reported relative to the configured `imagePath`\n(or `users_home` for personal albums); albums outside both roots have a\nnull `dirPath` so no host absolute path crosses the API. `parentAlbumId`\nnames the direct parent directory album and is `null` for top-level dir\nalbums and all manually created albums. Share entries carry `hasPassword`\npresence only — the stored password is never returned by an album read.\nEach album's\n`shareList` is scoped to the caller: only shares they created are listed\n(see [`crate::storage::db::share_visible_to`]). A foreign personal album\nappears only while a read user share is live, marked by `grantedBy`;\nunshared foreign albums are omitted. Each sharer with at least one such\ngranted row also gets one virtual grantor root (`albumId` prefixed with\n[`VIRTUAL_GRANTOR_PREFIX`]) unless the sharer's real root is already\nlisted; the virtual id resolves in no album lookup and grants no access.\n\nErrors: 401 missing, invalid or share-role session — 403 no enrolled\nusers — 500 storage failure.",
         "operationId": "get_albums",
         "responses": {
           "200": {
@@ -3296,7 +3296,7 @@
     },
     "/get/prefetch": {
       "post": {
-        "description": "The optional JSON filter body selects the assets to include; results are\ncached by expression, `locate` and tree version, so an identical query\nreuses the snapshot that already exists. The response carries the snapshot\n`timestamp`, the row count, the `locateTo` index, a new prefetch bearer\ntoken valid for 300 seconds, and the resolved share when the query ran for\none. That token and timestamp are what the row, data and scroll bar\noperations require.\n\nCorner cases: the filter body is optional, and a body the server cannot\nparse is treated as absent and selects the whole tree. For a share the\nalbum filter is combined with the supplied expression, and a share that\nhides metadata additionally rewrites the filter so metadata-derived\nconditions (tag, path, camera make or model) can never match. `locate`\nnames the asset whose row index comes back as `locateTo`, which is `null`\nwhen that asset is not in the result.\n\nErrors: 400 half-supplied share credentials or an id that is not an album —\n401 no valid admin or share credentials — 500 the tree could not be read or\nthe snapshot could not be stored.",
+        "description": "The optional JSON filter body selects the assets to include; results are\ncached by expression, `locate` and tree version, so an identical query\nreuses the snapshot that already exists. The response carries the snapshot\n`timestamp`, the row count, the `locateTo` index, a new prefetch bearer\ntoken valid for 300 seconds, and the resolved share when the query ran for\none. That token and timestamp are what the row, data and scroll bar\noperations require.\n\nCorner cases: the filter body is optional, and a body the server cannot\nparse is treated as absent and selects the whole tree. For a share the\nalbum filter is combined with the supplied expression, and a share that\nhides metadata additionally rewrites the filter so metadata-derived\nconditions (tag, path, camera make or model) can never match. `locate`\nnames the asset whose row index comes back as `locateTo`, which is `null`\nwhen that asset is not in the result. `sharer` scopes the result to albums\ngranted by that sharer (the My Albums drill-in); a share-role caller cannot\nuse it.\n\nErrors: 400 half-supplied share credentials or an id that is not an album —\n401 no valid admin or share credentials — 500 the tree could not be read or\nthe snapshot could not be stored.",
         "operationId": "prefetch",
         "parameters": [
           {
@@ -3315,6 +3315,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Sharer whose granted albums this query drills into",
+            "in": "query",
+            "name": "sharer",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],

@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import axios from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { useSessionStore } from '@/store/sessionStore'
-import { groupSharedSubAlbums } from '@/script/utils/userShareGroups'
 import { useAlbumStore } from './albumStore'
 
 vi.mock('axios')
@@ -52,7 +51,7 @@ describe('fetchAlbums foreign-row filter', () => {
     expect(store.albums.has('ungranted')).toBe(false)
   })
 
-  test('granted rows stay addressable for the shared-with-me section', async () => {
+  test('granted rows keep their marker and owner-prefixed path', async () => {
     vi.spyOn(axios, 'get').mockResolvedValue({
       status: 200,
       data: [
@@ -66,10 +65,9 @@ describe('fetchAlbums foreign-row filter', () => {
     const store = useAlbumStore('mainId')
     await store.fetchAlbums()
 
-    const groups = groupSharedSubAlbums(store.albums.values())
-    expect(groups.map((g) => g.sharer)).toEqual(['alice', 'carol'])
-    expect(groups[0]?.albums.map((a) => a.album.albumId)).toEqual(['a1', 'a2'])
-    expect(groups[1]?.albums.map((a) => a.album.albumId)).toEqual(['c1'])
+    expect(store.albums.get('a1')?.grantedBy).toBe('alice')
+    expect(store.albums.get('a1')?.dirPath).toBe('alice/a1')
+    expect(store.albums.get('c1')?.grantedBy).toBe('carol')
   })
 
   test('re-sync drops rows absent from the latest listing (revoke/delete)', async () => {
@@ -87,6 +85,5 @@ describe('fetchAlbums foreign-row filter', () => {
     await store.fetchAlbums()
 
     expect([...store.albums.keys()]).toEqual(['own'])
-    expect(groupSharedSubAlbums(store.albums.values())).toEqual([])
   })
 })

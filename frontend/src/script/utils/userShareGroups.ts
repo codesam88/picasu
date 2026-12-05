@@ -1,54 +1,52 @@
 import type { AlbumInfo } from '@type/types'
 
-export interface SharedAlbumEntry {
-  album: AlbumInfo
-  /**
-   * Path below the sharer's root, e.g. `archive/holiday` for the relative
-   * `dirPath` `joe/archive/holiday`. Shown as the row's location context.
-   */
-  subPath: string
-  /** Containing folders below the sharer's root (`archive` above); null for a direct child. */
-  parent: string | null
+/**
+ * Reserved id prefix the backend uses for one virtual grantor-root row per
+ * sharer in `get-albums`. Real album ids are lowercase alphanumeric hashes,
+ * so the `:` separator cannot collide; the virtual id resolves in no album
+ * lookup and grants no access.
+ */
+export const VIRTUAL_GRANTOR_PREFIX = 'virtual:grantor:'
+
+/** Whether a row is the server-emitted virtual root for a grantor. */
+export const isVirtualGrantorRoot = (album: AlbumInfo): boolean =>
+  album.albumId.startsWith(VIRTUAL_GRANTOR_PREFIX)
+
+/**
+ * Path of a granted album below its sharer's root, e.g. `archive/holiday`
+ * for the relative `dirPath` `joe/archive/holiday`. `null` when the row is not
+ * a grant or carries no owner-prefixed relative path. A grantor's own root
+ * (`dirPath` equals the sharer id) yields an empty string.
+ */
+export const grantedSubPath = (album: AlbumInfo): string | null => {
+  const sharer = album.grantedBy
+  if (sharer === undefined || sharer === null || sharer === '') return null
+  const rel = album.dirPath ?? ''
+  if (rel === '') return null
+  if (rel === sharer) return ''
+  const prefix = `${sharer}/`
+  if (!rel.startsWith(prefix)) return null
+  return rel.slice(prefix.length)
 }
 
-export interface SharedAlbumGroup {
-  sharer: string
-  albums: SharedAlbumEntry[]
+export interface GrantorEntry {
+  album: AlbumInfo
+  /** Path below the sharer's root; the sharer id itself is not repeated. */
+  subPath: string
 }
 
 /**
- * Granted albums that live below a sharer's root, grouped by sharer for the
- * My Albums "Shared with me" section. Root grants are excluded: the sharer's
- * root album already shows in the main grid. Rows without an owner-prefixed
- * relative `dirPath` are skipped — no host paths are ever derived here.
- * Groups sort by sharer id; albums sort by sub-path so nested albums read
- * in tree order.
+ * Granted albums that live below a sharer's root. Root grants and virtual root
+ * rows are excluded: the sharer's root already serves as the entry. Entries
+ * sort by sub-path so nested albums read in tree order.
  */
-export const groupSharedSubAlbums = (albums: Iterable<AlbumInfo>): SharedAlbumGroup[] => {
-  const bySharer = new Map<string, SharedAlbumEntry[]>()
+export const grantorEntries = (albums: Iterable<AlbumInfo>, sharer: string): GrantorEntry[] => {
+  const entries: GrantorEntry[] = []
   for (const album of albums) {
-    const sharer = album.grantedBy
-    if (sharer === undefined || sharer === null || sharer === '') continue
-    const rel = album.dirPath ?? ''
-    const prefix = `${sharer}/`
-    // Root grants (`rel === sharer`) and non-prefixed rows have no place in
-    // the shared section: the former already render as grantor roots.
-    if (rel === sharer || !rel.startsWith(prefix)) continue
-    const subPath = rel.slice(prefix.length)
-    if (subPath === '') continue
-    const slash = subPath.lastIndexOf('/')
-    const entry = { album, subPath, parent: slash < 0 ? null : subPath.slice(0, slash) }
-    const list = bySharer.get(sharer)
-    if (list !== undefined) {
-      list.push(entry)
-    } else {
-      bySharer.set(sharer, [entry])
-    }
+    if (album.grantedBy !== sharer || isVirtualGrantorRoot(album)) continue
+    const subPath = grantedSubPath(album)
+    if (subPath === null || subPath === '') continue
+    entries.push({ album, subPath })
   }
-  return [...bySharer.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([sharer, list]) => ({
-      sharer,
-      albums: [...list].sort((x, y) => x.subPath.localeCompare(y.subPath))
-    }))
+  return entries.sort((a, b) => a.subPath.localeCompare(b.subPath))
 }

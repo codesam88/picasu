@@ -7,6 +7,7 @@ use rocket::http::{ContentType, Status};
 use serde_json::{Value, json};
 
 use crate::model::user_share::{UserShare, UserSharePermission, UserShareSubject};
+use crate::router::get::get_list::VIRTUAL_GRANTOR_PREFIX;
 use crate::storage::user_shares::{create_user_share, revoke_user_share};
 use crate::tests::bootstrap::{cookie, lock, seed, setup_image_home};
 use crate::tests::share_ownership::{enable_users_home, personal_album_id};
@@ -701,6 +702,7 @@ fn prefetch_my_albums_includes_user_shared_root_but_timeline_excludes_it() {
         seed(user, false, None);
     }
     write_photo(&users_home.join("alice").join("photo.jpg"));
+    write_photo(&users_home.join("alice").join("sub").join("pic.jpg"));
     write_photo(&users_home.join("bob").join("photo.jpg"));
 
     crate::process::dir_album::reset_dir_album_cache();
@@ -760,6 +762,10 @@ fn prefetch_my_albums_includes_user_shared_root_but_timeline_excludes_it() {
     assert!(
         dirs.iter().any(|dir| is_alice(dir)),
         "user-shared personal root missing from MyAlbums: {dirs:?}"
+    );
+    assert!(
+        !dirs.iter().any(|dir| dir.ends_with("alice/sub")),
+        "a whole-root grant must not flatten its sub-albums into the roots view: {dirs:?}"
     );
 
     let timeline_filter = json!({
@@ -959,42 +965,61 @@ fn album_scoped_user_share_lists_relative_path_with_sharer_marker() {
     );
 }
 
+/// Run one `include_personal=true` prefetch as `user` and return the served
+/// snapshot's asset ids. `sharer` selects the My Albums drill-in mode.
+fn prefetch_asset_ids(
+    client: &rocket::local::blocking::Client,
+    user: &str,
+    filter: &Value,
+    sharer: Option<&str>,
+) -> Vec<String> {
+    let sharer_param = sharer.map_or_else(String::new, |value| format!("&sharer={value}"));
+    let url = format!("/get/prefetch?include_personal=true{sharer_param}");
+    let body: Value = client
+        .post(url)
+        .cookie(cookie(user, false))
+        .header(ContentType::JSON)
+        .body(filter.to_string())
+        .dispatch()
+        .into_json()
+        .expect("prefetch json");
+    let n = usize::try_from(body["prefetch"]["dataLength"].as_u64().expect("length"))
+        .expect("length fits");
+    let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
+    let token = body["token"].as_str().expect("token");
+    let data: Value = client
+        .get(format!("/get/get-data?timestamp={ts}&start=0&end={n}"))
+        .cookie(cookie(user, false))
+        .header(rocket::http::Header::new(
+            "Authorization",
+            format!("Bearer {token}"),
+        ))
+        .dispatch()
+        .into_json()
+        .expect("data json");
+    data.as_array()
+        .expect("data array")
+        .iter()
+        .filter_map(|row| row["assetId"].as_str().map(str::to_string))
+        .collect()
+}
+
+fn drill_filter() -> Value {
+    json!({
+        "And": [
+            {"ExtType": "album"},
+            {"Trashed": false}
+        ]
+    })
+}
+
 #[test]
-fn album_scoped_user_share_stays_out_of_my_albums_and_timeline() {
-    // Discovery happens through the shared-with-me section, not prefetch:
-    // the non-root granted album (and the uncovered grantor root) are no
-    // My Albums rows, and granted media never merges into the timeline.
+fn roots_mode_no_longer_admits_granted_non_root_albums() {
+    // The My Albums roots grid is own roots plus real grantor roots; an
+    // album-scoped grant below a sharer's root is reached through the
+    // sharer-scoped drill-in, not flattened into this response.
     let guard = lock();
     let (client, holiday, joe_root) = shared_holiday_setup(&guard);
-    let fetch_ids = |filter: &Value| {
-        let body: Value = client
-            .post("/get/prefetch?include_personal=true")
-            .cookie(cookie("jane", false))
-            .header(ContentType::JSON)
-            .body(filter.to_string())
-            .dispatch()
-            .into_json()
-            .expect("prefetch json");
-        let n = usize::try_from(body["prefetch"]["dataLength"].as_u64().expect("length"))
-            .expect("length fits");
-        let ts = body["prefetch"]["timestamp"].as_i64().expect("timestamp");
-        let token = body["token"].as_str().expect("token");
-        let data: Value = client
-            .get(format!("/get/get-data?timestamp={ts}&start=0&end={n}"))
-            .cookie(cookie("jane", false))
-            .header(rocket::http::Header::new(
-                "Authorization",
-                format!("Bearer {token}"),
-            ))
-            .dispatch()
-            .into_json()
-            .expect("data json");
-        data.as_array()
-            .expect("data array")
-            .iter()
-            .filter_map(|row| row["assetId"].as_str().map(str::to_string))
-            .collect::<Vec<_>>()
-    };
     let root_filter = json!({
         "And": [
             {"ExtType": "album"},
@@ -1002,11 +1027,304 @@ fn album_scoped_user_share_stays_out_of_my_albums_and_timeline() {
             {"RootAlbum": true}
         ]
     });
-    let ids = fetch_ids(&root_filter);
+    let ids = prefetch_asset_ids(&client, "jane", &root_filter, None);
     assert!(
-        !ids.iter().any(|id| id == &holiday || id == &joe_root),
-        "album-scoped user share must not surface in the My Albums root view: {ids:?}"
+        !ids.contains(&holiday),
+        "granted sub-album must stay out of the roots grid: {ids:?}"
     );
+    assert!(
+        !ids.contains(&joe_root),
+        "the uncovered grantor root must stay hidden: {ids:?}"
+    );
+}
+
+#[test]
+fn drill_in_mode_admits_only_the_sharers_granted_albums() {
+    let guard = lock();
+    let (client, holiday, joe_root) = shared_holiday_setup(&guard);
+
+    let ids = prefetch_asset_ids(&client, "jane", &drill_filter(), Some("joe"));
+    assert!(
+        ids.contains(&holiday),
+        "granted album must surface in the sharer drill-in: {ids:?}"
+    );
+    assert_eq!(
+        ids.iter().filter(|id| *id == &holiday).count(),
+        1,
+        "exactly one tile per grant: {ids:?}"
+    );
+    assert!(
+        !ids.contains(&joe_root),
+        "an ungranted intermediate stays hidden as a row: {ids:?}"
+    );
+
+    // Only the presence of the album grant is relaxed; the rest of the query
+    // still applies.
+    let non_matching_search = json!({
+        "And": [
+            {"ExtType": "album"},
+            {"Trashed": false},
+            {"Tag": "does-not-exist"}
+        ]
+    });
+    assert!(
+        !prefetch_asset_ids(&client, "jane", &non_matching_search, Some("joe")).contains(&holiday),
+        "a non-matching search must not be widened by drill-in admission"
+    );
+
+    let trashed_only = json!({
+        "And": [
+            {"ExtType": "album"},
+            {"Trashed": true}
+        ]
+    });
+    assert!(
+        !prefetch_asset_ids(&client, "jane", &trashed_only, Some("joe")).contains(&holiday),
+        "trashed filtering must stay intact"
+    );
+
+    let media_only = json!({
+        "And": [
+            {"Not": {"ExtType": "album"}},
+            {"Trashed": false}
+        ]
+    });
+    assert!(
+        prefetch_asset_ids(&client, "jane", &media_only, Some("joe")).is_empty(),
+        "type filtering must stay intact"
+    );
+}
+
+#[test]
+fn drill_in_mode_is_scoped_to_the_named_sharer() {
+    let _guard = lock();
+    let client = setup_image_home();
+    let users_home = enable_users_home();
+    for user in ["joe", "jane", "carol"] {
+        seed(user, false, None);
+    }
+    write_photo(&users_home.join("joe/archive/holiday/beach.jpg"));
+    write_photo(&users_home.join("carol/cvault/c.jpg"));
+    write_photo(&users_home.join("jane/mine.jpg"));
+    crate::process::dir_album::reset_dir_album_cache();
+    crate::tasks::actor::album_index::index_album_with_root("/", false, None)
+        .expect("index accepted");
+    wait_for_index_completion();
+    let holiday =
+        crate::process::dir_album::get_or_create_dir_album(users_home.join("joe/archive/holiday"))
+            .expect("holiday dir album")
+            .to_string();
+    let carol_album =
+        crate::process::dir_album::get_or_create_dir_album(users_home.join("carol/cvault"))
+            .expect("carol dir album")
+            .to_string();
+    assert!(
+        create_user_share(&user_share(
+            "joe",
+            "jane",
+            UserShareSubject::Album(holiday.clone())
+        ))
+        .expect("joe album user share")
+    );
+    assert!(
+        create_user_share(&user_share(
+            "carol",
+            "jane",
+            UserShareSubject::Album(carol_album.clone())
+        ))
+        .expect("carol album user share")
+    );
+
+    let joe_ids = prefetch_asset_ids(&client, "jane", &drill_filter(), Some("joe"));
+    assert!(
+        joe_ids.contains(&holiday),
+        "joe grant must appear: {joe_ids:?}"
+    );
+    assert!(
+        !joe_ids.contains(&carol_album),
+        "another sharer's grant must not leak into the drill-in: {joe_ids:?}"
+    );
+
+    let carol_ids = prefetch_asset_ids(&client, "jane", &drill_filter(), Some("carol"));
+    assert!(
+        carol_ids.contains(&carol_album),
+        "carol grant must appear under her drill-in: {carol_ids:?}"
+    );
+    assert!(
+        !carol_ids.contains(&holiday),
+        "joe's grant must not leak into carol's drill-in: {carol_ids:?}"
+    );
+
+    assert!(
+        prefetch_asset_ids(&client, "jane", &drill_filter(), Some("mallory")).is_empty(),
+        "a sharer with no share yields no drill-in rows"
+    );
+}
+
+#[test]
+fn revoked_grant_drops_out_of_the_drill_in() {
+    let guard = lock();
+    let (client, holiday, _) = shared_holiday_setup(&guard);
+    assert!(prefetch_asset_ids(&client, "jane", &drill_filter(), Some("joe")).contains(&holiday));
+    revoke_user_share("joe", "jane", &UserShareSubject::Album(holiday))
+        .expect("revoke album user share");
+    assert!(
+        prefetch_asset_ids(&client, "jane", &drill_filter(), Some("joe")).is_empty(),
+        "a revoked grant must drop out of the drill-in"
+    );
+}
+
+fn virtual_grantor_id(sharer: &str) -> String {
+    format!("{VIRTUAL_GRANTOR_PREFIX}{sharer}")
+}
+
+fn get_albums(client: &rocket::local::blocking::Client, user: &str) -> Vec<Value> {
+    client
+        .get("/get/get-albums")
+        .cookie(cookie(user, false))
+        .dispatch()
+        .into_json::<Value>()
+        .expect("get-albums json")
+        .as_array()
+        .expect("album array")
+        .clone()
+}
+
+#[test]
+fn album_scoped_user_share_emits_exactly_one_virtual_grantor_root() {
+    let guard = lock();
+    let (client, holiday, _) = shared_holiday_setup(&guard);
+    let rows = get_albums(&client, "jane");
+
+    let virtual_rows: Vec<&Value> = rows
+        .iter()
+        .filter(|row| {
+            row["albumId"]
+                .as_str()
+                .is_some_and(|id| id.starts_with(VIRTUAL_GRANTOR_PREFIX))
+        })
+        .collect();
+    assert_eq!(
+        virtual_rows.len(),
+        1,
+        "one virtual root per grantor: {rows:?}"
+    );
+    let root = virtual_rows[0];
+    assert_eq!(root["albumId"], virtual_grantor_id("joe"));
+    assert_eq!(root["albumName"], "joe");
+    assert_eq!(root["dirPath"], "joe");
+    assert_eq!(root["root"], "personal");
+    assert_eq!(root["owner"], "joe");
+    assert_eq!(root["grantedBy"], "joe");
+    assert!(root["parentAlbumId"].is_null());
+    assert_eq!(
+        root["shareList"].as_object().expect("shareList object"),
+        &serde_json::Map::new()
+    );
+
+    // The granted row itself still points at the real album.
+    assert!(
+        rows.iter()
+            .any(|row| row["albumId"].as_str() == Some(holiday.as_str())),
+        "granted album row missing: {rows:?}"
+    );
+
+    // The virtual id is opaque: it resolves in no dir helper.
+    let id: arrayvec::ArrayString<64> = virtual_grantor_id("joe").parse().expect("id fits");
+    assert!(
+        crate::process::dir_album::get_dir_path_for_album(id).is_none(),
+        "virtual grantor id must not resolve through the album cache"
+    );
+    assert!(
+        crate::process::dir_album::resolve_album_dir_str(&virtual_grantor_id("joe"), "jane")
+            .is_none(),
+        "virtual grantor id must not resolve to a directory"
+    );
+}
+
+#[test]
+fn virtual_grantor_root_is_stable_and_absent_for_unrelated_users() {
+    let guard = lock();
+    let (client, _, _) = shared_holiday_setup(&guard);
+    let first = get_albums(&client, "jane");
+    let second = get_albums(&client, "jane");
+    let find_virtual = |rows: &[Value]| {
+        rows.iter()
+            .find(|row| row["albumId"].as_str() == Some(virtual_grantor_id("joe").as_str()))
+            .cloned()
+    };
+    assert_eq!(
+        find_virtual(&first),
+        find_virtual(&second),
+        "virtual row must stay stable between calls"
+    );
+
+    // A user with no user share receives neither the granted row nor a root.
+    seed("eve", false, None);
+    let rows = get_albums(&client, "eve");
+    assert!(
+        rows.iter()
+            .all(|row| row["albumId"].as_str() != Some(virtual_grantor_id("joe").as_str())),
+        "unrelated user must not see a virtual grantor root: {rows:?}"
+    );
+    assert!(
+        rows.iter().all(|row| row["grantedBy"].is_null()),
+        "unrelated user must not see granted rows: {rows:?}"
+    );
+}
+
+#[test]
+fn root_grant_lists_the_real_root_and_no_virtual_row() {
+    let guard = lock();
+    let (client, _, joe_root) = shared_holiday_setup(&guard);
+    assert!(
+        create_user_share(&user_share("joe", "jane", UserShareSubject::Root))
+            .expect("root user share")
+    );
+    let rows = get_albums(&client, "jane");
+    let real_root = rows
+        .iter()
+        .find(|row| row["albumId"].as_str() == Some(joe_root.as_str()))
+        .expect("granted real root must be listed");
+    assert_eq!(real_root["dirPath"], "joe");
+    assert_eq!(real_root["grantedBy"], "joe");
+    assert!(
+        rows.iter().all(|row| row["albumId"]
+            .as_str()
+            .is_none_or(|id| !id.starts_with(VIRTUAL_GRANTOR_PREFIX))),
+        "a listed real grantor root must suppress the virtual row: {rows:?}"
+    );
+}
+
+#[test]
+fn revoke_removes_the_virtual_grantor_root() {
+    let guard = lock();
+    let (client, holiday, _) = shared_holiday_setup(&guard);
+    assert!(
+        get_albums(&client, "jane")
+            .iter()
+            .any(|row| row["albumId"].as_str() == Some(virtual_grantor_id("joe").as_str()))
+    );
+    revoke_user_share("joe", "jane", &UserShareSubject::Album(holiday))
+        .expect("revoke album user share");
+    let rows = get_albums(&client, "jane");
+    assert!(
+        rows.iter()
+            .all(|row| row["albumId"].as_str() != Some(virtual_grantor_id("joe").as_str())),
+        "revoked grant must drop its virtual root: {rows:?}"
+    );
+}
+
+#[test]
+fn drill_in_and_timeline_stay_separate() {
+    let guard = lock();
+    let (client, holiday, joe_root) = shared_holiday_setup(&guard);
+
+    // The drill-in shows the granted album; the unscoped timeline still shows
+    // only jane's own photo.
+    let drill = prefetch_asset_ids(&client, "jane", &drill_filter(), Some("joe"));
+    assert!(drill.contains(&holiday));
+    assert!(!drill.contains(&joe_root));
 
     let timeline_filter = json!({
         "And": [
@@ -1014,10 +1332,14 @@ fn album_scoped_user_share_stays_out_of_my_albums_and_timeline() {
             {"Trashed": false}
         ]
     });
-    let ids = fetch_ids(&timeline_filter);
+    let ids = prefetch_asset_ids(&client, "jane", &timeline_filter, None);
     assert_eq!(
         ids.len(),
         1,
         "timeline shows only jane's own photo: {ids:?}"
+    );
+    assert!(
+        !ids.contains(&holiday),
+        "granted albums never merge into the timeline: {ids:?}"
     );
 }

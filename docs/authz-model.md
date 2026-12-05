@@ -389,12 +389,35 @@ tree (`create_on_someone_elses_tree_is_404`) and for a revoke attempted by a
 non-sharer (`revoke_by_non_sharer_is_404_no_oracle`) in
 `backend/src/tests/user_share_routes.rs`.
 
+**Grantor entries and drill-in admission.** `get-albums` lists a grant-covered
+foreign album with its real `albumId`, `dirPath`, `owner` and `grantedBy`, and
+adds one virtual grantor root per sharer with at least one emitted granted row
+(`albumId` prefixed `virtual:grantor:`, a pure function of the sharer id with
+no storage, resolving in no dir helper) unless the sharer's real root is
+already listed. `/my-albums` renders those rows as entries; it does not admit
+granted sub-albums into the roots grid. Opening an entry runs prefetch in
+sharer-scoped drill-in mode (`sharer=<sharer>`, `include_personal`, no
+`root_album` selector). That mode admits a row only when it is an album, not
+trashed, classified personal with `owner == sharer`, covered by a live user
+share (`can_read_personal_path_with_user_shares`), and still matches the query
+with `RootAlbum` conditions ignored (type, trash and search stay enforced). A
+whole-root grant marks only its real root and suppresses the virtual row, so
+its albums are reached by navigating that tile instead of being flattened into
+the roots grid. Pinned by
+`album_scoped_user_share_emits_exactly_one_virtual_grantor_root`,
+`root_grant_lists_the_real_root_and_no_virtual_row`,
+`roots_mode_no_longer_admits_granted_non_root_albums` and
+`drill_in_mode_admits_only_the_sharers_granted_albums` in
+`backend/src/tests/personal_reads.rs`.
+
 **Timeline exclusion.** User-shared rows appear only in album-scoped queries
-(`Expression::has_album_scope`) and in the MyAlbums root union
-(`personal_only_roots`); the unscoped timeline never merges them, even with
-`include_personal = true`. Pinned by
-`prefetch_my_albums_includes_user_shared_root_but_timeline_excludes_it` in
-`backend/src/tests/personal_reads.rs` and the timeline assertion in
+(`Expression::has_album_scope`), the MyAlbums root union
+(`personal_only_roots`) and the sharer-scoped drill-in (`sharer`); the
+unscoped timeline never merges them, even with `include_personal = true`, and
+it never reaches either mode because `allow_user_shared` stays false. Pinned
+by `prefetch_my_albums_includes_user_shared_root_but_timeline_excludes_it` and
+`drill_in_and_timeline_stay_separate` in
+`backend/src/tests/personal_reads.rs`, plus the timeline assertion in
 `user_share_revoke_rejects_outstanding_snapshot_get_data_and_renewal`.
 
 **Snapshot binding to user shares.** Every `ClaimsSnapshot` carries the
@@ -548,9 +571,10 @@ invariant matrix is owned by `.plan/authz-check.md` (§4) and
 only the personal-area additions so those plans can absorb them without
 contradiction, and does not duplicate their matrices.
 
-New query flag: `include_personal` on `POST /get/prefetch`
-(`backend/src/router/get/get_prefetch.rs`) — default `false`, cache key
-includes caller + flag (AUTH-20).
+New query flags on `POST /get/prefetch`
+(`backend/src/router/get/get_prefetch.rs`): `include_personal` (default
+`false`) and `sharer` (selects the My Albums drill-in; ignored for share-role
+callers). The cache key includes caller + flags (AUTH-20).
 
 Root selector: `root` on `POST /post/index/album` (`"global"`, `"personal"`,
 `"auto"`; unknown value → 400) (AUTH-11, AUTH-18).

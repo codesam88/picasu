@@ -6,9 +6,10 @@ import MainBlock from './MainBlock'
 import { createTestVuetify } from '@/components/testing/browserSetup'
 import { useDataStore } from '@/store/dataStore'
 import { useImgStore } from '@/store/imgStore'
+import { useAlbumStore } from '@/store/albumStore'
 import { thumbnailCacheKey } from '@/worker/imgCache'
 import { ALBUM_EMPTY_ICON } from '@utils/emptyState'
-import type { DisplayElement, EnrichedUnifiedData } from '@type/types'
+import type { AlbumInfo, DisplayElement, EnrichedUnifiedData } from '@type/types'
 
 const displayElement: DisplayElement = {
   displayWidth: 240,
@@ -44,12 +45,27 @@ function album(cover: string | null, coverHash: string | null): AlbumData {
   }
 }
 
-async function mountTile(data: AlbumData, coverUrl?: string) {
+function albumInfo(data: AlbumData, overrides: Partial<AlbumInfo>): AlbumInfo {
+  return {
+    albumId: data.id,
+    albumName: data.title,
+    shareList: new Map(),
+    displayName: data.title ?? 'Untitled',
+    dirPath: null,
+    root: 'personal',
+    owner: null,
+    parentAlbumId: null,
+    ...overrides
+  }
+}
+
+async function mountTile(data: AlbumData, coverUrl?: string, info: Partial<AlbumInfo> = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
   const dataStore = useDataStore('mainId')
   dataStore.data.set(0, data)
+  useAlbumStore('mainId').albums.set(data.id, albumInfo(data, info))
 
   if (coverUrl !== undefined && data.cover !== null) {
     const imgStore = useImgStore('mainId')
@@ -104,6 +120,34 @@ describe('MainBlock album tile placeholder', () => {
 
     expect(folderPlaceholder(result.container)).toBeNull()
     expect(result.container.querySelector('img.desktop-small-image')).not.toBeNull()
+
+    await result.unmount()
+  })
+
+  it('shows the grantor-relative path on a granted album tile', async () => {
+    const result = await mountTile(album(null, null), undefined, {
+      owner: 'alice',
+      grantedBy: 'alice',
+      dirPath: 'alice/nature'
+    })
+
+    expect(result.container.textContent).toContain('Trip')
+    expect(result.container.textContent).toContain('nature')
+    expect(
+      result.container.querySelector('[data-testid="virtual-root-album-album-1"]')
+    ).not.toBeNull()
+
+    await result.unmount()
+  })
+
+  it('omits the path context for a granted root, which the title already names', async () => {
+    const result = await mountTile(album(null, null), undefined, {
+      owner: 'alice',
+      grantedBy: 'alice',
+      dirPath: 'alice'
+    })
+
+    expect(result.container.textContent).not.toContain('alice')
 
     await result.unmount()
   })

@@ -35,8 +35,8 @@ export const useAlbumStore = (isolationId: IsolationId) =>
           albums.forEach((album) => {
             // Defensive: never retain another user's personal album unless it
             // carries a live grant marker (the server already filters; this
-            // is belt-and-braces). User-shared rows are read-only navigation
-            // entries; the shared-with-me section is built in a later increment.
+            // is belt-and-braces). Granted rows back read-only grid tiles and
+            // picker nodes.
             if (album.owner != null && album.owner !== currentUserId && album.grantedBy == null) {
               return
             }

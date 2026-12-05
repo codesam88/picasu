@@ -159,7 +159,14 @@ const albumHomeLink = computed(() => {
   while (id !== null) {
     const info = albumStore.albums.get(id)
     if (!info) break
-    if (info.root === 'personal') return { to: '/my-albums', title: 'My Albums' }
+    if (info.root === 'personal') {
+      // A granted album belongs to the sharer's drill-in, not the top-level
+      // roots grid; lead back to that scoped listing.
+      if (info.grantedBy != null) {
+        return { to: `/my-albums/${info.grantedBy}`, title: 'My Albums' }
+      }
+      return { to: '/my-albums', title: 'My Albums' }
+    }
     if (info.root === 'global') return { to: '/albums', title: 'Albums' }
     id = info.parentAlbumId ?? null
   }
@@ -185,6 +192,10 @@ const pageTitle = computed(() => {
     if (typeof albumId !== 'string') return 'Album'
     const info = albumStore.albums.get(albumId)
     return info?.displayName ?? 'Album'
+  }
+  const sharer = route.params.sharer
+  if (baseName === 'my-albums' && typeof sharer === 'string' && sharer !== '') {
+    return sharer
   }
   return baseTitleMap[baseName] ?? baseName
 })
