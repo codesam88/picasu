@@ -33,16 +33,10 @@ import {
   isVirtualGrantorRoot,
   topmostGrantorEntry
 } from '@/script/utils/userShareGroups'
-import { albumTileFallback } from '@/script/utils/albumTileData'
+import { albumTileFallback, syntheticTileIndex } from '@/script/utils/albumTileData'
 import { fetchGrantorCover } from '@/script/utils/grantorCover'
 import { useAlbumTileSize } from '@/script/hook/useAlbumTileSize'
 import type { EnrichedUnifiedData } from '@type/types'
-
-/**
- * Synthetic tile indices live above any snapshot length so image-worker
- * queue slots stay unique without colliding with grid rows.
- */
-const ENTRY_TILE_INDEX_BASE = 10_000_000
 
 interface GrantorRoot {
   sharer: string
@@ -73,7 +67,6 @@ const roots = computed<GrantorRoot[]>(() => {
       .map((album) => album.dirPath ?? '')
   )
   const emitted = new Map<string, GrantorRoot>()
-  let syntheticIndex = 0
   for (const album of albumStore.albums.values()) {
     if (!isVirtualGrantorRoot(album)) continue
     const sharer = album.grantedBy ?? album.owner ?? ''
@@ -85,9 +78,8 @@ const roots = computed<GrantorRoot[]>(() => {
       sharer,
       firstAlbumId: first.album.albumId,
       data: coverData.get(coverKey(sharer, first.album.albumId)) ?? albumTileFallback(first.album),
-      index: ENTRY_TILE_INDEX_BASE + syntheticIndex
+      index: syntheticTileIndex(`grantor:${sharer}`)
     })
-    syntheticIndex += 1
   }
   return [...emitted.values()].sort((a, b) => a.sharer.localeCompare(b.sharer))
 })

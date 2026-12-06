@@ -150,6 +150,14 @@ steps:
       - ui.text_visible: Vault
       - ui.text_visible: archive
       - ui.visible: testid/granted-folder-archive
+      # The toolbar carries the grantor trail itself; there is no second
+      # breadcrumb row in the page content.
+      - ui.count: '[data-testid="granted-breadcrumb"]'
+        equals: 1
+      - ui.visible: testid/granted-breadcrumb-my-albums
+      - ui.text: testid/granted-breadcrumb-my-albums
+        contains: My Albums
+      - ui.visible: testid/granted-breadcrumb-alice
       - ui.text_hidden: Holiday
       - ui.text_hidden: Sibling
       - ui.text_hidden: alice/vault
@@ -167,6 +175,8 @@ steps:
     assert:
       - ui.route: /my-albums/alice/archive
       - ui.text_visible: Holiday
+      - ui.visible: testid/granted-breadcrumb-my-albums
+      - ui.visible: testid/granted-breadcrumb-alice
       - ui.visible: testid/granted-breadcrumb-archive
       - ui.text_hidden: Vault
       - ui.text_hidden: Sibling
@@ -176,6 +186,17 @@ steps:
       - ui.route: /album/
       - ui.count: .desktop-small-image
         equals: 1
+      # An album view reached from the grantor gains the same prefix, and an
+      # ungranted intermediate links back to its drill-in level.
+      - ui.visible: testid/granted-breadcrumb-my-albums
+      - ui.visible: testid/granted-breadcrumb-alice
+      - ui.visible: testid/granted-breadcrumb-archive
+      - ui.visible: testid/granted-breadcrumb-archive/holiday
+  - when:
+      - click.testid: granted-breadcrumb-archive
+    assert:
+      - ui.route: /my-albums/alice/archive
+      - ui.text_visible: Holiday
   # Deep links open the same level directly, and the grantor breadcrumb returns
   # to the root level.
   - when:
@@ -189,6 +210,12 @@ steps:
       - ui.route: /my-albums/alice
       - ui.text_visible: Vault
       - ui.text_hidden: Holiday
+  - when:
+      - click.testid: granted-breadcrumb-my-albums
+    assert:
+      - ui.route: /my-albums
+      - ui.text_visible: Bob
+      - ui.text_visible: Alice
   # The picker offers only the granted sub-albums under alice's root.
   - when:
       - navigate: /my-albums
