@@ -176,3 +176,22 @@ Two UX gaps closed on the delivered feature; history above retained.
 Tests: `grantedAlbumTree.test.ts`, updated `VirtualGrantorRoots` and new
 `GrantedAlbumTree` browser tests, and the `personal-grant-*` e2e scenarios now
 drive tile entries and intermediate folder expansion.
+
+## Visual parity follow-up (2026-12-06)
+
+The entry tile and drill-in diverged from the standard album presentation; the
+fix reuses the same tile component and footprint instead of bespoke styling.
+
+- Entry tiles use `NativeAlbumTile` at the standard square album size via the
+  shared `albumTileSize` helper and `useAlbumTileSize` composable, matching
+  real root album tiles (the previous 3:2 entry tile was larger).
+- The drill-in is no longer an expand-in-place hierarchy. Every level renders
+  the standard album grid: granted albums are native tiles linking to
+  `/album/<id>` (grantor-relative subtitle kept), and intermediate folders are
+  native folder tiles with identical chrome that navigate one level deeper.
+- The drill-in route gained a repeatable sub-path
+  (`/my-albums/:sharer/:subPath(.*)*`), so every level is deep-linkable and
+  the breadcrumb follows the URL. `buildGrantedAlbumTree` still derives the
+  tree; `grantedLevelNodes` selects the current level.
+- Tests assert square tile parity and leveled navigation in vitest and
+  `personal-grant-album-scope.yaml`.

@@ -113,7 +113,8 @@ route structure, parameterized by `baseName`:
 **Other routes:**
 
 - `my-albums` — the `createRoute` roots page at `/my-albums`, plus the
-  sharer-scoped drill-in `/my-albums/:sharer` (route name `myAlbumsSharer`);
+  sharer-scoped drill-in `/my-albums/:sharer/:subPath(.*)*` (route name
+  `myAlbumsSharer`, repeating path makes every folder level deep-linkable);
   the static `/my-albums/view/:assetId` child outranks the `:sharer` param, so
   a sharer literally named `view` is unreachable
 - `album` — 2 levels (`/album/:albumId` and `/album/:albumId/view/:assetId`,
@@ -262,21 +263,23 @@ is retired. User Shares surface in these places:
   appears once as a native grantor tile (a server-emitted `get-albums` row
   with its `albumId` prefixed `virtual:grantor:`; testid
   `virtual-root-<sharer>`). The tile sits in the grid's scroll flow above the
-  virtualized rows, styled with the album tile chrome: the topmost granted
-  album's cover, the sharer as title, and the granted-album count as subtitle.
-  Every such entry opens the sharer's drill-in (`/my-albums/:sharer`), never a
-  direct album link. The route reuses `MyAlbumsPage` with a sharer-scoped
-  prefetch (`sharer=<id>`, `include_personal=true`, no `root_album` selector),
-  which admits only live-granted albums owned by that sharer.
-  `GrantedAlbumHierarchy` renders the gallery body as a folder tree derived
-  client-side from those granted rows: ungranted intermediate folders are
-  expandable, non-target labels and the breadcrumb follows the expanded path;
-  granted albums are leaves rendered as the native album tiles
-  (`virtual-root-album-<id>`) linking to `/album/<id>`. Granted tiles keep
-  their real covers, titles and counts and carry the path below the sharer's
-  root (`archive/holiday`) as chip context; ungranted intermediates stay
-  labels, never targets. Revoking the last grant removes the entry and the
-  drill-in rows on the next fetch. Timelines never merge granted content.
+  virtualized rows and reuses the standard album tile at the standard square
+  album size: the topmost granted album's cover, the sharer as title, and the
+  granted-album count as subtitle. Every such entry opens the sharer's
+  drill-in (`/my-albums/:sharer/...`), never a direct album link. The route
+  reuses `MyAlbumsPage` with a sharer-scoped prefetch (`sharer=<id>`,
+  `include_personal=true`, no `root_album` selector), which admits only
+  live-granted albums owned by that sharer. `GrantedAlbumHierarchy` renders
+  each level of the folder tree derived client-side from those granted rows
+  with the standard album-grid presentation: granted albums are native album
+  tiles (`virtual-root-album-<id>`) linking to `/album/<id>`, and intermediate
+  folders are native folder tiles with identical chrome that navigate one
+  level deeper via the repeatable route path. Granted tiles keep their real
+  covers, titles and counts and carry the path below the sharer's root
+  (`archive/holiday`) as chip context; ungranted intermediates stay non-target
+  folders, never album links. The breadcrumb follows the URL, so every level
+  is deep-linkable. Revoking the last grant removes the entry and the drill-in
+  rows on the next fetch. Timelines never merge granted content.
 - **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
   plain per-entry tables with no collapsing groups. The User Shares tab lists
   the caller's outgoing grants (recipient, shared item, read-only access,

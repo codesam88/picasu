@@ -129,9 +129,12 @@ rather than silently deleting user files.
   albums owned by that sharer. Admission relaxes only the root condition: the
   row must be a non-trashed album, owned by the named sharer, covered by a
   live user share, and still match the rest of the query (type, trash,
-  search). The drill-in builds its folder hierarchy client-side from those
-  granted rows; ungranted intermediate paths are expandable labels and only
-  granted albums are link targets. A whole-root grant marks its real root only
+  search). The drill-in derives its folder tree client-side from those granted
+  rows; every level renders with the standard album grid, using the same
+  square tile chrome and size as real root albums. Intermediate folder tiles
+  navigate one level deeper within the sharer scope, granted album tiles link
+  to `/album/<id>`, and the repeatable route path makes each level
+  deep-linkable with a breadcrumb. A whole-root grant marks its real root only
   and suppresses the virtual entry, so its albums are reached by navigating
   that tile rather than flattened into the roots grid. The timeline path keeps
   `allow_user_shared` false and never reaches either mode.
