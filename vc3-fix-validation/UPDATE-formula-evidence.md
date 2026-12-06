@@ -109,3 +109,28 @@ Note for fix prioritization: the same pattern (field-wise-bounded record
 sets built by nested folds, used as `setOfMaps` value domains) is what the
 Quint compiler generates for any record-universe definition — this is not
 an exotic usage.
+
+## UPDATE 2026-12-06 (formula-level pass on the split encoding)
+
+The same formula-level pass done for the 12-05 state is now done for the
+post-split (B4) encoding, with the exact inlined text.
+
+- `split-vc0-fragment.tla` -- the compiled `q_inv`, VC-0, extracted
+  verbatim from `04_OutInlinePass.tla` (`--write-intermediate`, stock
+  0.62.4, 3-path narrow instance). This is the exact module text Apalache
+  feeds to VCGen. Read: `albumPayload \in [{0} -> (absent \union
+  ALBUM_METARECORDS)]` with the ic fold over `0..Cardinality({p1,p2,p3})+1`
+  (=0..4) and the isz double fold computing `{0..6}`; identity fields 0,
+  converged TRUE, hasShareList in {TRUE,FALSE}.
+- The formula is a faithful translation of the Quint source (the inlined
+  fold structure matches the source nest; ranges as written).
+- The 2026-12-06 counterexample state's album row (ic=4, isz=6, identity 0s,
+  conv=TRUE, hsl=TRUE) and all media rows (ah in 0..1, md/fs/sc in 0..2,
+  conv TRUE, ic/isz 0, hsl FALSE) SATISFY the conjunct. Apalache asserted
+  the negation holds with this state as the witness.
+
+Net: the defect is confirmed at the formula level for BOTH the single-map
+and the kind-split encodings, with the exact checked text as evidence in
+each case. Also re-confirmed: the InlinePass JSON writer OOMs (ujson
+array-length overflow 2^31-1) after the .tla lands -- a separate writer
+scalability defect, independent of the fold issue.
