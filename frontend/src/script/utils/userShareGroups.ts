@@ -50,3 +50,20 @@ export const grantorEntries = (albums: Iterable<AlbumInfo>, sharer: string): Gra
   }
   return entries.sort((a, b) => a.subPath.localeCompare(b.subPath))
 }
+
+/**
+ * The granted album closest to the sharer root: fewest path segments, then
+ * tree order. Its cover stands in for the grantor entry tile.
+ */
+export const topmostGrantorEntry = (entries: GrantorEntry[]): GrantorEntry | undefined => {
+  let best: GrantorEntry | undefined
+  let bestDepth = Number.POSITIVE_INFINITY
+  for (const entry of entries) {
+    const depth = entry.subPath.split('/').filter((segment) => segment !== '').length
+    if (depth < bestDepth) {
+      best = entry
+      bestDepth = depth
+    }
+  }
+  return best
+}
