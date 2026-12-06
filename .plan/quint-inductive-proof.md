@@ -294,8 +294,30 @@ checked VC-0 was extracted from `04_OutInlinePass.tla`
 (`witnesses/w-b4-split-vc0-fragment.tla`) and hand-evaluated on the
 counterexample state (`witnesses/w-b4-split-vc0.itf.json`) — faithful
 (ic 0..4, isz {0..6}) and satisfied. So the split encoding is faithful
-and the defect is confirmed for both encodings. Next: B5 (predicate
-domains) is the gate-passed candidate to remove the ApaFoldSet trigger.
+and the defect is confirmed for both encodings.
+
+### B5 landed (2026-12-06, commit 7ec44c3d)
+
+The seven finite value-domain sets were rebuilt with `.map`/`.flatten`
+over ranges instead of `.fold` (a fold-built set compiles to
+`ApaFoldSet`, the defect's trigger; the map-built form compiles to an
+expandable UNION of comprehensions). Sets element-wise equal (3780/54/
+55/7/600; equality test + negative control). Products are chains of
+single-step defs — the parser rejects ~6 nested `.map(lambda =>)`.
+
+B5 EXPOSED A GENUINE NON-INDUCTIVENESS the fold-skolem defect had been
+masking: the album itemSize universe was `0..2*PATHS`, but the album can
+hold up to `PATHS+1` members (media ids 1..PATHS+1; duplicate-path
+uploads are backend-faithful), each `fileSize <= 2`, so itemSize reaches
+`2*(PATHS+1) = 8`. Corrected ITEMSIZE_VALUES to `0..2*(PATHS+1)` and
+decode-itf's range. Rung state(0)/t200-299 now HOLDs (initiation,
+consecution, implication; ~55 min; was a genuine counterexample before
+the fix). Witness: `witnesses/w-b5-genuine-isz8.itf.json`.
+
+Significance: the checker defect was not merely noise — its spurious
+verdicts pre-empted the search and hid a real invariant gap. B5 is the
+encoding-level workaround (no `ApaFoldSet` in checked formulas); the
+fork fix-stream remains the proper remedy.
 
 Standing rules: `checker.timeout-smt` stays 0; Z3 thread reduction
 is one bounded experiment if an affordable rung OOMs;
