@@ -291,3 +291,19 @@ trail itself.
 - Browser tests assert the toolbar trail and its placement, the absence of a
   content breadcrumb row, and the collapse rule. `personal-grant-album-scope`
   now counts one trail and no longer asserts a drill-in page title.
+
+## Granted album title duplicate follow-up (2026-12-06)
+
+Opening a granted album still rendered the plain `My Albums` page title beside
+the grantor trail (`My Albums / My Albums / <sharer> / <album>`): the album
+branch of `GalleryBar` always rendered its title link and then the trail.
+
+- The album view now replaces its title with the grantor trail, matching the
+  drill-in: `page-title` is absent whenever the trail is a grantor trail, and
+  own/global albums keep the existing title and unprefixed trail.
+- The album-view trail carries the same `granted-breadcrumb` container test id
+  as the drill-in and omits the leading divider in that case, so the toolbar
+  shows exactly one row and one `My Albums` segment.
+- `GalleryBar.browser.test.ts` asserts the absent title, one trail, one
+  `My Albums` segment and intact targets, and pins the own-album title. No
+  `personal-grant-*` assert encoded the doubled crumb.
