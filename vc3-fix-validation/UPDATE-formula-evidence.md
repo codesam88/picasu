@@ -86,18 +86,24 @@ sets (album slot {0} → 3,781-shape album set; media slots → 55-shape media
 set — a ~4.8× value-set reduction), the defect still fires:
 
 - Rung: state(0) initiation, t200-299 transitions, oopsla19, stock 0.62.4,
-  40 GB heap. Previously OOM'd three times at this cell; with the split it
-  produced a verdict in ~8 minutes.
+  40 GB heap. Produced a verdict in ~8 minutes. (Attribution note: the
+  same cell/config also produced a violation pre-split on 2026-12-05
+  19:54 at head e4de0d65, so the split is NOT established as the change
+  that made this cell feasible; the earlier OOMs were at head 555a59ba.)
 - Verdict: `State 1: state invariant 0 violated` — but the counterexample
   state satisfies every conjunct of the inductive invariant (decoded
   field-wise against the model's compiled universe; the album row
   ic=4/isz=6 is inside the widened fold ranges). The only earlier
   discrepancy was in our own trace decoder (hardcoded pre-widening bound),
   fixed and re-verified: all conjuncts HOLD in both states.
-- Implication: the defect is independent of the fold-built set's SIZE and
-  of single-map vs split-map encoding. The trigger is the membership test
-  against a fold-built (`ApaFoldSet`) value domain under the inductive
-  check itself.
+- Implication: splitting the map by key domain does NOT dodge the defect.
+  Caveat on scope: the split changed the key domains and the media
+  membership domain (125 -> 55 shapes), but `ALBUM_METARECORDS` is the
+  same fold, essentially unchanged (~71 shapes), and the observed
+  violation is on the album domain. So fold-set-size independence is
+  NOT established — only that map/key-domain splitting is not a
+  workaround. The trigger is the membership test against a fold-built
+  (`ApaFoldSet`) value domain under the inductive check itself.
 
 Note for fix prioritization: the same pattern (field-wise-bounded record
 sets built by nested folds, used as `setOfMaps` value domains) is what the
