@@ -126,6 +126,15 @@ describe('GalleryBar', () => {
       album('holiday', 'Holiday', 'alice/archive/holiday')
     ])
 
+    // The grantor trail replaces the plain page title, as on the drill-in.
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('[data-testid="granted-breadcrumb"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-testid="granted-breadcrumb-my-albums"]')).toHaveLength(
+      1
+    )
+    const toolbar = page.getByTestId('granted-breadcrumb').element().closest('.v-toolbar')
+    expect(toolbar?.textContent.match(/My Albums/g)).toHaveLength(1)
+
     await expect
       .element(page.getByTestId('granted-breadcrumb-my-albums'))
       .toHaveTextContent('My Albums')
@@ -173,6 +182,7 @@ describe('GalleryBar', () => {
     await mount('/album/own-photos', [ownRoot, ownAlbum])
 
     await expect.element(page.getByTestId('granted-breadcrumb-my-albums')).not.toBeInTheDocument()
+    await expect.element(page.getByTestId('page-title')).toHaveTextContent('My Albums')
     await expect.element(page.getByText('My Albums').first()).toBeVisible()
     await expect.element(page.getByText('Photos').first()).toBeVisible()
   })
