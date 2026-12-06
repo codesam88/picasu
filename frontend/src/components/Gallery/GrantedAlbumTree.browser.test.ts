@@ -57,6 +57,8 @@ async function mount(path = '/my-albums/alice') {
     [
       album('vault', 'Vault', 'alice/vault'),
       album('holiday', 'Holiday', 'alice/archive/holiday'),
+      album('food', 'Food', 'alice/food'),
+      album('dinner', 'Dinner', 'alice/food/dinner'),
       {
         ...album(`${VIRTUAL_GRANTOR_PREFIX}alice`, 'alice', 'alice'),
         albumId: `${VIRTUAL_GRANTOR_PREFIX}alice`
@@ -133,6 +135,18 @@ describe('GrantedAlbumTree', () => {
     expect(leaf.width).toBe(leaf.height)
     expect(folder.width).toBe(leaf.width)
     expect(folder.height).toBe(leaf.height)
+  })
+
+  it('renders a granted album with child albums as only its album tile', async () => {
+    const { router } = await mount()
+
+    await expect.element(page.getByTestId('virtual-root-album-food')).toBeVisible()
+    await expect.element(page.getByTestId('virtual-root-album-dinner')).not.toBeInTheDocument()
+    await expect.element(page.getByTestId('granted-folder-food')).not.toBeInTheDocument()
+
+    await page.getByTestId('virtual-root-album-food').click()
+
+    await expect.poll(() => router.currentRoute.value.path).toBe('/album/food')
   })
 
   it('links a leaf tile to its album route', async () => {
