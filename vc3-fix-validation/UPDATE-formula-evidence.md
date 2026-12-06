@@ -1,0 +1,80 @@
+# UPDATE 2026-12-06: formula-level evidence — the compiled formula is faithful, the violating state satisfies it
+
+The fold-skolem reproducer (UPDATE-fold-skolem-reproducer.md) is now
+backed by formula-level evidence. This closes the "usage vs. tool"
+question: **it is a tool defect**, located in the solver's decision on
+membership against `ApaFoldSet`-constructed sets.
+
+## The three pieces (all in this directory)
+
+1. **`mp-domain-fragment-extract.tla`** — the compiled mp-domain
+   conjunct, extracted verbatim from `04_OutInlinePass.tla`
+   (`--write-intermediate=true`, stock 0.62.4 CLI). This is the exact
+   module text Apalache feeds to VCGen. Verified faithful to the Quint
+   source: the fold nest compiles to nested `ApaFoldSet` applications
+   with the ranges as written, and the `ITEMSIZE_VALUES` closure
+   (`{0..6}`, via the double fold L16/L15 over `1..PATHS` iterations)
+   is computed correctly by the compiled structure.
+
+2. **`state0-round2b.itf.json`** — the counterexample trace (stock
+   0.62.4 server + oopsla19, fresh, runner-managed): a state one step
+   after init whose `metadataPayload` is
+   `{0: album(ic=0, isz=3, identity 0s, conv=T, hsl=T),
+     1: media(ah=0, md=0, fs=1, sc=1),
+     2: absent,
+     3: media(ah=1, md=2, fs=1, sc=1),
+     4: media(ah=1, md=2, fs=1, sc=0)}`
+   with DOMAIN exactly `{0..4}`.
+
+3. **`state0-round2b-fold-skolem.tla`** — Apalache's own
+   counterexample printout, whose `InvariantViolation` (the negated
+   mp-domain conjunct) contains skolem constants `ic_222_3` /
+   `isz_219_3` — the fold-built album set's membership witness.
+
+## The field-wise evaluation (the decisive step)
+
+Every row of the counterexample state, checked against the compiled
+formula's set pieces:
+
+| row | branch test | verdict |
+| --- | --- | --- |
+| id 0 (album, ic=0, isz=3, identity 0s, conv=T, hsl=T) | ALBUM_SET: ic 0 ∈ 0..3 (compiled ic range), isz 3 ∈ {0..6} (compiled closure), identity 0s, hs any | **IN** |
+| id 1 (media, ah=0, md=0, fs=1, sc=1, conv=T, ic=0, isz=0, hsl=F) | MEDIA_SET: all fields in SMALL/HASHES ranges | **IN** |
+| id 2 (absent, all 0s, conv=F) | ABSENT_RECORD | **IN** |
+| id 3 (media, ah=1, md=2, fs=1, sc=1) | MEDIA_SET | **IN** |
+| id 4 (media, ah=1, md=2, fs=1, sc=0) | MEDIA_SET | **IN** |
+| DOMAIN | keys {0,1,2,3,4} = `0..4` | **EXACT** |
+
+The negated conjunct (`DOMAIN ≠ 0..4 ∨ ∃t: mp[t] ∉ METARECORDS`) is
+**FALSE** in this state. Apalache asserted it TRUE with this state as
+the witness.
+
+## Scope of the defect
+
+- Formula translation: **faithful** (verified at the compiled-text
+  level; no Quint-compiler divergence).
+- Instance size: **not a factor** — fires on the 3-path reduced
+  instance; the 2-path instance OOMs in the JSON intermediate writer
+  (ujson in-memory tree overflow: array length 2³¹−1 — a separate
+  scalability defect in the intermediate JSON writer, also documented
+  here) before VCGen.
+- Encoding: **not a factor** (oopsla19 and arrays identical on the
+  heavy-model instances).
+- Suspected site: the SMT encoding/decision of membership against
+  `ApaFoldSet`-constructed sets — the skolemized membership witness in
+  the printed formula suggests the fold-built set is represented as an
+  uninterpreted predicate/constraint whose decision is incomplete at
+  this nesting depth, rather than being expanded to the decidable
+  element enumeration.
+
+## Interim workaround for spec authors
+
+Avoid fold-built sets as `setOfMaps` value domains. Define record
+universes as static comprehensions the Keramelizer can fully expand
+(e.g. by writing the set with explicit ranges that don't require
+runtime fold execution), or bound the fold depth. The defect fires
+when a membership test against the fold-built set is checked under
+`--inductive-invariant` (initiation or consecution) — simple holds of
+the same membership appeared to decide correctly in earlier campaign
+rungs, so the trigger may be the *negation* of the fold-membership
+under the inductive check.
