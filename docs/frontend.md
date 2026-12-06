@@ -264,21 +264,20 @@ is retired. User Shares surface in these places:
   with its `albumId` prefixed `virtual:grantor:`; testid
   `virtual-root-<sharer>`). The tile sits in the grid's scroll flow above the
   virtualized rows and reuses the standard album tile at the standard square
-  album size: the topmost granted album's cover, the sharer as title, and the
-  granted-album count as subtitle. Every such entry opens the sharer's
-  drill-in (`/my-albums/:sharer/...`), never a direct album link. The route
-  reuses `MyAlbumsPage` with a sharer-scoped prefetch (`sharer=<id>`,
-  `include_personal=true`, no `root_album` selector), which admits only
-  live-granted albums owned by that sharer. `GrantedAlbumHierarchy` renders
-  each level of the folder tree derived client-side from those granted rows
-  with the standard album-grid presentation: granted albums are native album
-  tiles (`virtual-root-album-<id>`) linking to `/album/<id>`, and intermediate
+  album size: the topmost granted album's cover with the sharer as title.
+  Every such entry opens the sharer's drill-in (`/my-albums/:sharer/...`),
+  never a direct album link. The route reuses `MyAlbumsPage` with a
+  sharer-scoped prefetch (`sharer=<id>`, `include_personal=true`, no
+  `root_album` selector), which admits only live-granted albums owned by that
+  sharer. `GrantedAlbumHierarchy` renders each level of the folder tree
+  derived client-side from those granted rows with the standard album-grid
+  presentation: granted albums are native album tiles
+  (`virtual-root-album-<id>`) linking to `/album/<id>`, and intermediate
   folders are native folder tiles with identical chrome that navigate one
   level deeper via the repeatable route path. Granted tiles keep their real
-  covers, titles and counts and carry the path below the sharer's root
-  (`archive/holiday`) as chip context; ungranted intermediates stay non-target
-  folders, never album links. The breadcrumb follows the URL, so every level
-  is deep-linkable. Revoking the last grant removes the entry and the drill-in
+  covers, titles and counts; ungranted intermediates stay non-target folders,
+  never album links. The breadcrumb follows the URL, so every level is
+  deep-linkable. Revoking the last grant removes the entry and the drill-in
   rows on the next fetch. Timelines never merge granted content.
 - **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
   plain per-entry tables with no collapsing groups. The User Shares tab lists

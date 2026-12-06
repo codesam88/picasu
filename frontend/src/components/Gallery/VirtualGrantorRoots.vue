@@ -14,7 +14,6 @@
         :abstract-data="root.data"
         :index="root.index"
         :chip-label="root.sharer"
-        :chip-subtitle="root.subtitle"
         :test-id="`virtual-root-${root.sharer}`"
         :width="tileSize.width"
         :height="tileSize.height"
@@ -47,7 +46,6 @@ const ENTRY_TILE_INDEX_BASE = 10_000_000
 
 interface GrantorRoot {
   sharer: string
-  subtitle: string
   data: EnrichedUnifiedData
   index: number
   firstAlbumId: string
@@ -86,7 +84,6 @@ const roots = computed<GrantorRoot[]>(() => {
     emitted.set(sharer, {
       sharer,
       firstAlbumId: first.album.albumId,
-      subtitle: entries.length === 1 ? '1 shared album' : `${entries.length} shared albums`,
       data: coverData.get(coverKey(sharer, first.album.albumId)) ?? albumTileFallback(first.album),
       index: ENTRY_TILE_INDEX_BASE + syntheticIndex
     })

@@ -230,3 +230,20 @@ the title rendered above the chip background and the subtitle below it.
 - `MainBlock.browser.test.ts` pins the granted label/subtitle text, the
   absence of an empty subtitle span, no vertical overflow, and an identical
   title offset from the bottom-anchored chip with and without a subtitle.
+
+## Title-only tiles follow-up (2026-12-06)
+
+Granted tiles must render exactly like normal album tiles. The second chip
+line was removed everywhere, including the reserved two-line height: album
+chips render their title only, granted or not.
+
+- `AlbumChip` dropped its `subtitle` prop and the reserved two-line layout; it
+  is a plain single-line label chip again.
+- `ChipsContainer.grantedSubtitle`, `NativeAlbumTile.chipSubtitle`,
+  `VirtualGrantorRoots`' `subtitle` field and the drill-in chip subtitles are
+  gone. `grantorEntries`/`grantedSubPath` remain for the tree and
+  `topmostGrantorEntry` for the entry cover; nothing subtitle-specific is left
+  dead.
+- Vitest browser tests now assert a single title line for granted and plain
+  tiles; `personal-grant-album-scope.yaml` no longer asserts relative-path
+  subtitles.
