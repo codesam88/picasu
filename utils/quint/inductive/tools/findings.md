@@ -92,3 +92,13 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   Fix: ITEMSIZE_VALUES = 0..2*(PATHS+1); decode-itf range updated to match.
   Evidence: `witnesses/w-b5-split-vc0.itf.json` (the counterexample),
   `/tmp/opencode/b5-check` (B5 scratch + equality tests).
+
+- Reduced-instance simulator hazard (pre-existing, 2026-12-06): stepCompletion
+  hardcodes per-path branches `ForceModify("p1".."p5")` (core:1305), and
+  ForceModify evaluates `files.get(p)` in its `nondet` draws BEFORE the
+  `p.in(PATHS)` guard (core:729-731). At PATHS != 5 the out-of-PATHS branch
+  raises QNT507 in the Quint simulator (Apalache tolerates it, so rungs are
+  unaffected). Blocks ad-hoc `quint run` probes at the reduced instance;
+  the differential/simulator gates run at the canonical 5-path instance.
+  Fix (not yet applied): move the `p.in(PATHS)` guard ahead of the draws, or
+  parameterise the branch list.
