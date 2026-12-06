@@ -195,3 +195,38 @@ fix reuses the same tile component and footprint instead of bespoke styling.
   tree; `grantedLevelNodes` selects the current level.
 - Tests assert square tile parity and leveled navigation in vitest and
   `personal-grant-album-scope.yaml`.
+
+## Single-tile follow-up (2026-12-06)
+
+A granted album with granted child albums was rendered twice at its level:
+once as a folder tile (the node had children) and once as its album tile. With
+grantor data shaped like `food` plus `food/2022` and `nature/animals` plus its
+subtree, `/my-albums/:sharer` showed three top tiles instead of two.
+
+- `GrantedAlbumTree` now renders a folder tile only for a pure intermediate
+  (`album === null`). A node that is itself a granted album renders only its
+  album tile (`/album/<id>`), even when it also has granted children: the
+  standard album view already shows that album's contents and child tiles, so
+  the drill-in folder for the same node was redundant.
+- Pure intermediates keep navigating deeper in the drill-in; breadcrumb, route
+  paths and test ids are unchanged (`granted-folder-<path>` only where no
+  album exists, `virtual-root-album-<id>` for albums). The tree still keeps
+  child nodes so direct deep links to a granted album's subtree continue to
+  resolve.
+- `GrantedAlbumTree.browser.test.ts` adds a regression case (granted album
+  with a child album renders exactly one tile and opens `/album/<id>`); the
+  existing scenarios had no assertion encoding the double render.
+
+### Album chip alignment (2026-12-06)
+
+Album chips with a granted-relative-path subtitle overflowed the fixed
+`small`/`comfortable` VChip height: two 18px lines sat inside a 22px chip, so
+the title rendered above the chip background and the subtitle below it.
+
+- `AlbumChip` now sizes the chip to `height: auto` and reserves two 18px lines
+  for its content, so the title keeps the same baseline with or without a
+  subtitle and both lines stay inside the chip. Plain album and folder chips
+  keep an empty second row (no span is rendered for a missing subtitle).
+- `MainBlock.browser.test.ts` pins the granted label/subtitle text, the
+  absence of an empty subtitle span, no vertical overflow, and an identical
+  title offset from the bottom-anchored chip with and without a subtitle.
