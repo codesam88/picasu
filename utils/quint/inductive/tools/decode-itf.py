@@ -207,7 +207,7 @@ def _is_album_meta(r):
     return (r.get("kind") == "album" and r.get("assetHash") in HASHES
             and r.get("modified") in SMALL and r.get("fileSize") in SMALL
             and r.get("sidecar") in SMALL and r.get("converged") is True
-            and r.get("itemCount") in range(0, len(PATHS) + 1)
+            and r.get("itemCount") in range(0, len(PATHS) + 2)
             and r.get("itemSize") in ITEMSIZE_VALUES
             and isinstance(r.get("hasShareList"), bool))
 
