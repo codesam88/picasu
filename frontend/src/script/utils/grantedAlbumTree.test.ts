@@ -47,7 +47,7 @@ describe('buildGrantedAlbumTree', () => {
     expect(year?.children[0]?.album?.albumId).toBe('deep')
   })
 
-  test('keeps an album tile and child folders on the same path', () => {
+  test('keeps a granted album and its child grants on the same path', () => {
     const tree = buildGrantedAlbumTree(
       [
         album('archive', 'Archive', 'alice/archive'),

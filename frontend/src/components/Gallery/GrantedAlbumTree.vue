@@ -23,8 +23,12 @@
 
     <div v-else class="w-100 d-flex flex-wrap no-select">
       <template v-for="node in nodes" :key="node.path">
+        <!-- A granted album always renders as its album tile, even when it also
+             has granted child albums: the standard album view already exposes
+             those children, so a parallel drill-in folder would duplicate the
+             same node. Only ungranted intermediates get a folder tile. -->
         <div
-          v-if="node.children.length > 0"
+          v-if="node.album === null"
           class="ma-1"
           :style="{ width: `${tileSize.width}px`, height: `${tileSize.height}px` }"
         >
