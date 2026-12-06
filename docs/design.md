@@ -123,14 +123,17 @@ rather than silently deleting user files.
 - `/my-albums` runs the prefetch roots mode (`include_personal=true` plus a
   `root_album:true` selector): own roots and real whole-root grantor roots
   only. A sharer with album-scoped grants gets one server-emitted `get-albums`
-  virtual grantor entry instead, and opening it runs a sharer-scoped prefetch
-  (`sharer=<id>`, `include_personal=true`, no `root_album` selector) that
-  admits live-granted albums owned by that sharer. Admission relaxes only the
-  root condition: the row must be a non-trashed album, owned by the named
-  sharer, covered by a live user share, and still match the rest of the query
-  (type, trash, search). A whole-root grant marks its real root only and
-  suppresses the virtual entry, so its albums are reached by navigating that
-  tile rather than flattened into the roots grid. The timeline path keeps
+  virtual grantor entry instead, rendered as a native tile in the grid's
+  scroll flow, and opening it runs a sharer-scoped prefetch (`sharer=<id>`,
+  `include_personal=true`, no `root_album` selector) that admits live-granted
+  albums owned by that sharer. Admission relaxes only the root condition: the
+  row must be a non-trashed album, owned by the named sharer, covered by a
+  live user share, and still match the rest of the query (type, trash,
+  search). The drill-in builds its folder hierarchy client-side from those
+  granted rows; ungranted intermediate paths are expandable labels and only
+  granted albums are link targets. A whole-root grant marks its real root only
+  and suppresses the virtual entry, so its albums are reached by navigating
+  that tile rather than flattened into the roots grid. The timeline path keeps
   `allow_user_shared` false and never reaches either mode.
 - The configured upload default is stored as a tagged root-relative string:
   `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash

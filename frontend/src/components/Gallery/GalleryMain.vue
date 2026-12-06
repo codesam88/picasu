@@ -5,7 +5,15 @@
     :basic-string="props.basicString"
     :search-string="searchString"
     :include-personal="props.includePersonal"
-  />
+    :body-mode="props.bodyMode"
+  >
+    <template v-if="$slots['grid-header']" #grid-header>
+      <slot name="grid-header" />
+    </template>
+    <template v-if="$slots.body" #body>
+      <slot name="body" />
+    </template>
+  </Gallery>
 </template>
 
 <script setup lang="ts">
@@ -19,6 +27,12 @@ const searchString = ref<LocationQueryValue | LocationQueryValue[] | undefined>(
 const props = defineProps<{
   basicString: string | null
   includePersonal?: boolean
+  bodyMode?: 'grid' | 'custom'
+}>()
+
+defineSlots<{
+  'grid-header'?: () => unknown
+  body?: () => unknown
 }>()
 
 onBeforeMount(() => {

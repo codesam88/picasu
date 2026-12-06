@@ -259,17 +259,24 @@ is retired. User Shares surface in these places:
 - **My Albums grantor entries and drill-in.** `/my-albums` selects root albums
   (`root_album:true`) with `include_personal=true`. Own roots and whole-root
   grants render as ordinary grid tiles. A sharer with only album-scoped grants
-  appears once as a virtual grantor entry (a server-emitted `get-albums` row
+  appears once as a native grantor tile (a server-emitted `get-albums` row
   with its `albumId` prefixed `virtual:grantor:`; testid
-  `virtual-root-<sharer>`). Every such entry opens the sharer's drill-in
-  (`/my-albums/:sharer`), never a direct album link. The route reuses
-  `MyAlbumsPage`/`GalleryMain` with a sharer-scoped prefetch (`sharer=<id>`,
-  `include_personal=true`, no `root_album` selector), which admits only
-  live-granted albums owned by that sharer. Granted tiles keep their real
-  covers, titles and counts and carry the path below the sharer's root
-  (`archive/holiday`) as chip context; ungranted intermediates stay labels,
-  never targets. Revoking the last grant removes the entry and the drill-in
-  rows on the next fetch. Timelines never merge granted content.
+  `virtual-root-<sharer>`). The tile sits in the grid's scroll flow above the
+  virtualized rows, styled with the album tile chrome: the topmost granted
+  album's cover, the sharer as title, and the granted-album count as subtitle.
+  Every such entry opens the sharer's drill-in (`/my-albums/:sharer`), never a
+  direct album link. The route reuses `MyAlbumsPage`/`GalleryMain` with a
+  sharer-scoped prefetch (`sharer=<id>`, `include_personal=true`, no
+  `root_album` selector), which admits only live-granted albums owned by that
+  sharer. The drill-in derives its hierarchy client-side from those granted
+  rows: ungranted intermediate folders are expandable, non-target labels and
+  the breadcrumb follows the expanded path; granted albums are leaves rendered
+  as the native album tiles (`virtual-root-album-<id>`) linking to
+  `/album/<id>`. Granted tiles keep their real covers, titles and counts and
+  carry the path below the sharer's root (`archive/holiday`) as chip context;
+  ungranted intermediates stay labels, never targets. Revoking the last grant
+  removes the entry and the drill-in rows on the next fetch. Timelines never
+  merge granted content.
 - **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
   plain per-entry tables with no collapsing groups. The User Shares tab lists
   the caller's outgoing grants (recipient, shared item, read-only access,

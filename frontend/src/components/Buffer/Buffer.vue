@@ -3,7 +3,7 @@
     id="buffer"
     class="position-relative w-100 overflow-y-hidden"
     :style="{
-      height: `${Math.max(bufferHeight, prefetchStore.totalHeight)}px`
+      height: `${Math.max(bufferHeight, prefetchStore.totalHeight + headerOffset)}px`
     }"
   >
     <BufferPlaceholder
@@ -13,6 +13,7 @@
         visibleRows[0].topPixelAccumulated! -
         scrollTopStore.scrollTop +
         bufferHeight / 3 +
+        headerOffset +
         visibleRows[0].offset
       "
       :modify-top-pixel="true"
@@ -22,7 +23,7 @@
       :key="`${row.start}-${prefetchStore.timestamp}`"
       class="position-absolute w-100"
       :style="{
-        transform: `translateY(${row.topPixelAccumulated! - scrollTopStore.scrollTop + bufferHeight / 3 + row.offset}px)`,
+        transform: `translateY(${row.topPixelAccumulated! - scrollTopStore.scrollTop + bufferHeight / 3 + headerOffset + row.offset}px)`,
         height: `${row.rowHeight}px`,
         willChange: 'transform'
       }"
@@ -40,6 +41,7 @@
             lastData.topPixelAccumulated! -
             scrollTopStore.scrollTop +
             bufferHeight / 3 +
+            headerOffset +
             lastData.offset +
             lastData.rowHeight
           )
@@ -54,7 +56,8 @@
       :top-pixel="
         ((lastRowBottom - scrollTopStore.scrollTop + windowHeight) %
           (placeholderNoneRowRefHeight + 2 * paddingPixel)) +
-        bufferHeight / 3 -
+        bufferHeight / 3 +
+        headerOffset -
         windowHeight
       "
       :modify-top-pixel="false"
@@ -93,7 +96,10 @@ import { useRowStore } from '@/store/rowStore'
 const props = defineProps<{
   isolationId: IsolationId
   bufferHeight: number
+  headerHeight?: number
 }>()
+
+const headerOffset = computed(() => props.headerHeight ?? 0)
 
 const prefetchStore = usePrefetchStore(props.isolationId)
 const scrollTopStore = useScrollTopStore(props.isolationId)
@@ -122,10 +128,11 @@ const { visibleRows } = useUpdateVisibleRows(
   endHeight,
   lastRowBottom,
   windowHeight,
+  headerOffset,
   props.isolationId
 )
 useFetchImgs(visibleRows, visibleRowsLength, batchNumber, props.isolationId)
-useFetchRows(startHeight, endHeight, props.isolationId)
+useFetchRows(startHeight, endHeight, props.isolationId, headerOffset)
 
 watch(windowWidth, () => {
   visibleRows.value = []

@@ -126,6 +126,8 @@ steps:
       - ui.text_visible: Bob
       - ui.text_visible: Alice
       - ui.visible: testid/virtual-root-alice
+      - ui.count: .virtual-grantor-tile
+        equals: 1
       - ui.text_hidden: Vault
       - ui.text_hidden: Holiday
       - ui.text_hidden: Sibling
@@ -136,11 +138,20 @@ steps:
     assert:
       - ui.route: /my-albums/alice
       - ui.text_visible: Vault
-      - ui.text_visible: Holiday
       - ui.text_visible: vault
-      - ui.text_visible: archive/holiday
+      - ui.text_visible: archive
+      - ui.text_hidden: Holiday
+      - ui.text_hidden: archive/holiday
       - ui.text_hidden: Sibling
       - ui.text_hidden: alice/vault
+  # Intermediate folders expand in place and move the breadcrumb one level deeper.
+  - when:
+      - click.testid: granted-folder-archive
+    assert:
+      - ui.text_visible: Holiday
+      - ui.text_visible: archive/holiday
+      - ui.visible: testid/granted-breadcrumb-archive
+      - ui.text_hidden: Sibling
   # The drill-in tiles navigate to the granted albums.
   - when:
       - click: testid/virtual-root-album-${vault}
@@ -150,6 +161,7 @@ steps:
         equals: 1
   - when:
       - navigate: /my-albums/alice
+      - click.testid: granted-folder-archive
       - click: testid/virtual-root-album-${holiday}
     assert:
       - ui.route: /album/

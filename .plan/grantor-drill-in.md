@@ -152,3 +152,27 @@ e2e/docs); rollback is a single revert. No migration, no API versioning.
 3. Root grants stay on the real root tile (no virtual row), unchanged.
 4. Drill-in mode is keyed by the `sharer` prefetch query param; a share-role
    caller cannot use it.
+
+## Follow-up (2026-12-06)
+
+Two UX gaps closed on the delivered feature; history above retained.
+
+- Grantor entries are native tiles in the grid scroll flow. The
+  `virtual:grantor:` rows still cannot enter the worker snapshot, so
+  `VirtualGrantorRoots` now renders one album-chrome tile per grantor above
+  the virtualized buffer inside the gallery scroll container. Each tile shows
+  the topmost granted album's cover (resolved through the existing
+  sharer-scoped prefetch plus the row's serving token), the sharer as title,
+  and the live granted-album count as subtitle. Single- and multi-grant
+  sharers use the same tile and both open the drill-in.
+- The drill-in is a hierarchy rather than a flat grid. `buildGrantedAlbumTree`
+  derives grantor-relative folder levels from the already-authorized granted
+  rows; ungranted intermediates are expandable, non-target labels, leaves
+  reuse the native album tile (with the relative-path chip subtitle) and link
+  to `/album/<id>`, and the breadcrumb follows the expanded folder path. The
+  drill-in snapshot contains only granted albums, so the hierarchy loads those
+  rows through the existing data worker and causes no new API or auth surface.
+
+Tests: `grantedAlbumTree.test.ts`, updated `VirtualGrantorRoots` and new
+`GrantedAlbumTree` browser tests, and the `personal-grant-*` e2e scenarios now
+drive tile entries and intermediate folder expansion.
