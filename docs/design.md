@@ -134,14 +134,15 @@ rather than silently deleting user files.
   square tile chrome and size as real root albums. Intermediate folder tiles
   navigate one level deeper within the sharer scope, granted album tiles link
   to `/album/<id>`, and the repeatable route path makes each level
-  deep-linkable with a breadcrumb. The drill-in and a granted album view
-  reached from it share the `My Albums / <sharer> / …` trail: granted album
-  segments link to `/album/<id>`, ungranted intermediates to their drill-in
-  level, and long trails collapse their middle while pinning the two leading
-  crumbs. A whole-root grant marks its real root only and suppresses the
-  virtual entry, so its albums are reached by navigating that tile rather than
-  flattened into the roots grid. The timeline path keeps `allow_user_shared`
-  false and never reaches either mode.
+  deep-linkable. The drill-in renders its trail in the toolbar title area (no
+  in-content breadcrumb row), and it shares the `My Albums / <sharer> / …`
+  trail with a granted album view reached from it: granted album segments link
+  to `/album/<id>`, ungranted intermediates to their drill-in level, and long
+  trails collapse their middle while pinning the two leading crumbs. A
+  whole-root grant marks its real root only and suppresses the virtual entry,
+  so its albums are reached by navigating that tile rather than flattened into
+  the roots grid. The timeline path keeps `allow_user_shared` false and never
+  reaches either mode.
 - The configured upload default is stored as a tagged root-relative string:
   `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash
   (`global/`, `personal/<segment>/`) selecting the root itself. Legacy

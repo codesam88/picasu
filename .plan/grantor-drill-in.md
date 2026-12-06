@@ -273,3 +273,21 @@ hierarchy behavior are unchanged.
   `GrantedAlbumTree` browser test for the `My Albums` root crumb, and
   `personal-grant-album-scope.yaml` now asserts the title, crumb presence and
   the album-view prefix.
+
+## Breadcrumb placement follow-up (2026-12-06)
+
+The drill-in trail still rendered as a second row in the page content below a
+toolbar that showed only the `My Albums` title. The toolbar now carries the
+trail itself.
+
+- `GalleryBar` detects the sharer drill-in (including sub-paths) from the
+  route and renders the grantor trail in the existing toolbar title area
+  instead of the plain page title. Targets and the pinned
+  `[My Albums, sharer]` collapse rule are unchanged.
+- `GrantedAlbumTree` no longer renders an in-content breadcrumb row. The
+  `granted-breadcrumb` container and `granted-breadcrumb-<path>` item test ids
+  moved to the toolbar, so e2e keeps addressing the same elements; the
+  album-view trail is untouched.
+- Browser tests assert the toolbar trail and its placement, the absence of a
+  content breadcrumb row, and the collapse rule. `personal-grant-album-scope`
+  now counts one trail and no longer asserts a drill-in page title.

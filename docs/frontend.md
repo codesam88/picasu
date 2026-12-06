@@ -283,10 +283,11 @@ is retired. User Shares surface in these places:
   drill-in level, and a long trail folds its middle into one overflow marker
   under the house shortening rule (pinned head, last three crumbs) so the
   sharer is never collapsed away while another crumb remains visible. The
-  drill-in toolbar shows the `My Albums` title rather than the sharer name, so
-  the breadcrumb is the single place that locates the grantor. Revoking the
-  last grant removes the entry and the drill-in rows on the next fetch.
-  Timelines never merge granted content.
+  drill-in renders that trail inside the toolbar title area instead of a plain
+  page title, so the trail is the single place that locates the grantor and no
+  separate in-content breadcrumb row exists. Revoking the last grant removes
+  the entry and the drill-in rows on the next fetch. Timelines never merge
+  granted content.
 - **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
   plain per-entry tables with no collapsing groups. The User Shares tab lists
   the caller's outgoing grants (recipient, shared item, read-only access,
