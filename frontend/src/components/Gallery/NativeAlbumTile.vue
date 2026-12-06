@@ -32,19 +32,16 @@
       :on-click="noop"
     />
 
-    <AlbumChip
-      v-if="chipLabel !== null"
-      :label="chipLabel"
-      :subtitle="chipSubtitle"
-      :max-width="maxWidth"
+    <ChipsContainer
+      :abstract-data="abstractData"
+      :display-element="displayElement"
+      :title-override="chipLabel"
     />
-    <ChipsContainer v-else :abstract-data="abstractData" :display-element="displayElement" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import AlbumChip from '@/components/Buffer/FunctionalComponent/AlbumChip'
 import ChipsContainer from '@/components/Buffer/FunctionalComponent/ChipsContainer'
 import SmallImageContainer from '@/components/Buffer/FunctionalComponent/SmallImageContainer'
 import ThumbhashImage from '@/components/Buffer/FunctionalComponent/ThumbhashImage'
@@ -62,7 +59,6 @@ const props = withDefaults(
     isolationId?: IsolationId
     testId?: string
     chipLabel?: string | null
-    chipSubtitle?: string | null
     activate?: () => void
     width: number
     height: number
@@ -71,7 +67,6 @@ const props = withDefaults(
     isolationId: 'mainId',
     testId: undefined,
     chipLabel: null,
-    chipSubtitle: null,
     activate: undefined
   }
 )
@@ -85,7 +80,6 @@ const displayElement = computed<DisplayElement>(() => ({
   displayHeight: props.height,
   displayTopPixelAccumulated: 0
 }))
-const maxWidth = computed(() => `${(props.width - 16) * 0.75}px`)
 const folderMarkSize = computed(() => Math.round(Math.min(props.width, props.height) * 0.45))
 
 const showsFolderMark = computed(() => {

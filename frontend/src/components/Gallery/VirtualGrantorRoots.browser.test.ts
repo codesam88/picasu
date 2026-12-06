@@ -98,7 +98,6 @@ describe('VirtualGrantorRoots', () => {
     ])
 
     await expect.element(page.getByTestId('virtual-root-alice')).toBeVisible()
-    await expect.element(page.getByText('2 shared albums')).toBeVisible()
     const tiles = document.querySelectorAll<HTMLElement>('.virtual-grantor-tile')
     expect(tiles).toHaveLength(1)
 
@@ -126,7 +125,6 @@ describe('VirtualGrantorRoots', () => {
     ])
 
     await expect.element(page.getByTestId('virtual-root-carol')).toBeVisible()
-    await expect.element(page.getByText('1 shared album')).toBeVisible()
     expect(document.querySelectorAll('.virtual-grantor-tile')).toHaveLength(1)
 
     await page.getByTestId('virtual-root-carol').click()
