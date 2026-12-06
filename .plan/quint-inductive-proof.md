@@ -289,6 +289,14 @@ not a workaround (see fork issue #2 UPDATE-formula-evidence.md).
 Remaining trigger: the membership test against a fold-built (ApaFoldSet)
 value domain under the inductive check.
 
+Formula-level gate PASSED (2026-12-06): the split encoding's exact
+checked VC-0 was extracted from `04_OutInlinePass.tla`
+(`witnesses/w-b4-split-vc0-fragment.tla`) and hand-evaluated on the
+counterexample state (`witnesses/w-b4-split-vc0.itf.json`) — faithful
+(ic 0..4, isz {0..6}) and satisfied. So the split encoding is faithful
+and the defect is confirmed for both encodings. Next: B5 (predicate
+domains) is the gate-passed candidate to remove the ApaFoldSet trigger.
+
 Standing rules: `checker.timeout-smt` stays 0; Z3 thread reduction
 is one bounded experiment if an affordable rung OOMs;
 `no-deadlock` left alone; candidate pre-filtering via simulation
