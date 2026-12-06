@@ -2,14 +2,16 @@ import '@/style/common.scss'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-vue'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, type RouteMeta, type Router } from 'vue-router'
 import VirtualGrantorRoots from './VirtualGrantorRoots.vue'
 import { createTestVuetify } from '@/components/testing/browserSetup'
 import { useAlbumStore } from '@/store/albumStore'
+import { useConstStore } from '@/store/constStore'
 import type { AlbumInfo } from '@type/types'
 import { VIRTUAL_GRANTOR_PREFIX } from '@/script/utils/userShareGroups'
+import { albumTileSize } from '@/script/utils/albumTileSize'
 
 vi.mock('@/script/utils/grantorCover', () => ({
   fetchGrantorCover: vi.fn().mockResolvedValue(null)
@@ -27,7 +29,12 @@ function createTestRouter(): Router {
     routes: [
       { path: '/', name: 'timeline', component: RouteView },
       { path: '/my-albums', name: 'my-albums', component: RouteView },
-      { path: '/my-albums/:sharer', name: 'myAlbumsSharer', component: RouteView }
+      {
+        path: '/my-albums/:sharer/:subPath(.*)*',
+        name: 'myAlbumsSharer',
+        component: RouteView,
+        meta: { level: 1, baseName: 'my-albums' } as RouteMeta
+      }
     ]
   })
 }
@@ -59,6 +66,7 @@ async function mount(albums: AlbumInfo[]) {
   const store = useAlbumStore('mainId')
   store.fetched = true
   store.albums = new Map(albums.map((entry) => [entry.albumId, entry]))
+  const scale = useConstStore('mainId').subRowHeightScale
 
   const router = createTestRouter()
   await router.push('/my-albums')
@@ -73,24 +81,39 @@ async function mount(albums: AlbumInfo[]) {
   await render(Host, {
     global: {
       plugins: [createTestVuetify(), pinia, router],
+      provide: { windowWidth: ref(1024) },
       stubs: { transition: false, 'transition-group': false }
     }
   })
 
-  return { router }
+  return { router, scale }
 }
 
 describe('VirtualGrantorRoots', () => {
   it('renders one native tile per multi-album grantor and opens the drill-in', async () => {
-    const { router } = await mount([
+    const { router, scale } = await mount([
       virtualRoot('alice'),
       album('vault', 'Vault', 'alice', 'alice/vault', 'alice'),
-      album('holiday', 'Holiday', 'alice', 'alice/archive/holiday', 'alice')
+      album('holiday', 'Holiday', 'alice', 'alice/holiday', 'alice')
     ])
 
     await expect.element(page.getByTestId('virtual-root-alice')).toBeVisible()
     await expect.element(page.getByText('2 shared albums')).toBeVisible()
-    expect(document.querySelectorAll('.virtual-grantor-tile')).toHaveLength(1)
+    const tiles = document.querySelectorAll<HTMLElement>('.virtual-grantor-tile')
+    expect(tiles).toHaveLength(1)
+
+    // The entry uses the native album tile at the standard square album size,
+    // like a real root tile in the virtualized grid.
+    const tileElement = page.getByTestId('virtual-root-alice').element()
+    const frame = tiles[0]
+    expect(tileElement.classList.contains('native-album-tile')).toBe(true)
+    expect(frame).toBeDefined()
+    const roots = document.querySelector<HTMLElement>('.virtual-grantor-roots')
+    const expected = albumTileSize(1024, scale)
+    expect(roots).not.toBeNull()
+    expect(frame?.style.width).toBe(`${expected.width}px`)
+    expect(frame?.style.height).toBe(`${expected.height}px`)
+    expect(frame?.getBoundingClientRect().width).toBe(frame?.getBoundingClientRect().height)
 
     await page.getByTestId('virtual-root-alice').click()
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice')

@@ -1,10 +1,14 @@
 <template>
-  <div v-if="roots.length > 0" ref="rootRef" class="virtual-grantor-roots d-flex flex-wrap pa-1">
+  <div
+    v-if="roots.length > 0"
+    ref="rootRef"
+    class="virtual-grantor-roots w-100 d-flex flex-wrap no-select"
+  >
     <div
       v-for="root in roots"
       :key="root.sharer"
       class="virtual-grantor-tile ma-1"
-      :style="{ width: `${tileWidth}px`, height: `${tileHeight}px` }"
+      :style="{ width: `${tileSize.width}px`, height: `${tileSize.height}px` }"
     >
       <NativeAlbumTile
         :abstract-data="root.data"
@@ -12,8 +16,8 @@
         :chip-label="root.sharer"
         :chip-subtitle="root.subtitle"
         :test-id="`virtual-root-${root.sharer}`"
-        :width="tileWidth"
-        :height="tileHeight"
+        :width="tileSize.width"
+        :height="tileSize.height"
         :activate="() => open(root.sharer)"
       />
     </div>
@@ -22,11 +26,9 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useElementSize } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import NativeAlbumTile from '@/components/Gallery/NativeAlbumTile.vue'
 import { useAlbumStore } from '@/store/albumStore'
-import { useConstStore } from '@/store/constStore'
 import {
   grantorEntries,
   isVirtualGrantorRoot,
@@ -34,7 +36,7 @@ import {
 } from '@/script/utils/userShareGroups'
 import { albumTileFallback } from '@/script/utils/albumTileData'
 import { fetchGrantorCover } from '@/script/utils/grantorCover'
-import { rowBaseHeight } from '@/script/utils/rowHeight'
+import { useAlbumTileSize } from '@/script/hook/useAlbumTileSize'
 import type { EnrichedUnifiedData } from '@type/types'
 
 /**
@@ -53,17 +55,12 @@ interface GrantorRoot {
 
 const router = useRouter()
 const albumStore = useAlbumStore('mainId')
-const constStore = useConstStore('mainId')
 const coverData = reactive(new Map<string, EnrichedUnifiedData>())
 
 const coverKey = (sharer: string, albumId: string): string => `${sharer}\u0000${albumId}`
 
 const rootRef = ref<HTMLElement | null>(null)
-const { width: rootWidth } = useElementSize(rootRef)
-const tileHeight = computed(() =>
-  rowBaseHeight(rootWidth.value > 0 ? rootWidth.value : 1024, constStore.subRowHeightScale)
-)
-const tileWidth = computed(() => Math.round(tileHeight.value * 1.5))
+const tileSize = useAlbumTileSize(rootRef)
 
 // Virtual rows carry no tree record, so they cannot be grid items. Render one
 // native tile per server-emitted virtual root instead, using the topmost
