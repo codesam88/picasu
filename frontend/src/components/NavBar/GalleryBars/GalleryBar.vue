@@ -14,14 +14,25 @@
         </v-tooltip>
 
         <template v-if="route.meta.baseName === 'album'">
-          <router-link :to="albumHomeLink.to" class="nav-title-link d-flex">
+          <router-link
+            v-if="!breadcrumbTrail.granted"
+            :to="albumHomeLink.to"
+            class="nav-title-link d-flex"
+          >
             <v-card-title class="page-title" data-testid="page-title">{{
               albumHomeLink.title
             }}</v-card-title>
           </router-link>
-          <v-breadcrumbs v-if="breadcrumbItems.length > 0" class="pa-0" density="compact">
+          <v-breadcrumbs
+            v-if="breadcrumbItems.length > 0"
+            class="pa-0"
+            density="compact"
+            :data-testid="breadcrumbTrail.granted ? 'granted-breadcrumb' : undefined"
+          >
             <template v-for="(item, index) in breadcrumbItems" :key="breadcrumbKey(item, index)">
-              <v-breadcrumbs-divider class="mx-1">/</v-breadcrumbs-divider>
+              <v-breadcrumbs-divider v-if="index > 0 || !breadcrumbTrail.granted" class="mx-1"
+                >/</v-breadcrumbs-divider
+              >
               <v-breadcrumbs-item
                 v-if="item.kind === 'crumb'"
                 :to="item.crumb.to"
