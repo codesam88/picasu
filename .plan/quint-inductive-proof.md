@@ -250,14 +250,14 @@ quiescence; the IndProp shape `--init IndInv --inv Safety --length
 
 CURRENT POSITION: model corrections COMPLETE (F2 clamp, F3 delta, F5
 trash gate, F4 bounds, SCOPE-17' guard — all differential/audit
-gated). Ladder resumed under the decode-first protocol: holds are
-banked, fold-skolem-signature violations are discarded as
-checker-noise (the fold-skolem defect is fork issue #2, NOT a gate —
-see §6 puzzle-2), and genuine multi-break states get per-conjunct
-analytic evidence where the checker cannot attribute. B3
-(AlbumAggregateBound/Round2b) drafted and committed `e4de0d65`;
-verification proceeds on feasible cells, with B4 (kind-split maps) as
-the resource-wall fix for the infeasible ones.
+gated). B4 (kind-split maps, `f85d88f4`) and B5 (fold-free value
+domains + corrected album itemSize universe, `7ec44c3d`) landed.
+Round2b now HOLDs on state(0) for the t0-99 and t200-299 batches (both
+phases, ~55 min each; witnesses in the ledger). The ladder continues
+with the remaining batches and states; the goal implication
+(`Round2b => CompletionInvariant`, the `initI`/`Skip` shape) is next
+after consecution is covered. The fold-skolem defect (fork issue #2) is
+bypassed by B5's ApaFoldSet-free encoding; its fix-stream remains open.
 
 ### B4 landed (2026-12-06, commit f85d88f4)
 
