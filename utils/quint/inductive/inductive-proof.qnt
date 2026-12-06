@@ -16,14 +16,12 @@ module inductive_proof {
   // most PATHS.size() members). Built as a set instead of the numeric range
   // `0.to(PATHS.size() * max(SMALL))`: Apalache's constant-range analysis
   // rejects a range whose bound is a fold expression.
+  // Closure of adding SMALL, PATHS.size() times, from {0}: {0 .. 2*PATHS.size()}
+  // (SMALL = 0..2). Written as the range, not the fold: Apalache's inductive
+  // rewriter needs the value domain expandable, and a fold-built set compiles
+  // to ApaFoldSet, whose membership the checker decides unsoundly (fork #2).
   pure val ITEMSIZE_VALUES: Set[int] =
-    1.to(PATHS.size()).fold(Set(0), (acc, _) =>
-      acc.union(
-        acc.fold(Set(), (acc2, s) =>
-          SMALL.map(x => s + x).union(acc2)
-        )
-      )
-    )
+    0.to((PATHS.size() + 1) * 2)
 
   // ---------- finite value domains for the record-valued total maps ----------
   // Apalache's inductive rewriter needs each map in setOfMaps(KEYS, VALUES)
@@ -36,21 +34,21 @@ module inductive_proof {
   // rename/copy sites (carry source), AppSidecarEdit (sidecar 1),
   // RotateWriteSidecar (sidecar flips 1<->2), RestoreIndexed (from the
   // metadata row).
+  pure def fileStateRow(ah: int, mt: int, ln: int, sc: int): FileState =
+    { present: true, assetHash: ah, mtime: mt, len: ln, sidecar: sc }
+
+  pure def fileStatesForSc(ah: int, mt: int, ln: int): Set[FileState] =
+    SMALL.map(sc => fileStateRow(ah, mt, ln, sc))
+
+  pure def fileStatesForLn(ah: int, mt: int): Set[FileState] =
+    SMALL.map(ln => fileStatesForSc(ah, mt, ln)).flatten()
+
+  pure def fileStatesForMt(ah: int): Set[FileState] =
+    SMALL.map(mt => fileStatesForLn(ah, mt)).flatten()
+
   pure val FILESTATES: Set[FileState] =
     Set({ present: false, assetHash: 0, mtime: 0, len: 0, sidecar: 0 })
-      .union(
-        HASHES.fold(Set(), (accH, ah) =>
-          SMALL.fold(accH, (accM, mt) =>
-            SMALL.fold(accM, (accL, ln) =>
-              accL.union(
-                SMALL.map(sc =>
-                  { present: true, assetHash: ah, mtime: mt, len: ln, sidecar: sc }
-                )
-              )
-            )
-          )
-        )
-      )
+      .union(HASHES.map(ah => fileStatesForMt(ah)).flatten())
 
   // Reachable media AssetRecord shapes. Writers: init (initialAssetRecord),
   // WorkerApplySuccess (assetId/path/contentHash from the intake item, resets
@@ -58,16 +56,20 @@ module inductive_proof {
   // (isTrashed flip). A media record is keyed by assetId (smallest-free id in
   // 1..PATHS.size()+1), path is always in PATHS, contentHash in HASHES, and
   // albumId is always 0.
+  pure def mediaAssetRow(aid: int, path: str, ch: int, tr: bool): AssetRecord =
+    { assetId: aid, kind: "media", path: path, contentHash: ch, albumId: 0, isTrashed: tr }
+
+  pure def mediaAssetsForTr(aid: int, path: str, ch: int): Set[AssetRecord] =
+    Set(true, false).map(tr => mediaAssetRow(aid, path, ch, tr))
+
+  pure def mediaAssetsForCh(aid: int, path: str): Set[AssetRecord] =
+    HASHES.map(ch => mediaAssetsForTr(aid, path, ch)).flatten()
+
+  pure def mediaAssetsForPath(aid: int): Set[AssetRecord] =
+    PATHS.map(path => mediaAssetsForCh(aid, path)).flatten()
+
   pure val MEDIA_ASSETRECORDS: Set[AssetRecord] =
-    1.to(PATHS.size() + 1).fold(Set(), (accId, aid) =>
-      PATHS.fold(accId, (accP, path) =>
-        HASHES.fold(accP, (accH, ch) =>
-          Set(true, false).map(tr =>
-            { assetId: aid, kind: "media", path: path, contentHash: ch, albumId: 0, isTrashed: tr }
-          ).union(accH)
-        )
-      )
-    )
+    1.to(PATHS.size() + 1).map(aid => mediaAssetsForPath(aid)).flatten()
 
   // The absent sentinel and the fixed album row complete the domain.
   pure val IDRECORDS: Set[AssetRecord] =
@@ -85,40 +87,53 @@ module inductive_proof {
   // them exactly like the media branch. The fixed-zero form under-modeled the
   // writes and produced a spurious vc=0 violation (an album row with
   // sidecar != 0 was outside the album value domain).
+  pure def albumMetaRow(ic: int, isz: int, ah: int, md: int, fs: int, sc: int, hs: bool): MetadataRecord =
+    { kind: "album", assetHash: ah, modified: md, fileSize: fs, sidecar: sc,
+      converged: true, itemCount: ic, itemSize: isz, hasShareList: hs }
+
+  // Built by `.map`/`.flatten` over ranges, not `.fold`: the compiled form is
+  // an expandable UNION of comprehensions, not an ApaFoldSet (fork #2). The
+  // product is a chain of single-step defs because the parser rejects ~6
+  // nested `.map(x =>` lambdas in one expression.
+  pure def albumRowsForHs(ic: int, isz: int, ah: int, md: int, fs: int, sc: int): Set[MetadataRecord] =
+    Set(true, false).map(hs => albumMetaRow(ic, isz, ah, md, fs, sc, hs))
+
+  pure def albumRowsForSc(ic: int, isz: int, ah: int, md: int, fs: int): Set[MetadataRecord] =
+    SMALL.map(sc => albumRowsForHs(ic, isz, ah, md, fs, sc)).flatten()
+
+  pure def albumRowsForFs(ic: int, isz: int, ah: int, md: int): Set[MetadataRecord] =
+    SMALL.map(fs => albumRowsForSc(ic, isz, ah, md, fs)).flatten()
+
+  pure def albumRowsForMd(ic: int, isz: int, ah: int): Set[MetadataRecord] =
+    SMALL.map(md => albumRowsForFs(ic, isz, ah, md)).flatten()
+
+  pure def albumRowsForAh(ic: int, isz: int): Set[MetadataRecord] =
+    HASHES.map(ah => albumRowsForMd(ic, isz, ah)).flatten()
+
+  pure def albumRowsForIsz(ic: int): Set[MetadataRecord] =
+    ITEMSIZE_VALUES.map(isz => albumRowsForAh(ic, isz)).flatten()
+
   pure val ALBUM_METARECORDS: Set[MetadataRecord] =
-    0.to(PATHS.size() + 1).fold(Set(), (accC, ic) =>
-      accC.union(
-        ITEMSIZE_VALUES.fold(Set(), (accS, isz) =>
-          Set(true, false).fold(accS, (accB, hs) =>
-            HASHES.fold(accB, (accH, ah) =>
-              SMALL.fold(accH, (accM, md) =>
-                SMALL.fold(accM, (accL, fs) =>
-                  SMALL.map(sc =>
-                    { kind: "album", assetHash: ah, modified: md, fileSize: fs, sidecar: sc,
-                      converged: true, itemCount: ic, itemSize: isz, hasShareList: hs }
-                  ).union(accL)
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    0.to(PATHS.size() + 1).map(ic => albumRowsForIsz(ic)).flatten()
 
   // Media MetadataRecord shapes. Writers: init (0s) and WorkerApplySuccess
   // (assetHash/modified/fileSize/sidecar from the intake item); converged is
   // always true, media itemCount/itemSize stay 0, hasShareList stays false.
+  pure def mediaMetaRow(ah: int, md: int, fs: int, sc: int): MetadataRecord =
+    { kind: "media", assetHash: ah, modified: md, fileSize: fs, sidecar: sc,
+      converged: true, itemCount: 0, itemSize: 0, hasShareList: false }
+
+  pure def mediaRowsForSc(ah: int, md: int, fs: int): Set[MetadataRecord] =
+    SMALL.map(sc => mediaMetaRow(ah, md, fs, sc))
+
+  pure def mediaRowsForFs(ah: int, md: int): Set[MetadataRecord] =
+    SMALL.map(fs => mediaRowsForSc(ah, md, fs)).flatten()
+
+  pure def mediaRowsForMd(ah: int): Set[MetadataRecord] =
+    SMALL.map(md => mediaRowsForFs(ah, md)).flatten()
+
   pure val MEDIA_METARECORDS: Set[MetadataRecord] =
-    HASHES.fold(Set(), (accH, ah) =>
-      SMALL.fold(accH, (accM, md) =>
-        SMALL.fold(accM, (accL, fs) =>
-          SMALL.map(sc =>
-            { kind: "media", assetHash: ah, modified: md, fileSize: fs, sidecar: sc,
-              converged: true, itemCount: 0, itemSize: 0, hasShareList: false }
-          ).union(accL)
-        )
-      )
-    )
+    HASHES.map(ah => mediaRowsForMd(ah)).flatten()
 
   // Per-slot value domains for the split metadata table. The album slot (id 0)
   // can only hold the absent sentinel or an album shape, the media slots
@@ -138,23 +153,27 @@ module inductive_proof {
   // with mtime absent-or-in-SMALL and len in SMALL, matching
   // tasks/queue/intake.rs:63-76 and worker.rs enqueued_identity/is_stale.
   // |INTAKE_UNIVERSE| = 3 * 8 * (1 + 2 * 4 * 3) = 600.
+  pure def intakeItemRow(path: str, gen: int, kind: str, mt: int, ln: int): IntakeItem =
+    { path: path, generation: gen, kind: kind, mtime: mt, len: ln }
+
+  pure def intakeForLn(path: str, gen: int, kind: str, mt: int): Set[IntakeItem] =
+    SMALL.map(ln => intakeItemRow(path, gen, kind, mt, ln))
+
+  pure def intakeForMt(path: str, gen: int, kind: str): Set[IntakeItem] =
+    Set(ABSENT).union(SMALL).map(mt => intakeForLn(path, gen, kind, mt)).flatten()
+
+  pure def intakeForKind(path: str, gen: int): Set[IntakeItem] =
+    Set("watcher", "scan").map(kind => intakeForMt(path, gen, kind)).flatten()
+
+  pure def intakeForGen(path: str): Set[IntakeItem] =
+    0.to(G).map(gen => intakeForKind(path, gen)).flatten()
+
+  pure def intakeRemoveForGen(path: str): Set[IntakeItem] =
+    0.to(G).map(gen => intakeItemRow(path, gen, "remove", ABSENT, ABSENT))
+
   pure val INTAKE_UNIVERSE: Set[IntakeItem] =
-    PATHS.fold(Set(), (accP, path) =>
-      0.to(G).fold(accP, (accG, gen) =>
-        accG.union(
-          Set({ path: path, generation: gen, kind: "remove", mtime: ABSENT, len: ABSENT })
-            .union(
-              Set("watcher", "scan").fold(Set(), (accK, kind) =>
-                Set(ABSENT).union(SMALL).fold(accK, (accM, mt) =>
-                  SMALL.map(ln =>
-                    { path: path, generation: gen, kind: kind, mtime: mt, len: ln }
-                  ).union(accM)
-                )
-              )
-            )
-        )
-      )
-    )
+    PATHS.map(path => intakeForGen(path)).flatten()
+      .union(PATHS.map(path => intakeRemoveForGen(path)).flatten())
 
   // Every state var bounded by a constant finite set. Each total map is in
   // setOfMaps form (keys x finite value set) as the inductive rewriter needs.

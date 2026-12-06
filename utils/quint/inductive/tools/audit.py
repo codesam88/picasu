@@ -166,10 +166,15 @@ ALL_ZERO_GENERATIONS_RE = r"PATHS\.mapBy\(_\s*=>\s*0\)"
 # remove shape.
 INTAKE_UNIVERSE_BOUNDS = (
     "intake.in(INTAKE_UNIVERSE.powerset())",
-    "PATHS.fold(",
-    "0.to(G).fold(",
-    'Set("watcher", "scan").fold(',
-    "SMALL.fold(",
+    # B5 rebuilt the universe with `.map`/`.flatten` over ranges (a fold-built
+    # set compiles to ApaFoldSet, whose membership the checker decides
+    # unsoundly). The check now pins the DIMENSIONS, not the mechanism.
+    "PATHS.map(path => intakeForGen(path)).flatten()",
+    "0.to(G).map(gen =>",
+    'Set("watcher", "scan").map(kind =>',
+    "Set(ABSENT).union(SMALL).map(mt =>",
+    "SMALL.map(ln => intakeItemRow(path, gen, kind, mt, ln))",
+    'intakeItemRow(path, gen, "remove", ABSENT, ABSENT)',
 )
 
 
