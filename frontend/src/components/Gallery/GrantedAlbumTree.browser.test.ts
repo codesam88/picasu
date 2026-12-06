@@ -107,7 +107,6 @@ describe('GrantedAlbumTree', () => {
 
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice/archive')
     await expect.element(page.getByTestId('virtual-root-album-holiday')).toBeVisible()
-    await expect.element(page.getByText('archive/holiday')).toBeVisible()
     await expect.element(page.getByTestId('virtual-root-album-vault')).not.toBeInTheDocument()
 
     await page.getByTestId('granted-breadcrumb-alice').click()

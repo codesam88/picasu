@@ -103,6 +103,18 @@ const folderPlaceholder = (container: HTMLElement): Element | null =>
 const placeholderIcon = (container: HTMLElement): Element | null =>
   folderPlaceholder(container)?.querySelector('.v-icon') ?? null
 
+function chipElement(container: HTMLElement): HTMLElement {
+  const chip = container.querySelector<HTMLElement>('[id="album-chip"]')
+  if (chip === null) throw new Error('album chip not rendered')
+  return chip
+}
+
+/// Album chip text lines. Album tiles are title-only, so this is always the
+/// single label span.
+function chipTextSpans(container: HTMLElement): HTMLElement[] {
+  return [...chipElement(container).querySelectorAll<HTMLElement>('.v-chip__content span')]
+}
+
 describe('MainBlock album tile placeholder', () => {
   it('renders the album empty-state folder mark when the album has no cover', async () => {
     const result = await mountTile(album(null, null))
@@ -124,7 +136,7 @@ describe('MainBlock album tile placeholder', () => {
     await result.unmount()
   })
 
-  it('shows the grantor-relative path on a granted album tile', async () => {
+  it('renders a granted album tile with only its title', async () => {
     const result = await mountTile(album(null, null), undefined, {
       owner: 'alice',
       grantedBy: 'alice',
@@ -132,7 +144,8 @@ describe('MainBlock album tile placeholder', () => {
     })
 
     expect(result.container.textContent).toContain('Trip')
-    expect(result.container.textContent).toContain('nature')
+    expect(result.container.textContent).not.toContain('nature')
+    expect(chipTextSpans(result.container).map((span) => span.textContent)).toEqual(['Trip'])
     expect(
       result.container.querySelector('[data-testid="virtual-root-album-album-1"]')
     ).not.toBeNull()
@@ -140,14 +153,10 @@ describe('MainBlock album tile placeholder', () => {
     await result.unmount()
   })
 
-  it('omits the path context for a granted root, which the title already names', async () => {
-    const result = await mountTile(album(null, null), undefined, {
-      owner: 'alice',
-      grantedBy: 'alice',
-      dirPath: 'alice'
-    })
+  it('renders a plain album title on a single line', async () => {
+    const result = await mountTile(album(null, null))
 
-    expect(result.container.textContent).not.toContain('alice')
+    expect(chipTextSpans(result.container).map((span) => span.textContent)).toEqual(['Trip'])
 
     await result.unmount()
   })

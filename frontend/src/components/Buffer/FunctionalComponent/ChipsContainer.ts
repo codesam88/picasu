@@ -7,23 +7,12 @@ import { EnrichedUnifiedData, DisplayElement } from '@type/types'
 import { formatDuration } from '@utils/dater'
 import { basename, extname } from 'upath'
 import { useConstStore } from '@/store/constStore'
-import { useAlbumStore } from '@/store/albumStore'
-import { grantedSubPath } from '@/script/utils/userShareGroups'
 
 interface ChipsContainerProps {
   abstractData: EnrichedUnifiedData
   displayElement: DisplayElement
-}
-
-/// Location context for a granted album tile: the path below the sharer's
-/// root (`pepe/nature` shows as `nature`), omitted for a grantor's own root
-/// where the title already names the sharer.
-function grantedSubtitle(data: EnrichedUnifiedData): string | null {
-  if (data.type !== 'album') return null
-  const info = useAlbumStore('mainId').albums.get(data.id)
-  if (info?.grantedBy == null) return null
-  const subPath = grantedSubPath(info)
-  return subPath === '' ? null : subPath
+  /** Replaces the album title for synthetic tiles (folder mark, grantor root). */
+  titleOverride?: string | null
 }
 
 const ChipsContainer: FunctionalComponent<ChipsContainerProps> = (props) => {
@@ -58,8 +47,7 @@ const ChipsContainer: FunctionalComponent<ChipsContainerProps> = (props) => {
   // Album type
   chips.push(
     h(AlbumChip, {
-      label: data.title ?? 'Untitled',
-      subtitle: grantedSubtitle(data),
+      label: props.titleOverride ?? data.title ?? 'Untitled',
       maxWidth: maxWidth
     })
   )
@@ -77,6 +65,10 @@ ChipsContainer.props = {
   displayElement: {
     type: Object as PropType<DisplayElement>,
     required: true
+  },
+  titleOverride: {
+    type: String,
+    default: null
   }
 }
 
