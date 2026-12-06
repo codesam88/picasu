@@ -464,7 +464,12 @@ module inductive_proof {
     Resolvable and IntakeEpochBound and SweepBatchEpochBound
 
   // Round 3's checked invariant: round 2 plus the guard-support group.
-  val Round3: bool = Round2 and GuardSupport
+  // The base is Round2b, not Round2: the ladder is cumulative, and the
+  // album aggregate bound is what keeps the album aggregates inside their
+  // Domains universe (without it, a state with itemCount 4 / itemSize 8 and
+  // zero members is a Round3 state and a further add steps outside the
+  // universe — the 2026-12-06 Round3 t200-299 counterexample).
+  val Round3: bool = Round2b and GuardSupport
 
   // ---------- section: round 4 — goal-directed quiescent agreement ----------
   // Plan §3.2 preamble: the coherence list is a starting set; the final I

@@ -126,3 +126,14 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   `decode-itf.py` now reads both ITF variable spellings (`::` from
   `quint verify`, `_` from a direct CLI run) and PIPELINE.md documents the
   transition-batch coverage and the ERROR-vs-HOLD rule.
+
+- Round-3 ladder base was stale (2026-12-06): Round3 was defined as
+  `Round2 and GuardSupport`, dropping Round2b's AlbumAggregateBound. The
+  ladder is cumulative (plan §3), so Round3 must be `Round2b and
+  GuardSupport`. Evidence: the t200-299 rung found a Round3-state with
+  album itemCount=4 / itemSize=8 and ZERO non-trashed members (so the
+  aggregate bound is violated, but Round3 without it admits the state);
+  a further add steps to itemCount=5 / itemSize=10, outside the album
+  Domains universe. With the Round2b base the pre-state is excluded.
+  Corrected; the t0-99/t100-199 HOLDs obtained with the stale base are
+  superseded and being re-run.
