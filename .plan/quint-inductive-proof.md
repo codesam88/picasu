@@ -259,6 +259,31 @@ analytic evidence where the checker cannot attribute. B3
 verification proceeds on feasible cells, with B4 (kind-split maps) as
 the resource-wall fix for the infeasible ones.
 
+### B4 landed (2026-12-06, commit f85d88f4)
+
+The payload table is split into two total maps over disjoint static key
+sets — `albumPayload` ({0} -> absent ∪ ALBUM_METARECORDS) and
+`mediaPayload` (1..PATHS+1 -> absent ∪ MEDIA_METARECORDS) — riding on
+Round 1's MetadataKeyCoherent (only id 0 is an album). merged.qnt keeps
+its single map; the differential projection composes the split maps.
+Value-set cost ~4.8× lower (album cross-product over 1 slot instead of 5).
+
+F6 found by the B4 differential: the F5 commit had replaced
+merged.qnt's UploadIndexed album delta wholesale, destroying the F3
+else-branch (unrowed new member adds it.len). Restored to the 3-way
+form; differential 2000/2000 identical.
+
+B4 payoff rung (state(0) initiation, t200-299, the cell that OOM'd
+three times): now produces a verdict in ~8 min — the 40 GB wall is
+cleared. But the verdict is a spurious VIOLATION: the counterexample
+state satisfies every Round2b conjunct (decoded field-wise; the one
+earlier flag was a decode-itf hardcode missing the F4 widening, fixed).
+The fold-skolem defect fires on the split encoding too — it is
+independent of the fold-built set's size and of single-map vs split-map
+(see fork issue #2 UPDATE-formula-evidence.md). Remaining trigger: the
+membership test against a fold-built (ApaFoldSet) value domain under
+the inductive check.
+
 Standing rules: `checker.timeout-smt` stays 0; Z3 thread reduction
 is one bounded experiment if an affordable rung OOMs;
 `no-deadlock` left alone; candidate pre-filtering via simulation
