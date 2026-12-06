@@ -273,21 +273,35 @@ merged.qnt's UploadIndexed album delta wholesale, destroying the F3
 else-branch (unrowed new member adds it.len). Restored to the 3-way
 form; differential 2000/2000 identical.
 
-B4 payoff rung (state(0) initiation, t200-299, the cell that OOM'd
-three times): now produces a verdict in ~8 min — the 40 GB wall is
-cleared. But the verdict is a spurious VIOLATION: the counterexample
+B4 payoff rung (state(0) initiation, t200-299): produces a verdict in
+~8 min. Attribution caveat: the same cell/config also produced a
+violation pre-split (2026-12-05T19:54, head e4de0d65), so B4 is NOT
+established as what made this cell feasible; the earlier OOMs were at
+head 555a59ba. The verdict is a spurious VIOLATION: the counterexample
 state satisfies every Round2b conjunct (decoded field-wise; the one
 earlier flag was a decode-itf hardcode missing the F4 widening, fixed).
-The fold-skolem defect fires on the split encoding too — it is
-independent of the fold-built set's size and of single-map vs split-map
-(see fork issue #2 UPDATE-formula-evidence.md). Remaining trigger: the
-membership test against a fold-built (ApaFoldSet) value domain under
-the inductive check.
+The fold-skolem defect fires on the split encoding too — the split
+changes key domains and the media membership domain (125->55 shapes),
+but ALBUM_METARECORDS is the same fold (~71 shapes, essentially
+unchanged) and the violation is on the album domain, so fold-set-size
+independence is NOT established; only that map/key-domain splitting is
+not a workaround (see fork issue #2 UPDATE-formula-evidence.md).
+Remaining trigger: the membership test against a fold-built (ApaFoldSet)
+value domain under the inductive check.
 
 Standing rules: `checker.timeout-smt` stays 0; Z3 thread reduction
 is one bounded experiment if an affordable rung OOMs;
 `no-deadlock` left alone; candidate pre-filtering via simulation
 (`quint run`), never TLC.
+
+Ledger reproducibility caveat (2026-12-06): `runs.tsv` pins each rung's
+scratch as `path@blob:<sha>@head`, but the scratch blobs are regenerated
+under `/tmp` and are not persisted in the repo, so a blob hash alone
+cannot be re-materialized after `/tmp` turnover. Two rungs at the same
+config with different blobs (2026-12-05T19:54 `13fbcb28…` vs
+2026-12-06T02:07 `b42dfcf6…`) could not be diffed. Persist the scratch
+(registry under `utils/quint/inductive/witnesses/` or the lane cache)
+when a rung's verdict is load-bearing, so the blob is checkable.
 
 ## 8. Layout, gates, shared state
 
