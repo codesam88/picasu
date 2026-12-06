@@ -277,8 +277,17 @@ is retired. User Shares surface in these places:
   level deeper via the repeatable route path. Granted tiles keep their real
   covers, titles and counts; ungranted intermediates stay non-target folders,
   never album links. The breadcrumb follows the URL, so every level is
-  deep-linkable. Revoking the last grant removes the entry and the drill-in
-  rows on the next fetch. Timelines never merge granted content.
+  deep-linkable. The drill-in and a granted album view reached from it share
+  one trail contract: it starts `My Albums / <sharer> / …`, a granted album
+  segment links to `/album/<id>`, an ungranted intermediate links to its
+  drill-in level, and a long trail folds its middle into one overflow marker
+  under the house shortening rule (pinned head, last three crumbs) so the
+  sharer is never collapsed away while another crumb remains visible. The
+  drill-in renders that trail inside the toolbar title area instead of a plain
+  page title, so the trail is the single place that locates the grantor and no
+  separate in-content breadcrumb row exists. Revoking the last grant removes
+  the entry and the drill-in rows on the next fetch. Timelines never merge
+  granted content.
 - **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
   plain per-entry tables with no collapsing groups. The User Shares tab lists
   the caller's outgoing grants (recipient, shared item, read-only access,

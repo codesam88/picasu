@@ -100,7 +100,7 @@ describe('GrantedAlbumTree', () => {
     expect(router.currentRoute.value.path).toBe('/my-albums/alice')
   })
 
-  it('navigates one level deeper from a folder tile and breadcrumbs back', async () => {
+  it('navigates one level deeper from a folder tile', async () => {
     const { router } = await mount()
 
     await page.getByTestId('granted-folder-archive').click()
@@ -108,20 +108,20 @@ describe('GrantedAlbumTree', () => {
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice/archive')
     await expect.element(page.getByTestId('virtual-root-album-holiday')).toBeVisible()
     await expect.element(page.getByTestId('virtual-root-album-vault')).not.toBeInTheDocument()
-
-    await page.getByTestId('granted-breadcrumb-alice').click()
-
-    await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice')
-    await expect.element(page.getByTestId('virtual-root-album-holiday')).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('virtual-root-album-vault')).toBeVisible()
   })
 
   it('opens a deep-linked folder level directly', async () => {
     await mount('/my-albums/alice/archive')
 
     await expect.element(page.getByTestId('virtual-root-album-holiday')).toBeVisible()
-    await expect.element(page.getByTestId('granted-breadcrumb-archive')).toBeVisible()
     await expect.element(page.getByTestId('virtual-root-album-vault')).not.toBeInTheDocument()
+  })
+
+  it('renders no in-content breadcrumb row', async () => {
+    await mount('/my-albums/alice/archive')
+
+    await expect.element(page.getByTestId('granted-breadcrumb')).not.toBeInTheDocument()
+    await expect.element(page.getByTestId('granted-breadcrumb-my-albums')).not.toBeInTheDocument()
   })
 
   it('uses identical square tile chrome for folders and granted albums', async () => {

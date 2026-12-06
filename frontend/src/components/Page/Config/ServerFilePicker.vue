@@ -40,7 +40,7 @@
 
                   <v-list density="compact" class="breadcrumb-menu">
                     <v-list-item
-                      v-for="crumb in hiddenBreadcrumbs"
+                      v-for="crumb in item.hidden"
                       :key="crumb.path"
                       :title="crumb.label"
                       :subtitle="crumb.path"
@@ -204,21 +204,16 @@ import { ref, computed, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import BaseModal from '@/components/Modal/BaseModal.vue'
 import { fetchFsCompletion } from '@/api/fs'
+import {
+  breadcrumbDisplayItems as buildBreadcrumbDisplayItems,
+  type BreadcrumbDisplayItem
+} from '@/script/utils/breadcrumbDisplay'
 import axios from 'axios'
 
 interface Breadcrumb {
   label: string
   path: string
 }
-
-type BreadcrumbDisplayItem =
-  | {
-      kind: 'crumb'
-      crumb: Breadcrumb
-    }
-  | {
-      kind: 'overflow'
-    }
 
 // --- Props & Emits ---
 const modelValue = defineModel<boolean>({ required: true })
@@ -273,28 +268,12 @@ const isAtRootPath = computed(() => {
   return currentPath.value === root || currentPath.value === normalized
 })
 
-const hiddenBreadcrumbs = computed<Breadcrumb[]>(() => {
-  if (breadcrumbs.value.length <= 5) return []
-  return breadcrumbs.value.slice(1, -3)
-})
-
-const breadcrumbDisplayItems = computed<BreadcrumbDisplayItem[]>(() => {
-  if (hiddenBreadcrumbs.value.length === 0) {
-    return breadcrumbs.value.map((crumb) => ({ kind: 'crumb' as const, crumb }))
-  }
-
-  const firstCrumb = breadcrumbs.value[0]
-  if (firstCrumb === undefined) return []
-
-  return [
-    { kind: 'crumb', crumb: firstCrumb },
-    { kind: 'overflow' },
-    ...breadcrumbs.value.slice(-3).map((crumb) => ({ kind: 'crumb' as const, crumb }))
-  ]
-})
+const breadcrumbDisplayItems = computed<BreadcrumbDisplayItem<Breadcrumb>[]>(() =>
+  buildBreadcrumbDisplayItems(breadcrumbs.value)
+)
 
 // Utilities
-const getBreadcrumbDisplayKey = (item: BreadcrumbDisplayItem, index: number) => {
+const getBreadcrumbDisplayKey = (item: BreadcrumbDisplayItem<Breadcrumb>, index: number) => {
   return item.kind === 'crumb' ? item.crumb.path : `overflow-${index}`
 }
 
