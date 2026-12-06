@@ -45,3 +45,20 @@ export function albumTileFallback(album: AlbumInfo): AlbumData {
 export function folderTileFallback(name: string): AlbumData {
   return emptyAlbumTile('', name)
 }
+
+const SYNTHETIC_TILE_INDEX_BASE = 10_000_000
+const SYNTHETIC_TILE_INDEX_RANGE = 1_000_000
+
+/**
+ * Stable grid slot for a tile that has no snapshot row. The offset keeps
+ * synthetic indices clear of snapshot indices; callers namespace their keys
+ * (`album:`, `folder:`, `grantor:`) so different tile kinds cannot share a
+ * slot within the one documented range.
+ */
+export function syntheticTileIndex(key: string): number {
+  let hash = 0
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0
+  }
+  return SYNTHETIC_TILE_INDEX_BASE + (hash % SYNTHETIC_TILE_INDEX_RANGE)
+}

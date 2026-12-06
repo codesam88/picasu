@@ -15,22 +15,67 @@
 
         <template v-if="route.meta.baseName === 'album'">
           <router-link :to="albumHomeLink.to" class="nav-title-link d-flex">
-            <v-card-title class="page-title">{{ albumHomeLink.title }}</v-card-title>
+            <v-card-title class="page-title" data-testid="page-title">{{
+              albumHomeLink.title
+            }}</v-card-title>
           </router-link>
-          <v-breadcrumbs v-if="breadcrumbs.length > 0" class="pa-0" density="compact">
-            <template v-for="crumb in breadcrumbs" :key="crumb.id">
+          <v-breadcrumbs v-if="breadcrumbItems.length > 0" class="pa-0" density="compact">
+            <template v-for="(item, index) in breadcrumbItems" :key="breadcrumbKey(item, index)">
               <v-breadcrumbs-divider class="mx-1">/</v-breadcrumbs-divider>
               <v-breadcrumbs-item
-                :to="{ name: 'album', params: { albumId: crumb.id } }"
-                class="text-body-1"
+                v-if="item.kind === 'crumb'"
+                :to="item.crumb.to"
+                :data-testid="item.crumb.testId"
+                class="text-body-1 text-truncate"
               >
-                {{ crumb.name }}
+                {{ item.crumb.label }}
+              </v-breadcrumbs-item>
+              <v-breadcrumbs-item
+                v-else
+                disabled
+                class="text-body-1"
+                data-testid="granted-breadcrumb-overflow"
+                :title="overflowTitle(item)"
+              >
+                …
               </v-breadcrumbs-item>
             </template>
           </v-breadcrumbs>
         </template>
+        <v-breadcrumbs
+          v-else-if="drillInTrail !== null"
+          class="pa-0"
+          density="compact"
+          data-testid="granted-breadcrumb"
+        >
+          <template
+            v-for="(item, index) in drillInBreadcrumbItems"
+            :key="breadcrumbKey(item, index)"
+          >
+            <v-breadcrumbs-divider v-if="index > 0" class="mx-1">/</v-breadcrumbs-divider>
+            <v-breadcrumbs-item
+              v-if="item.kind === 'crumb'"
+              :to="item.crumb.to"
+              :data-testid="item.crumb.testId"
+              class="text-body-1 text-truncate"
+            >
+              {{ item.crumb.label }}
+            </v-breadcrumbs-item>
+            <v-breadcrumbs-item
+              v-else
+              disabled
+              class="text-body-1"
+              data-testid="granted-breadcrumb-overflow"
+              :title="overflowTitle(item)"
+            >
+              …
+            </v-breadcrumbs-item>
+          </template>
+        </v-breadcrumbs>
         <router-link v-else :to="topLevelPath" class="nav-title-link d-flex">
-          <v-card-title class="page-title text-truncate">{{ pageTitle }}</v-card-title>
+          <v-card-title class="page-title text-truncate" data-testid="page-title">{{
+            pageTitle
+          }}</v-card-title>
         </router-link>
 
         <v-card elevation="0" class="search-card">
@@ -91,7 +136,7 @@
 
 <script setup lang="ts">
 import { computed, inject, Ref, ref, watchEffect } from 'vue'
-import { LocationQueryValue, useRoute, useRouter } from 'vue-router'
+import { LocationQueryValue, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useCollectionStore } from '@/store/collectionStore'
 import { useFilterStore } from '@/store/filterStore'
 import { useUploadStore } from '@/store/uploadStore'
@@ -102,6 +147,14 @@ import EditBar from '@/components/NavBar/EditBar.vue'
 import GalleryBarTemplate from '@/components/NavBar/GalleryBars/GalleryBarTemplate.vue'
 import { leaveView } from '@utils/leaveView'
 import { performLogout } from '@utils/logout'
+import { grantedSubPath } from '@/script/utils/userShareGroups'
+import { drillInSharer, drillInSubPath } from '@/script/utils/drillInSharer'
+import { buildGrantorBreadcrumbs } from '@/script/utils/grantorBreadcrumb'
+import {
+  breadcrumbDisplayItems,
+  type BreadcrumbDisplayItem
+} from '@/script/utils/breadcrumbDisplay'
+import type { AlbumInfo } from '@type/types'
 
 const showNavPanel = inject('showNavPanel')
 
@@ -116,40 +169,113 @@ const searchQuery: Ref<LocationQueryValue | LocationQueryValue[] | undefined> = 
 const loading = ref(false)
 
 interface Breadcrumb {
-  name: string
-  id: string
+  label: string
+  to: RouteLocationRaw
+  testId?: string
 }
 
-const breadcrumbs = computed<Breadcrumb[]>(() => {
-  if (route.meta.baseName !== 'album') return []
+interface BreadcrumbTrail {
+  crumbs: Breadcrumb[]
+  /** A grantor trail pins the leading two crumbs while shortening. */
+  granted: boolean
+}
+
+/**
+ * A granted album reached from a grantor root renders the uniform grantor
+ * trail (`My Albums / <username> / <path...>`), derived from the row's
+ * grantedBy marker and owner-relative dirPath. Ungranted intermediates link to
+ * their drill-in level; granted album segments link to their album view.
+ */
+const grantedAlbumBreadcrumbs = (info: AlbumInfo): Breadcrumb[] | null => {
+  const sharer = info.grantedBy
+  if (sharer === undefined || sharer === null || sharer === '') return null
+  const subPath = grantedSubPath(info)
+  if (subPath === null) return null
+
+  return buildGrantorBreadcrumbs({
+    sharer,
+    subPath,
+    albums: albumStore.albums.values(),
+    query: route.query,
+    album: info
+  }).map((crumb) => ({
+    label: crumb.label,
+    to: crumb.to,
+    testId: crumb.testId
+  }))
+}
+
+const breadcrumbTrail = computed<BreadcrumbTrail>(() => {
+  if (route.meta.baseName !== 'album') return { crumbs: [], granted: false }
 
   const albumId = route.params.albumId
-  if (typeof albumId !== 'string') return []
+  if (typeof albumId !== 'string') return { crumbs: [], granted: false }
+
+  const info = albumStore.albums.get(albumId)
+  const grantorTrail = info === undefined ? null : grantedAlbumBreadcrumbs(info)
+  if (grantorTrail !== null) return { crumbs: grantorTrail, granted: true }
 
   const currentUserId = useSessionStore('mainId').profile?.userId ?? null
   const trail: Breadcrumb[] = []
   let currentId: string | null = albumId
 
   while (currentId !== null) {
-    const info = albumStore.albums.get(currentId)
-    if (!info) break
+    const row = albumStore.albums.get(currentId)
+    if (!row) break
     // The caller's own personal root renders as "My Albums", matching the
     // picker and the My Albums view, instead of the raw username.
     const isOwnRoot =
-      info.root === 'personal' &&
-      (info.parentAlbumId ?? null) === null &&
-      info.owner !== null &&
-      info.owner === currentUserId
-    trail.unshift({ name: isOwnRoot ? 'My Albums' : info.displayName, id: currentId })
-    currentId = info.parentAlbumId ?? null
+      row.root === 'personal' &&
+      (row.parentAlbumId ?? null) === null &&
+      row.owner !== null &&
+      row.owner === currentUserId
+    trail.unshift({
+      label: isOwnRoot ? 'My Albums' : row.displayName,
+      to: { name: 'album', params: { albumId: currentId } }
+    })
+    currentId = row.parentAlbumId ?? null
   }
 
-  if (trail.length > 4) {
-    return trail.slice(trail.length - 4)
-  }
+  // Own and global albums keep their existing shortened trail.
+  if (trail.length > 4) return { crumbs: trail.slice(trail.length - 4), granted: false }
 
-  return trail
+  return { crumbs: trail, granted: false }
 })
+
+const breadcrumbItems = computed<BreadcrumbDisplayItem<Breadcrumb>[]>(() => {
+  const { crumbs, granted } = breadcrumbTrail.value
+  if (!granted) return crumbs.map((crumb) => ({ kind: 'crumb' as const, crumb }))
+  return breadcrumbDisplayItems(crumbs, { head: 2 })
+})
+
+/**
+ * The sharer drill-in has no album of its own, so the toolbar renders the
+ * grantor trail in place of a plain page title. It is derived from the route
+ * and the already-authorized granted rows, with the same targets and collapse
+ * rule as the album-view trail.
+ */
+const drillInTrail = computed<Breadcrumb[] | null>(() => {
+  const sharer = drillInSharer(route)
+  if (sharer === null) return null
+  return buildGrantorBreadcrumbs({
+    sharer,
+    subPath: drillInSubPath(route),
+    albums: albumStore.albums.values(),
+    query: route.query
+  }).map((crumb) => ({ label: crumb.label, to: crumb.to, testId: crumb.testId }))
+})
+
+const drillInBreadcrumbItems = computed<BreadcrumbDisplayItem<Breadcrumb>[]>(() =>
+  breadcrumbDisplayItems(drillInTrail.value ?? [], { head: 2 })
+)
+
+const breadcrumbKey = (item: BreadcrumbDisplayItem<Breadcrumb>, index: number): string =>
+  item.kind === 'crumb'
+    ? (item.crumb.testId ?? `${item.crumb.label}-${index}`)
+    : `overflow-${index}`
+
+const overflowTitle = (item: BreadcrumbDisplayItem<Breadcrumb>): string =>
+  item.kind === 'overflow' ? item.hidden.map((crumb) => crumb.label).join(' / ') : ''
 
 // The album detail view lives under either home: lead back to the owning
 // root listing (My Albums for personal albums, Albums for global ones).
@@ -192,10 +318,6 @@ const pageTitle = computed(() => {
     if (typeof albumId !== 'string') return 'Album'
     const info = albumStore.albums.get(albumId)
     return info?.displayName ?? 'Album'
-  }
-  const sharer = route.params.sharer
-  if (baseName === 'my-albums' && typeof sharer === 'string' && sharer !== '') {
-    return sharer
   }
   return baseTitleMap[baseName] ?? baseName
 })
@@ -255,6 +377,13 @@ const collectionStore = useCollectionStore('mainId')
 
 .v-breadcrumbs-item:not(.v-breadcrumbs-item--disabled) {
   cursor: pointer;
+}
+
+.v-breadcrumbs-item {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .v-breadcrumbs-item:not(.v-breadcrumbs-item--disabled):hover {

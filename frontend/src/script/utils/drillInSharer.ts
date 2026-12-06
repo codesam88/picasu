@@ -1,4 +1,8 @@
-import type { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
+import type {
+  LocationQueryRaw,
+  RouteLocationNormalizedLoadedGeneric,
+  RouteLocationRaw
+} from 'vue-router'
 
 /**
  * Sharer named by the My Albums drill-in route, or `null` for every other
@@ -21,4 +25,19 @@ export function drillInSubPath(route: RouteLocationNormalizedLoadedGeneric): str
   const value = route.params.subPath
   const segments = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
   return segments.filter((segment) => typeof segment === 'string' && segment !== '').join('/')
+}
+
+/**
+ * Route for a drill-in level: `''` targets the sharer root, any other value
+ * the repeatable `subPath` segments. Shared by the toolbar trail, the tree
+ * tiles and the grantor breadcrumbs so every level links identically.
+ */
+export function drillInLocation(
+  sharer: string,
+  subPath: string,
+  query: LocationQueryRaw
+): RouteLocationRaw {
+  const segments = subPath.split('/').filter((segment) => segment !== '')
+  const params = segments.length === 0 ? { sharer } : { sharer, subPath: segments }
+  return { name: 'myAlbumsSharer', params, query }
 }
