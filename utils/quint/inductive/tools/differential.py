@@ -21,6 +21,12 @@ GEN_LIMIT)` and the intake set is compared as the image of that projection (two
 source items whose tokens straddle the bound coalesce, as they do in the core's
 `Set[IntakeItem]`).
 
+The core also splits the metadata table by slot kind: `albumPayload` holds the
+album row at id 0 and `mediaPayload` the media rows at `1..PATHS.size()+1`,
+while the source model keeps one `metadataPayload` map over the whole id range.
+The projection composes the two core maps back into the single view, so the
+comparison is against the source model's representation.
+
 Saturation also changes the *model's* behavior (extra work, coalesced intake
 items, a different enabled set), and the simulator draws all samples of one
 invocation from a shared seed stream, so a saturated sample shifts every later
@@ -155,6 +161,11 @@ STATE_VARS = (
     "leasedPaths",
     "unprocessable",
 )
+# The core represents the metadata table as two maps over disjoint key sets
+# (the album slot at 0 and the media slots at 1..PATHS.size()+1); the source
+# model keeps one map over the whole id range.  The projection composes the
+# split into the source model's view.
+CORE_METADATA_VARS = ("albumPayload", "mediaPayload")
 PHASE_VARS = ("phase", "scannedRoots", "faults")
 
 
@@ -226,9 +237,12 @@ class Projection:
         self.step = step
         self.epoch_cap = epoch_cap
         vars_ = {k: decode(v) for k, v in state_vars(state).items()}
-        required = STATE_VARS + (
-            PHASE_VARS if mode == "completion" else ()
-        )
+        split_metadata = side == "core"
+        required = tuple(
+            v for v in STATE_VARS if v != "metadataPayload"
+        ) + (CORE_METADATA_VARS if split_metadata else ("metadataPayload",))
+        if mode == "completion":
+            required += PHASE_VARS
         missing = [v for v in required if v not in vars_]
         if missing:
             raise HarnessError(
@@ -239,7 +253,14 @@ class Projection:
         self.generations = vars_["generations"]
         self.asset_by_id = vars_["assetById"]
         self.asset_by_path = vars_["assetByPath"]
-        self.metadata = vars_["metadataPayload"]
+        if split_metadata:
+            # Compose the kind-split maps back into the single metadata view:
+            # id 0 is the album slot, every other id is a media row.
+            album = vars_["albumPayload"]
+            self.metadata = dict(vars_["mediaPayload"])
+            self.metadata[0] = album[0]
+        else:
+            self.metadata = vars_["metadataPayload"]
         self.thumb = vars_["thumbPresent"]
         self.dupe = vars_["dupeIndex"]
         self.intake = vars_["intake"]

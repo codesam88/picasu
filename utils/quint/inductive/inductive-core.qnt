@@ -103,6 +103,11 @@ module pipeline_merged {
   // (tasks/queue/intake.rs:63-76; WatcherRemove enqueues (None, None)).
   pure val ABSENT = -1
 
+  // Media metadata rows are keyed by the path-row ids 1..PATHS.size()+1. Id 0
+  // is the album slot and lives in albumPayload; the two key sets are
+  // disjoint, so each map's value domain is the shapes its slot can hold.
+  pure val MEDIA_IDS: Set[int] = 1.to(PATHS.size() + 1)
+
   // files maps to the filesystem under the data roots (media bytes + sidecar bytes).
   var files: str -> FileState
   // generations maps to tasks/path_epoch.rs GENERATIONS via next_generation/current_generation.
@@ -138,8 +143,13 @@ module pipeline_merged {
   var assetByPath: str -> int
   // dupeIndex maps to storage/asset_store.rs DUPE_INDEX (aspect (g), hash-keyed).
   var dupeIndex: int -> Set[int]
-  // metadataPayload maps to storage/asset_store.rs METADATA_TABLE (aspects (f)+(i)).
-  var metadataPayload: int -> MetadataRecord
+  // albumPayload maps the album slot (id 0) to storage/asset_store.rs
+  // METADATA_TABLE (aspects (f)+(i)). Only id 0 ever carries kind "album", so
+  // the album row's value shapes are separate from the media rows'.
+  var albumPayload: int -> MetadataRecord
+  // mediaPayload maps the path-row ids 1..PATHS.size()+1 to their
+  // METADATA_TABLE rows (aspects (f)+(i)).
+  var mediaPayload: int -> MetadataRecord
   // thumbPresent maps to the thumbnail store paths (aspect (c), content-hash keyed).
   var thumbPresent: int -> bool
       // sweepPending is the job-local stage between the walk and the sweep in tasks/actor/album_index.rs; the backend keeps no persistent flag.
@@ -222,9 +232,9 @@ module pipeline_merged {
     hasShareList: false
   }
 
-  // Absent-row sentinel for the total-map redesign (metadataPayload: IDS -> MetadataRecord).
-  // Shape mirrors initialAlbumMetadataRecord with kind "absent"; reused for every
-  // unwritten id slot and for removal wipes.
+  // Absent-row sentinel for the total-map redesign (albumPayload/mediaPayload:
+  // int -> MetadataRecord). Shape mirrors initialAlbumMetadataRecord with kind
+  // "absent"; reused for every unwritten id slot and for removal wipes.
   pure def absentMetadataRecord: MetadataRecord = {
     kind: "absent",
     assetHash: 0,
@@ -237,6 +247,12 @@ module pipeline_merged {
     hasShareList: false
   }
 
+  // Composed view of the split metadata table: id 0 is the album slot, every
+  // other id is a media row. Derived predicates read through this view, so
+  // their meaning does not depend on the split.
+  def payloadRow(id: int): MetadataRecord =
+    if (id == 0) albumPayload.get(0) else mediaPayload.get(id)
+
   // @scope SCOPE-1: initial converged state; runs diverge from here.
   action init: bool = all {
     files' = PATHS.mapBy(p => initialFile(p)),
@@ -245,7 +261,8 @@ module pipeline_merged {
     assetById' = PATHS.fold(0.to(PATHS.size() + 1).mapBy(id => if (id == 0) initialAlbumAssetRecord else absentAssetRecord), (acc, p) => acc.put(initialId(p), initialAssetRecord(p))),
     assetByPath' = PATHS.mapBy(p => initialId(p)),
     dupeIndex' = HASHES.mapBy(h => PATHS.filter(p => initialFile(p).assetHash == h).map(p => initialId(p))),
-    metadataPayload' = PATHS.fold(0.to(PATHS.size() + 1).mapBy(id => if (id == 0) initialAlbumMetadataRecord else absentMetadataRecord), (acc, p) => acc.put(initialId(p), initialMetadataRecord(p))),
+    albumPayload' = Set(0).mapBy(_ => initialAlbumMetadataRecord),
+    mediaPayload' = PATHS.fold(MEDIA_IDS.mapBy(_ => absentMetadataRecord), (acc, p) => acc.put(initialId(p), initialMetadataRecord(p))),
     thumbPresent' = HASHES.mapBy(h => h == 0),
 
     sweepPending' = ROOTS.mapBy(_ => false),
@@ -336,11 +353,11 @@ module pipeline_merged {
     (ii.generation == generations.get(ii.path)) or
     (intake.exists(jj => (jj.path == ii.path) and (jj.generation > ii.generation))) or
     ((files.get(ii.path).present) and ((assetByPath.get(ii.path) != 0)) and
-     ((metadataPayload.get(assetByPath.get(ii.path)).kind != "absent") and
-     (metadataPayload.get(assetByPath.get(ii.path)).assetHash == files.get(ii.path).assetHash) and
-     (metadataPayload.get(assetByPath.get(ii.path)).modified == files.get(ii.path).mtime) and
-     (metadataPayload.get(assetByPath.get(ii.path)).fileSize == files.get(ii.path).len) and
-     (metadataPayload.get(assetByPath.get(ii.path)).sidecar == files.get(ii.path).sidecar))) or
+     ((mediaPayload.get(assetByPath.get(ii.path)).kind != "absent") and
+     (mediaPayload.get(assetByPath.get(ii.path)).assetHash == files.get(ii.path).assetHash) and
+     (mediaPayload.get(assetByPath.get(ii.path)).modified == files.get(ii.path).mtime) and
+     (mediaPayload.get(assetByPath.get(ii.path)).fileSize == files.get(ii.path).len) and
+     (mediaPayload.get(assetByPath.get(ii.path)).sidecar == files.get(ii.path).sidecar))) or
     ((not(files.get(ii.path).present)) and (not((assetByPath.get(ii.path) != 0))))
     )
   )
@@ -353,7 +370,7 @@ module pipeline_merged {
     p.in(unprocessable) or
     if (files.get(p).present) {
       if ((assetByPath.get(p) != 0)) {
-        ((metadataPayload.get(assetByPath.get(p)).kind != "absent") and metadataPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and metadataPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and metadataPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and metadataPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar) or
+        ((mediaPayload.get(assetByPath.get(p)).kind != "absent") and mediaPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and mediaPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and mediaPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and mediaPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar) or
         intake.exists(i => i.path == p)
       } else {
         intake.exists(i => i.path == p)
@@ -387,12 +404,12 @@ module pipeline_merged {
       (assetById.get(assetByPath.get(p)).kind != "absent") and
       assetById.get(assetByPath.get(p)).path == p and
       assetById.get(assetByPath.get(p)).contentHash == files.get(p).assetHash and
-      (metadataPayload.get(assetByPath.get(p)).kind != "absent") and
-      metadataPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and
-      metadataPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and
-      metadataPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and
-      metadataPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar and
-      metadataPayload.get(assetByPath.get(p)).converged and
+      (payloadRow(assetByPath.get(p)).kind != "absent") and
+      payloadRow(assetByPath.get(p)).assetHash == files.get(p).assetHash and
+      payloadRow(assetByPath.get(p)).modified == files.get(p).mtime and
+      payloadRow(assetByPath.get(p)).fileSize == files.get(p).len and
+      payloadRow(assetByPath.get(p)).sidecar == files.get(p).sidecar and
+      payloadRow(assetByPath.get(p)).converged and
       (assetById.get(assetByPath.get(p)).contentHash < 0 or
         (thumbPresent.get(assetById.get(assetByPath.get(p)).contentHash)))
     ))
@@ -441,11 +458,11 @@ module pipeline_merged {
   val rows = PATHS.filter(p => assetByPath.get(p) != 0).mapBy(p =>
     {
       assetId: assetByPath.get(p),
-      assetHash: if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).assetHash } else { if ((assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).contentHash } else { 0 } },
-      modified: if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).modified } else { 0 },
-      fileSize: if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 },
-      sidecar: if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).sidecar } else { 0 },
-      converged: if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).converged } else { false },
+      assetHash: if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).assetHash } else { if ((assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).contentHash } else { 0 } },
+      modified: if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).modified } else { 0 },
+      fileSize: if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 },
+      sidecar: if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).sidecar } else { 0 },
+      converged: if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).converged } else { false },
       thumb: ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).contentHash >= 0 and thumbPresent.get(assetById.get(assetByPath.get(p)).contentHash))
     }
   )
@@ -497,33 +514,38 @@ module pipeline_merged {
   // @requires REQ-17
   def retractedAlbumSize(ids: Set[int]): int =
     retractedAlbumMembers(ids).fold(0, (acc, id) =>
-      acc + (if ((metadataPayload.get(id).kind != "absent")) { metadataPayload.get(id).fileSize } else { 0 })
+      acc + (if ((mediaPayload.get(id).kind != "absent")) { mediaPayload.get(id).fileSize } else { 0 })
     )
 
   // The displaced records and payloads leave their tables. Displaced ids are
   // present records (displacedBy admits only those), so the album delta reads
-  // their payload exactly as ApiRemove does.
+  // their payload exactly as ApiRemove does. Retracted ids are path-row ids,
+  // so they can only leave the media map.
   // @requires REQ-17
   def recordsAfterRetraction(ids: Set[int]): int -> AssetRecord =
     0.to(PATHS.size() + 1).mapBy(id => if (id.in(ids)) { absentAssetRecord } else { assetById.get(id) })
 
   // @requires REQ-17
-  def payloadAfterRetraction(ids: Set[int]): int -> MetadataRecord =
-    if ((metadataPayload.get(0).kind != "absent")) {
-      0.to(PATHS.size() + 1).mapBy(id => if (id.in(ids)) { absentMetadataRecord } else { metadataPayload.get(id) }).put(0, {
-        kind: metadataPayload.get(0).kind,
-        assetHash: metadataPayload.get(0).assetHash,
-        modified: metadataPayload.get(0).modified,
-        fileSize: metadataPayload.get(0).fileSize,
-        sidecar: metadataPayload.get(0).sidecar,
-        converged: metadataPayload.get(0).converged,
-        itemCount: if (metadataPayload.get(0).itemCount - retractedAlbumMembers(ids).size() < 0) 0 else (metadataPayload.get(0).itemCount - retractedAlbumMembers(ids).size()),
-        itemSize: if (metadataPayload.get(0).itemSize - retractedAlbumSize(ids) < 0) 0 else (metadataPayload.get(0).itemSize - retractedAlbumSize(ids)),
-        hasShareList: metadataPayload.get(0).hasShareList
+  def albumPayloadAfterRetraction(ids: Set[int]): int -> MetadataRecord =
+    if ((albumPayload.get(0).kind != "absent")) {
+      albumPayload.put(0, {
+        kind: albumPayload.get(0).kind,
+        assetHash: albumPayload.get(0).assetHash,
+        modified: albumPayload.get(0).modified,
+        fileSize: albumPayload.get(0).fileSize,
+        sidecar: albumPayload.get(0).sidecar,
+        converged: albumPayload.get(0).converged,
+        itemCount: if (albumPayload.get(0).itemCount - retractedAlbumMembers(ids).size() < 0) 0 else (albumPayload.get(0).itemCount - retractedAlbumMembers(ids).size()),
+        itemSize: if (albumPayload.get(0).itemSize - retractedAlbumSize(ids) < 0) 0 else (albumPayload.get(0).itemSize - retractedAlbumSize(ids)),
+        hasShareList: albumPayload.get(0).hasShareList
       })
     } else {
-      0.to(PATHS.size() + 1).mapBy(id => if (id.in(ids)) { absentMetadataRecord } else { metadataPayload.get(id) })
+      albumPayload
     }
+
+  // @requires REQ-17
+  def mediaPayloadAfterRetraction(ids: Set[int]): int -> MetadataRecord =
+    MEDIA_IDS.mapBy(id => if (id.in(ids)) { absentMetadataRecord } else { mediaPayload.get(id) })
 
   // The displaced ids leave their content-hash group; an emptied bucket stays
   // keyed, as in ApiRemove. Thumbnail bytes are not this path's to delete:
@@ -567,7 +589,7 @@ module pipeline_merged {
       files' = files.set(p, { present: true, assetHash: cv, mtime: mt, len: ln, sidecar: sc }),
       generations' = generations,
       intake' = intake,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -581,7 +603,7 @@ module pipeline_merged {
     files' = files.set(p, { present: false, assetHash: 0, mtime: 0, len: 0, sidecar: 0 }),
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -605,7 +627,7 @@ module pipeline_merged {
         { path: p, generation: satSucc(generations.get(p)), kind: "remove", mtime: ABSENT, len: ABSENT },
         { path: q, generation: satSucc(generations.get(q)), kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len }
       )),
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -642,7 +664,8 @@ module pipeline_merged {
       }
     ),
     dupeIndex' = dupeIndexAfterRetraction(displacedByDirMove),
-    metadataPayload' = payloadAfterRetraction(displacedByDirMove),
+    albumPayload' = albumPayloadAfterRetraction(displacedByDirMove),
+    mediaPayload' = mediaPayloadAfterRetraction(displacedByDirMove),
     thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
@@ -660,7 +683,7 @@ module pipeline_merged {
       files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: sc }),
       generations' = generations.set(p, satSucc(generations.get(p))),
       intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -678,7 +701,7 @@ module pipeline_merged {
       files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: sc }),
       generations' = generations.set(p, satSucc(generations.get(p))),
       intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -695,7 +718,7 @@ module pipeline_merged {
       files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: 0 }),
       generations' = generations.set(p, satSucc(generations.get(p))),
       intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -713,7 +736,7 @@ module pipeline_merged {
       files' = files.set(p, { present: true, assetHash: cv, mtime: mt, len: ln, sidecar: files.get(p).sidecar }),
       generations' = generations,
       intake' = intake,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
       sweepBatch' = sweepBatch,
@@ -728,7 +751,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     sweepBatch' = sweepBatch,
     leasedPaths' = leasedPaths,
@@ -742,7 +765,7 @@ module pipeline_merged {
     files' = files.set(p, { present: true, assetHash: rows.get(p).assetHash, mtime: rows.get(p).modified, len: rows.get(p).fileSize, sidecar: rows.get(p).sidecar }),
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -757,7 +780,7 @@ module pipeline_merged {
     leasedPaths' = Set(),
     files' = files,
     generations' = generations,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
   }
@@ -769,7 +792,7 @@ module pipeline_merged {
     assetById' = assetById,
     assetByPath' = assetByPath,
     dupeIndex' = dupeIndex,
-    metadataPayload' = metadataPayload,
+    albumPayload' = albumPayload, mediaPayload' = mediaPayload,
     files' = files,
     generations' = generations,
     intake' = intake,
@@ -785,7 +808,8 @@ module pipeline_merged {
     assetById' = 0.to(PATHS.size() + 1).mapBy(id => absentAssetRecord),
     assetByPath' = PATHS.mapBy(p => 0),
     dupeIndex' = HASHES.mapBy(h => Set()),
-    metadataPayload' = 0.to(PATHS.size() + 1).mapBy(id => absentMetadataRecord),
+    albumPayload' = Set(0).mapBy(_ => absentMetadataRecord),
+    mediaPayload' = MEDIA_IDS.mapBy(_ => absentMetadataRecord),
     thumbPresent' = HASHES.mapBy(h => false),
 
     generations' = PATHS.mapBy(_ => 0),
@@ -808,7 +832,7 @@ module pipeline_merged {
     // METADATA_TABLE and skips an asset that does not compose, so a torn path
     // row (N5) cannot apply an edit.
     (assetById.get(assetByPath.get(p)).kind != "absent"),
-    (metadataPayload.get(assetByPath.get(p)).kind != "absent"),
+    (mediaPayload.get(assetByPath.get(p)).kind != "absent"),
     files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: 1 }),
     generations' = generations.set(p, satSucc(generations.get(p))),
     // The edit stores only the composed payload's user fields: sidecar_edit.rs::
@@ -817,10 +841,11 @@ module pipeline_merged {
     // content hash, mtime or size. The file snapshot lives in ASSET_BY_ID and
     // is not rewritten, so the edit keeps assetHash/modified/fileSize as
     // stored and cannot heal a stale snapshot without a reindex.
-    metadataPayload' = metadataPayload.put(assetByPath.get(p), { kind: metadataPayload.get(assetByPath.get(p)).kind, assetHash: metadataPayload.get(assetByPath.get(p)).assetHash, modified: metadataPayload.get(assetByPath.get(p)).modified, fileSize: metadataPayload.get(assetByPath.get(p)).fileSize, sidecar: 1, converged: true, itemCount: metadataPayload.get(assetByPath.get(p)).itemCount, itemSize: metadataPayload.get(assetByPath.get(p)).itemSize, hasShareList: metadataPayload.get(assetByPath.get(p)).hasShareList }),
+    mediaPayload' = mediaPayload.put(assetByPath.get(p), { kind: mediaPayload.get(assetByPath.get(p)).kind, assetHash: mediaPayload.get(assetByPath.get(p)).assetHash, modified: mediaPayload.get(assetByPath.get(p)).modified, fileSize: mediaPayload.get(assetByPath.get(p)).fileSize, sidecar: 1, converged: true, itemCount: mediaPayload.get(assetByPath.get(p)).itemCount, itemSize: mediaPayload.get(assetByPath.get(p)).itemSize, hasShareList: mediaPayload.get(assetByPath.get(p)).hasShareList }),
     assetById' = assetById,
     assetByPath' = assetByPath,
     dupeIndex' = dupeIndex,
+    albumPayload' = albumPayload,
     thumbPresent' = thumbPresent,
     intake' = intake,
     sweepPending' = sweepPending,
@@ -837,7 +862,7 @@ module pipeline_merged {
     rows.keys().contains(p),
     files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: if (files.get(p).sidecar == 1) 2 else 1 }),
     generations' = generations.set(p, satSucc(generations.get(p))),
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     intake' = intake,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
@@ -862,11 +887,12 @@ module pipeline_merged {
     // rotate_image resolves the composed record and answers 404 when either
     // table row is gone, so a torn path row (N5) cannot finish a rotation.
     (assetById.get(assetByPath.get(p)).kind != "absent"),
-    (metadataPayload.get(assetByPath.get(p)).kind != "absent"),
-    metadataPayload' = metadataPayload.put(assetByPath.get(p), { kind: metadataPayload.get(assetByPath.get(p)).kind, assetHash: files.get(p).assetHash, modified: files.get(p).mtime, fileSize: files.get(p).len, sidecar: files.get(p).sidecar, converged: true, itemCount: metadataPayload.get(assetByPath.get(p)).itemCount, itemSize: metadataPayload.get(assetByPath.get(p)).itemSize, hasShareList: metadataPayload.get(assetByPath.get(p)).hasShareList }),
+    (mediaPayload.get(assetByPath.get(p)).kind != "absent"),
+    mediaPayload' = mediaPayload.put(assetByPath.get(p), { kind: mediaPayload.get(assetByPath.get(p)).kind, assetHash: files.get(p).assetHash, modified: files.get(p).mtime, fileSize: files.get(p).len, sidecar: files.get(p).sidecar, converged: true, itemCount: mediaPayload.get(assetByPath.get(p)).itemCount, itemSize: mediaPayload.get(assetByPath.get(p)).itemSize, hasShareList: mediaPayload.get(assetByPath.get(p)).hasShareList }),
     assetById' = assetById,
     assetByPath' = assetByPath,
     dupeIndex' = dupeIndex,
+    albumPayload' = albumPayload,
     thumbPresent' = thumbPresent,
     files' = files,
     generations' = generations,
@@ -888,7 +914,7 @@ module pipeline_merged {
       files' = files.set(p, { present: true, assetHash: cv, mtime: mt, len: ln, sidecar: sc }),
       generations' = generations.set(p, satSucc(generations.get(p))),
       intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "watcher", mtime: mt, len: ln })),
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -910,17 +936,17 @@ module pipeline_merged {
     // is gone, so a path row without its record (N5) cannot be deleted.
     (assetById.get(assetByPath.get(p)).kind != "absent"),
     // Album-liveness re-check: apply_album_delta no-ops without the album row.
-    (metadataPayload.get(0).kind != "absent"),
+    (albumPayload.get(0).kind != "absent"),
     files' = files.set(p, { present: false, assetHash: 0, mtime: 0, len: 0, sidecar: 0 }),
     generations' = generations,
     intake' = intake,
     assetById' = assetById.put(assetByPath.get(p), absentAssetRecord),
     assetByPath' = assetByPath.put(p, 0),
-    metadataPayload' = metadataPayload.put(assetByPath.get(p), absentMetadataRecord)
-      .put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged,
-        itemCount: if (metadataPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 })),
-        itemSize: if (metadataPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 })),
-        hasShareList: metadataPayload.get(0).hasShareList }),
+    mediaPayload' = mediaPayload.put(assetByPath.get(p), absentMetadataRecord),
+    albumPayload' = albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged,
+        itemCount: if (albumPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 }) < 0) 0 else (albumPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 })),
+        itemSize: if (albumPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 }) < 0) 0 else (albumPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 })),
+        hasShareList: albumPayload.get(0).hasShareList }),
     dupeIndex' = if (assetById.get(assetByPath.get(p)).contentHash >= 0 and (assetById.get(assetByPath.get(p)).contentHash).in(HASHES)) { dupeIndex.put(assetById.get(assetByPath.get(p)).contentHash, dupeIndex.get(assetById.get(assetByPath.get(p)).contentHash).exclude(Set(assetByPath.get(p)))) } else { dupeIndex },
     thumbPresent' = if (assetById.get(assetByPath.get(p)).contentHash >= 0 and (assetById.get(assetByPath.get(p)).contentHash).in(HASHES)) { thumbPresent.put(assetById.get(assetByPath.get(p)).contentHash, dupeIndex.get(assetById.get(assetByPath.get(p)).contentHash).exclude(Set(assetByPath.get(p))).size() > 0) } else { thumbPresent },
     sweepPending' = sweepPending,
@@ -947,7 +973,8 @@ module pipeline_merged {
     intake' = intake,
     assetById' = recordsAfterRetraction(displacedBy(q, assetByPath.get(p))).put(assetByPath.get(p), { assetId: assetByPath.get(p), kind: assetById.get(assetByPath.get(p)).kind, path: q, contentHash: assetById.get(assetByPath.get(p)).contentHash, albumId: assetById.get(assetByPath.get(p)).albumId, isTrashed: assetById.get(assetByPath.get(p)).isTrashed }),
     assetByPath' = assetByPath.put(p, 0).put(q, assetByPath.get(p)),
-    metadataPayload' = payloadAfterRetraction(displacedBy(q, assetByPath.get(p))),
+    albumPayload' = albumPayloadAfterRetraction(displacedBy(q, assetByPath.get(p))),
+    mediaPayload' = mediaPayloadAfterRetraction(displacedBy(q, assetByPath.get(p))),
     dupeIndex' = dupeIndexAfterRetraction(displacedBy(q, assetByPath.get(p))),
     thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
@@ -985,7 +1012,8 @@ module pipeline_merged {
       }
     ),
     dupeIndex' = dupeIndexAfterRetraction(displacedByDirMove),
-    metadataPayload' = payloadAfterRetraction(displacedByDirMove),
+    albumPayload' = albumPayloadAfterRetraction(displacedByDirMove),
+    mediaPayload' = mediaPayloadAfterRetraction(displacedByDirMove),
     thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
@@ -1002,7 +1030,7 @@ module pipeline_merged {
     generations' = generations.set(p, satSucc(generations.get(p))),
     intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "scan", mtime: files.get(p).mtime, len: files.get(p).len })),
     files' = files,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1016,7 +1044,7 @@ module pipeline_merged {
     generations' = generations.set(p, satSucc(generations.get(p))),
     intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "watcher", mtime: files.get(p).mtime, len: files.get(p).len })),
     files' = files,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1030,7 +1058,7 @@ module pipeline_merged {
     generations' = generations.set(p, satSucc(generations.get(p))),
     intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "remove", mtime: ABSENT, len: ABSENT })),
     files' = files,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1066,24 +1094,25 @@ module pipeline_merged {
           albumId: if ((assetByPath.get(it.path) != 0) and (assetById.get(assetByPath.get(it.path)).kind != "absent")) { assetById.get(assetByPath.get(it.path)).albumId } else { 0 },
           isTrashed: if ((assetByPath.get(it.path) != 0) and (assetById.get(assetByPath.get(it.path)).kind != "absent")) { assetById.get(assetByPath.get(it.path)).isTrashed } else { false } }),
       assetByPath' = assetByPath.put(it.path, if ((assetByPath.get(it.path) != 0)) { assetByPath.get(it.path) } else { nextFreeId }),
-      metadataPayload' = metadataPayload.put(
+      mediaPayload' = mediaPayload.put(
         if ((assetByPath.get(it.path) != 0)) { assetByPath.get(it.path) } else { nextFreeId },
-        { kind: if ((assetByPath.get(it.path) != 0) and (metadataPayload.get(assetByPath.get(it.path)).kind != "absent")) { metadataPayload.get(assetByPath.get(it.path)).kind } else { "media" },
+        { kind: if ((assetByPath.get(it.path) != 0) and (mediaPayload.get(assetByPath.get(it.path)).kind != "absent")) { mediaPayload.get(assetByPath.get(it.path)).kind } else { "media" },
           assetHash: files.get(it.path).assetHash,
           modified: it.mtime,
           fileSize: it.len,
           sidecar: files.get(it.path).sidecar,
           converged: true,
-          itemCount: if ((assetByPath.get(it.path) != 0) and (metadataPayload.get(assetByPath.get(it.path)).kind != "absent")) { metadataPayload.get(assetByPath.get(it.path)).itemCount } else { 0 },
-          itemSize: if ((assetByPath.get(it.path) != 0) and (metadataPayload.get(assetByPath.get(it.path)).kind != "absent")) { metadataPayload.get(assetByPath.get(it.path)).itemSize } else { 0 },
-          hasShareList: if ((assetByPath.get(it.path) != 0) and (metadataPayload.get(assetByPath.get(it.path)).kind != "absent")) { metadataPayload.get(assetByPath.get(it.path)).hasShareList } else { false } }),
-      dupeIndex' = (if ((assetByPath.get(it.path) != 0) and (metadataPayload.get(assetByPath.get(it.path)).kind != "absent") and metadataPayload.get(assetByPath.get(it.path)).assetHash >= 0 and metadataPayload.get(assetByPath.get(it.path)).assetHash != files.get(it.path).assetHash and (metadataPayload.get(assetByPath.get(it.path)).assetHash).in(HASHES)) { dupeIndex.put(metadataPayload.get(assetByPath.get(it.path)).assetHash, dupeIndex.get(metadataPayload.get(assetByPath.get(it.path)).assetHash).exclude(Set(assetByPath.get(it.path)))) } else { dupeIndex }).put(files.get(it.path).assetHash, (if ((files.get(it.path).assetHash).in(HASHES)) { dupeIndex.get(files.get(it.path).assetHash) } else { Set() }).union(Set(if ((assetByPath.get(it.path) != 0)) { assetByPath.get(it.path) } else { nextFreeId }))),
+          itemCount: if ((assetByPath.get(it.path) != 0) and (mediaPayload.get(assetByPath.get(it.path)).kind != "absent")) { mediaPayload.get(assetByPath.get(it.path)).itemCount } else { 0 },
+          itemSize: if ((assetByPath.get(it.path) != 0) and (mediaPayload.get(assetByPath.get(it.path)).kind != "absent")) { mediaPayload.get(assetByPath.get(it.path)).itemSize } else { 0 },
+          hasShareList: if ((assetByPath.get(it.path) != 0) and (mediaPayload.get(assetByPath.get(it.path)).kind != "absent")) { mediaPayload.get(assetByPath.get(it.path)).hasShareList } else { false } }),
+      dupeIndex' = (if ((assetByPath.get(it.path) != 0) and (mediaPayload.get(assetByPath.get(it.path)).kind != "absent") and mediaPayload.get(assetByPath.get(it.path)).assetHash >= 0 and mediaPayload.get(assetByPath.get(it.path)).assetHash != files.get(it.path).assetHash and (mediaPayload.get(assetByPath.get(it.path)).assetHash).in(HASHES)) { dupeIndex.put(mediaPayload.get(assetByPath.get(it.path)).assetHash, dupeIndex.get(mediaPayload.get(assetByPath.get(it.path)).assetHash).exclude(Set(assetByPath.get(it.path)))) } else { dupeIndex }).put(files.get(it.path).assetHash, (if ((files.get(it.path).assetHash).in(HASHES)) { dupeIndex.get(files.get(it.path).assetHash) } else { Set() }).union(Set(if ((assetByPath.get(it.path) != 0)) { assetByPath.get(it.path) } else { nextFreeId }))),
       thumbPresent' = thumbPresent.put(files.get(it.path).assetHash, true),
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
+      albumPayload' = albumPayload,
     sweepBatch' = sweepBatch,
     leasedPaths' = leasedPaths,
     }
@@ -1098,7 +1127,7 @@ module pipeline_merged {
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1117,7 +1146,7 @@ module pipeline_merged {
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1151,7 +1180,7 @@ module pipeline_merged {
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1170,7 +1199,7 @@ module pipeline_merged {
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
       files' = files,
       generations' = generations,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1188,10 +1217,11 @@ module pipeline_merged {
       it.generation == generations.get(it.path),
       not(files.get(it.path).present),
       // Album-liveness re-check: apply_album_delta no-ops without the album row.
-      (metadataPayload.get(0).kind != "absent"),
+      (albumPayload.get(0).kind != "absent"),
       assetById' = if ((assetByPath.get(it.path) != 0)) { assetById.put(assetByPath.get(it.path), absentAssetRecord) } else { assetById },
       assetByPath' = if (assetByPath.get(it.path) != 0) { assetByPath.put(it.path, 0) } else { assetByPath },
-      metadataPayload' = if ((assetByPath.get(it.path) != 0)) { metadataPayload.put(assetByPath.get(it.path), absentMetadataRecord).put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged, itemCount: if (metadataPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { 1 } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { 1 } else { 0 })), itemSize: if (metadataPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { (if ((metadataPayload.get(assetByPath.get(it.path)).kind != "absent")) { metadataPayload.get(assetByPath.get(it.path)).fileSize } else { 0 }) } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { (if ((metadataPayload.get(assetByPath.get(it.path)).kind != "absent")) { metadataPayload.get(assetByPath.get(it.path)).fileSize } else { 0 }) } else { 0 })), hasShareList: metadataPayload.get(0).hasShareList }) } else { metadataPayload },
+      mediaPayload' = if ((assetByPath.get(it.path) != 0)) { mediaPayload.put(assetByPath.get(it.path), absentMetadataRecord) } else { mediaPayload },
+      albumPayload' = if ((assetByPath.get(it.path) != 0)) { albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged, itemCount: if (albumPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { 1 } else { 0 }) < 0) 0 else (albumPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { 1 } else { 0 })), itemSize: if (albumPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { (if ((mediaPayload.get(assetByPath.get(it.path)).kind != "absent")) { mediaPayload.get(assetByPath.get(it.path)).fileSize } else { 0 }) } else { 0 }) < 0) 0 else (albumPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).albumId == 0 and not(assetById.get(assetByPath.get(it.path)).isTrashed)) { (if ((mediaPayload.get(assetByPath.get(it.path)).kind != "absent")) { mediaPayload.get(assetByPath.get(it.path)).fileSize } else { 0 }) } else { 0 })), hasShareList: albumPayload.get(0).hasShareList }) } else { albumPayload },
       dupeIndex' = if ((assetByPath.get(it.path) != 0) and (assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).contentHash >= 0 and (assetById.get(assetByPath.get(it.path)).contentHash).in(HASHES)) { dupeIndex.put(assetById.get(assetByPath.get(it.path)).contentHash, dupeIndex.get(assetById.get(assetByPath.get(it.path)).contentHash).exclude(Set(assetByPath.get(it.path)))) } else { dupeIndex },
       thumbPresent' = if ((assetByPath.get(it.path) != 0) and (assetById.get(assetByPath.get(it.path)).kind != "absent") and assetById.get(assetByPath.get(it.path)).contentHash >= 0 and (assetById.get(assetByPath.get(it.path)).contentHash).in(HASHES)) { thumbPresent.put(assetById.get(assetByPath.get(it.path)).contentHash, dupeIndex.get(assetById.get(assetByPath.get(it.path)).contentHash).exclude(Set(assetByPath.get(it.path))).size() > 0) } else { thumbPresent },
       intake' = intake.filter(i => not (i.path == it.path and i.generation == it.generation)),
@@ -1218,7 +1248,7 @@ module pipeline_merged {
     ),
     sweepPending' = sweepPending.put(r, true),
     files' = files,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
     leasedPaths' = leasedPaths,
@@ -1229,7 +1259,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1243,7 +1273,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1303,14 +1333,14 @@ module pipeline_merged {
   run scanApplyTest = init
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @exempt no-backing
   run skipSupersededTest = init
     .then(SubmitScan("p1"))
     .then(SubmitScan("p1"))
     .then(WorkerSkipSuperseded)
-    .then(all { assert(NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // Pins the FS_MODIFY_INFLIGHT gap: the in-flight item is dropped and nothing resubmits the path until the next scan, so permanent staleness is expected here.
   // @assumes ASS-5
@@ -1318,7 +1348,7 @@ module pipeline_merged {
     .then(SubmitScan("p1"))
     .then(ForceModify("p1"))
     .then(WorkerSkipStale)
-    .then(all { assert(NoLostUpload and not(NoPermanentStale)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(NoLostUpload and not(NoPermanentStale)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-5
   run skipUnchangedTest = init
@@ -1326,7 +1356,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(SubmitScan("p1"))
     .then(WorkerSkipUnchanged)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-5
   run restoreSkipsTest = init
@@ -1336,7 +1366,7 @@ module pipeline_merged {
     .then(RestoreIndexed("p1"))
     .then(SubmitScan("p1"))
     .then(WorkerSkipUnchanged)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-1
   run copyDistinctIdsTest = init
@@ -1344,7 +1374,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(SubmitScan("p2"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").assetHash == rows.get("p2").assetHash and rows.get("p1").assetId != rows.get("p2").assetId), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").assetHash == rows.get("p2").assetHash and rows.get("p1").assetId != rows.get("p2").assetId), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run sidecarDeleteConvergesTest = init
@@ -1354,7 +1384,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(ExternalSidecarDelete("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").sidecar == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").sidecar == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run renameFileTest = init
@@ -1366,13 +1396,13 @@ module pipeline_merged {
     .then(ExternalRenameFile("p1", "p2"))
     .then(WorkerRemoveApply)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(rows.keys().contains("p1")) and rows.keys().contains("p2")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(rows.keys().contains("p1")) and rows.keys().contains("p2")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   run uploadTest = init
     .then(ApiUpload("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run removeTest = init
@@ -1381,7 +1411,7 @@ module pipeline_merged {
     .then(ExternalDelete("p1"))
     .then(SubmitWatcherRemove("p1"))
     .then(WorkerRemoveApply)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-1
   // @assumes ASS-6
@@ -1394,7 +1424,7 @@ module pipeline_merged {
     .then(ApiMove("p1", "p2"))
     .then(SubmitWatcherIndex("p2"))
     .then(WorkerSkipUnchanged)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p2").assetId == 1), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p2").assetId == 1), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @scope SCOPE-5
   run apiRemoveTest = init
@@ -1403,21 +1433,21 @@ module pipeline_merged {
     .then(ApiRemove("p1"))
     .then(SubmitWatcherRemove("p1"))
     .then(WorkerRemoveApply)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run scanOnlyConvergenceTest = init
     .then(ExternalDelete("p1"))
-    .then(all { assert(rows.keys().contains("p1") and not(Converged) and not(NoPermanentStale)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.keys().contains("p1") and not(Converged) and not(NoPermanentStale)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
-    .then(all { assert(NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run scanHealsMissingRowTest = init
@@ -1427,7 +1457,7 @@ module pipeline_merged {
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
     .then(ExternalModify("p1"))
-    .then(all { assert(not(rows.keys().contains("p1")) and not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
@@ -1436,26 +1466,26 @@ module pipeline_merged {
     .then(WorkerSkipSuperseded)
     .then(WorkerSkipSuperseded)
     .then(WorkerSkipSuperseded)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run scanHealsStaleRowTest = init
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
     .then(ForceModify("p1"))
-    .then(all { assert(not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run perRootSweepTest = init
     .then(ExternalDelete("p5"))
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
-    .then(all { assert(not(Converged) and not(NoPermanentStale)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(Converged) and not(NoPermanentStale)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r2"))
-    .then(all { assert(NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(SweepEnumerate("r2"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
@@ -1463,7 +1493,7 @@ module pipeline_merged {
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   run fsCreateTest = init
@@ -1472,7 +1502,7 @@ module pipeline_merged {
     .then(ExternalModify("p1"))
     .then(SubmitWatcherIndex("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   run fsModifyTest = init
@@ -1481,20 +1511,20 @@ module pipeline_merged {
     .then(ExternalModify("p1"))
     .then(SubmitWatcherIndex("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-5
   run fsModifyInflightTest = init
     .then(SubmitScan("p1"))
     .then(ForceModify("p1"))
     .then(WorkerSkipStale)
-    .then(all { assert(not(Converged) and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(Converged) and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run fsAtomicReplaceTest = init
@@ -1503,7 +1533,7 @@ module pipeline_merged {
     .then(ExternalModify("p1"))
     .then(SubmitWatcherIndex("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run sidecarCreateTest = init
@@ -1511,7 +1541,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(ExternalSidecarCreate("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").sidecar == files.get("p1").sidecar and rows.get("p1").sidecar != 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").sidecar == files.get("p1").sidecar and rows.get("p1").sidecar != 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run sidecarModifyTest = init
@@ -1519,7 +1549,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(ExternalSidecarModify("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-1
   // @scope SCOPE-5
@@ -1532,7 +1562,7 @@ module pipeline_merged {
     .then(SubmitWatcherRemove("p4"))
     .then(WorkerRemoveApply)
     .then(ExternalRenameDir)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(rows.keys().contains("p1")) and not(rows.keys().contains("p2")) and rows.keys().contains("p3") and rows.keys().contains("p4") and rows.get("p3").assetId == 1 and rows.get("p4").assetId == 2), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(rows.keys().contains("p1")) and not(rows.keys().contains("p2")) and rows.keys().contains("p3") and rows.keys().contains("p4") and rows.get("p3").assetId == 1 and rows.get("p4").assetId == 2), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-1
   // @scope SCOPE-5
@@ -1545,16 +1575,16 @@ module pipeline_merged {
     .then(SubmitWatcherRemove("p4"))
     .then(WorkerRemoveApply)
     .then(ApiAssignDirMove)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(rows.keys().contains("p1")) and not(rows.keys().contains("p2")) and rows.keys().contains("p3") and rows.keys().contains("p4") and rows.get("p3").assetId == 1 and rows.get("p4").assetId == 2), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(rows.keys().contains("p1")) and not(rows.keys().contains("p2")) and rows.keys().contains("p3") and rows.keys().contains("p4") and rows.get("p3").assetId == 1 and rows.get("p4").assetId == 2), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @scope SCOPE-5
   run rotateTest = init
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
     .then(RotateWriteSidecar("p1"))
-    .then(all { assert(rows.get("p1").sidecar != files.get("p1").sidecar and not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.get("p1").sidecar != files.get("p1").sidecar and not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(RotateFinish("p1"))
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @scope SCOPE-5
   // @scope SCOPE-6
@@ -1568,7 +1598,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run watcherGapTest = init
@@ -1580,7 +1610,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // A scan that snapshots before the change drops the stale item; the next
   // backstop scan heals it, so convergence is bounded by two scan cycles
@@ -1594,33 +1624,33 @@ module pipeline_merged {
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
-    .then(all { assert(not(Converged) and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(Converged) and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @scope SCOPE-6
   run crashTest = init
     .then(SubmitScan("p1"))
     .then(ForceModify("p1"))
     .then(ProcessCrash)
-    .then(all { assert(intake.size() == 0 and not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(intake.size() == 0 and not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-4
   run derivedLossTest = init
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
     .then(LoseThumbs)
-    .then(all { assert(not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(ScanRoot("r2"))
     .then(WorkerApplySuccess)
@@ -1628,7 +1658,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @scope SCOPE-6
   run dbLossTest = init
@@ -1637,7 +1667,7 @@ module pipeline_merged {
     .then(SubmitScan("p2"))
     .then(WorkerApplySuccess)
     .then(DbLoss)
-    .then(all { assert(rows.keys().size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.keys().size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(ScanRoot("r2"))
     .then(WorkerApplySuccess)
@@ -1645,7 +1675,7 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").assetId != rows.get("p2").assetId), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale and rows.get("p1").assetId != rows.get("p2").assetId), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @exempt no-backing
   run failingForeverTest = init
@@ -1659,13 +1689,13 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(not(rows.keys().contains("p1")) and Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   run readMissingTest = init
     .then(ExternalDelete("p1"))
     .then(ReadMissing("p1"))
-    .then(all { assert(not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(Converged)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
@@ -1673,7 +1703,7 @@ module pipeline_merged {
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
     .then(WorkerSkipUnchanged)
-    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
   // ---------- section: asset-aspect slice ----------
   // Asset-aspect slice of the index pipeline model.
   //
@@ -1694,12 +1724,12 @@ module pipeline_merged {
       (assetById.get(assetByPath.get(p)).kind != "absent") and
       assetById.get(assetByPath.get(p)).path == p and
       assetById.get(assetByPath.get(p)).contentHash == files.get(p).assetHash and
-      (metadataPayload.get(assetByPath.get(p)).kind != "absent") and
-      metadataPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and
-      metadataPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and
-      metadataPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and
-      metadataPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar and
-      metadataPayload.get(assetByPath.get(p)).converged and
+      (mediaPayload.get(assetByPath.get(p)).kind != "absent") and
+      mediaPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and
+      mediaPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and
+      mediaPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and
+      mediaPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar and
+      mediaPayload.get(assetByPath.get(p)).converged and
       (assetById.get(assetByPath.get(p)).contentHash < 0 or
         (thumbPresent.get(assetById.get(assetByPath.get(p)).contentHash))) and
       (assetById.get(assetByPath.get(p)).contentHash < 0 or
@@ -1736,7 +1766,7 @@ module pipeline_merged {
          .set(pr.dst, satSucc(generations.get(pr.dst)))
     ),
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1756,7 +1786,7 @@ module pipeline_merged {
     files' = files.set(p, { present: false, assetHash: 0, mtime: 0, len: 0, sidecar: 0 }).set(q, { present: true, assetHash: files.get(p).assetHash, mtime: files.get(p).mtime, len: files.get(p).len, sidecar: files.get(p).sidecar }),
     generations' = generations.set(p, satSucc(generations.get(p))).set(q, satSucc(generations.get(q))),
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1790,7 +1820,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     unprocessable' = unprocessable,
     leasedPaths' = leasedPaths,
   }
@@ -1817,7 +1847,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     unprocessable' = unprocessable,
     leasedPaths' = leasedPaths,
   }
@@ -1831,7 +1861,7 @@ module pipeline_merged {
   action SweepRemoveBatchApply: bool = all {
     PATHS.exists(p => sweepBatch.get(p) != -1),
     // Album-liveness re-check: apply_album_delta no-ops without the album row.
-    (metadataPayload.get(0).kind != "absent"),
+    (albumPayload.get(0).kind != "absent"),
     assetByPath' = PATHS.mapBy(p =>
       if (sweepBatch.get(p) != -1 and
           assetByPath.get(p) != 0 and
@@ -1843,16 +1873,16 @@ module pipeline_merged {
         assetByPath.get(p) == id and
         not(files.get(p).present))) { absentAssetRecord } else { assetById.get(id) }
     ),
-    metadataPayload' = 0.to(PATHS.size() + 1).mapBy(id =>
+    mediaPayload' = MEDIA_IDS.mapBy(id =>
       if (PATHS.exists(p => sweepBatch.get(p) != -1 and
         (assetByPath.get(p) != 0) and
         assetByPath.get(p) == id and
-        not(files.get(p).present))) { absentMetadataRecord } else { metadataPayload.get(id) }
-    )
-      .put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged,
-        itemCount: if (metadataPayload.get(0).itemCount - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).size() < 0) 0 else (metadataPayload.get(0).itemCount - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).size()),
-        itemSize: if (metadataPayload.get(0).itemSize - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).fold(0, (acc, p) => acc + (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 })) < 0) 0 else (metadataPayload.get(0).itemSize - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).fold(0, (acc, p) => acc + (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }))),
-        hasShareList: metadataPayload.get(0).hasShareList }),
+        not(files.get(p).present))) { absentMetadataRecord } else { mediaPayload.get(id) }
+    ),
+    albumPayload' = albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged,
+        itemCount: if (albumPayload.get(0).itemCount - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).size() < 0) 0 else (albumPayload.get(0).itemCount - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).size()),
+        itemSize: if (albumPayload.get(0).itemSize - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).fold(0, (acc, p) => acc + (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 })) < 0) 0 else (albumPayload.get(0).itemSize - PATHS.filter(p => sweepBatch.get(p) != -1 and (assetByPath.get(p) != 0) and not(files.get(p).present) and (assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)).fold(0, (acc, p) => acc + (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }))),
+        hasShareList: albumPayload.get(0).hasShareList }),
     // The backend removal drops the record's DUPE_INDEX membership and deletes
     // the thumbnail when the content-hash group has no survivors
     // (asset_store.rs::remove_asset_rows_in_txn,
@@ -1895,7 +1925,7 @@ module pipeline_merged {
     not(files.get(q).present),
     rows.keys().contains(p),
     files' = files,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     generations' = generations.set(p, satSucc(generations.get(p))).set(q, satSucc(generations.get(q))),
     intake' = intake,
     sweepPending' = sweepPending,
@@ -1925,7 +1955,8 @@ module pipeline_merged {
     leasedPaths' = leasedPaths.exclude(Set(p, q)),
     assetById' = recordsAfterRetraction(displacedBy(q, assetByPath.get(p))).put(assetByPath.get(p), { assetId: assetByPath.get(p), kind: assetById.get(assetByPath.get(p)).kind, path: q, contentHash: assetById.get(assetByPath.get(p)).contentHash, albumId: assetById.get(assetByPath.get(p)).albumId, isTrashed: assetById.get(assetByPath.get(p)).isTrashed }),
     assetByPath' = assetByPath.put(p, 0).put(q, assetByPath.get(p)),
-    metadataPayload' = payloadAfterRetraction(displacedBy(q, assetByPath.get(p))),
+    albumPayload' = albumPayloadAfterRetraction(displacedBy(q, assetByPath.get(p))),
+    mediaPayload' = mediaPayloadAfterRetraction(displacedBy(q, assetByPath.get(p))),
     dupeIndex' = dupeIndexAfterRetraction(displacedBy(q, assetByPath.get(p))),
     thumbPresent' = thumbPresent,
     files' = files,
@@ -1945,7 +1976,7 @@ module pipeline_merged {
     files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: if (f.sidecar == 0) 1 else 0 }),
     generations' = generations.set(p, satSucc(generations.get(p))),
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1960,7 +1991,7 @@ module pipeline_merged {
     files' = files.setBy(p, f => { present: f.present, assetHash: f.assetHash, mtime: f.mtime, len: f.len, sidecar: if (f.sidecar == 0) 1 else 0 }),
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -1972,7 +2003,7 @@ module pipeline_merged {
     .then(ForceModify("p1"))
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -1980,7 +2011,7 @@ module pipeline_merged {
     .then(SubmitScan("p1"))
     .then(AppSidecarEdit("p1"))
     .then(WorkerSkipSuperseded)
-    .then(all { assert(Converged and AspectsAligned and rows.get("p1").sidecar == files.get("p1").sidecar), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned and rows.get("p1").sidecar == files.get("p1").sidecar), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -1996,7 +2027,7 @@ module pipeline_merged {
     .then(SweepEnumerate("r1"))
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2010,14 +2041,14 @@ module pipeline_merged {
     .then(SubmitWatcherRemove("p4"))
     .then(WorkerRemoveApply)
     .then(DirMoveFsOnly)
-    .then(all { assert(not(AspectsAligned)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(AspectsAligned)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2031,7 +2062,7 @@ module pipeline_merged {
     .then(WorkerRemoveApply)
     .then(ApiMoveFsOnly("p1", "p3"))
     .then(ProcessCrash)
-    .then(all { assert(not(AspectsAligned)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(AspectsAligned)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
@@ -2039,36 +2070,36 @@ module pipeline_merged {
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(AspectsAligned and (assetByPath.get("p3") != 0) and metadataPayload.get(assetByPath.get("p3")).sidecar == files.get("p3").sidecar and files.get("p3").sidecar != 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AspectsAligned and (assetByPath.get("p3") != 0) and mediaPayload.get(assetByPath.get("p3")).sidecar == files.get("p3").sidecar and files.get("p3").sidecar != 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @operation OP-7
   // @scope SCOPE-5
   // @assumes ASS-6
   run aspectsSidecarPartialEditTest = init
     .then(SidecarEditPartial("p1"))
-    .then(all { assert(not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @exempt environment
   // @assumes ASS-6
   // @assumes ASS-7
   run aspectsDroppedSidecarTest = init
     .then(DroppedSidecarModify("p1"))
-    .then(all { assert(not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-4
   // @assumes ASS-6
   run aspectsThumbLossTest = init
     .then(LoseThumbs)
-    .then(all { assert(not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(SubmitScan("p1"))
     .then(WorkerApplySuccess)
-    .then(all { assert(AspectAligned("p1")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AspectAligned("p1")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2076,7 +2107,7 @@ module pipeline_merged {
     .then(ExternalDelete("p1"))
     .then(SubmitWatcherRemove("p1"))
     .then(WorkerRemoveApply)
-    .then(all { assert(not(rows.keys().contains("p1")) and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2091,7 +2122,7 @@ module pipeline_merged {
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
-    .then(all { assert(rows.keys().contains("p1") and not(files.get("p1").present)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.keys().contains("p1") and not(files.get("p1").present)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2107,9 +2138,9 @@ module pipeline_merged {
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
-    .then(all { assert(rows.keys().contains("p1") and not(files.get("p1").present)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.keys().contains("p1") and not(files.get("p1").present)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(MoveRowRewrite("p1", "p3"))
-    .then(all { assert(not(rows.keys().contains("p1")) and rows.keys().contains("p3")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and rows.keys().contains("p3")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2120,7 +2151,7 @@ module pipeline_merged {
     .then(SweepEnumerate("r1"))
     .then(SubmitWatcherRemove("p1"))
     .then(SweepRecheck)
-    .then(all { assert(rows.keys().contains("p1")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.keys().contains("p1")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2131,7 +2162,7 @@ module pipeline_merged {
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
-    .then(all { assert(not(rows.keys().contains("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2145,10 +2176,10 @@ module pipeline_merged {
     .then(SweepRecheck)
     .then(MoveLeaseAcquire("p1", "p3"))
     .then(SweepRemoveBatchApply)
-    .then(all { assert(not(rows.keys().contains("p3"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p3"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ApiMoveFsOnly("p1", "p3"))
     .then(MoveRowRewrite("p1", "p3"))
-    .then(all { assert(not(rows.keys().contains("p1")) and rows.keys().contains("p3")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and rows.keys().contains("p3")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2157,14 +2188,14 @@ module pipeline_merged {
     .then(RotateWriteSidecar("p1"))
     .then(WorkerSkipSuperseded)
     .then(RotateFinish("p1"))
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @scope SCOPE-5
   // @assumes ASS-6
   run aspectsRotateTest = init
     .then(RotateWriteSidecar("p1"))
     .then(RotateFinish("p1"))
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   def UploadingWindow(p: str): bool =
@@ -2205,7 +2236,7 @@ module pipeline_merged {
       files' = files.set(p, { present: true, assetHash: cv, mtime: mt, len: ln, sidecar: sc }),
       generations' = generations.set(p, satSucc(generations.get(p))),
       intake' = intake.union(Set({ path: p, generation: satSucc(generations.get(p)), kind: "watcher", mtime: mt, len: ln })),
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -2227,7 +2258,7 @@ module pipeline_merged {
     all {
       p.in(PATHS),
       // Album-liveness re-check: apply_album_delta no-ops without the album row.
-      (metadataPayload.get(0).kind != "absent"),
+      (albumPayload.get(0).kind != "absent"),
       intake.exists(i => i.path == p),
       it.path == p,
       it.generation == generations.get(p),
@@ -2237,9 +2268,9 @@ module pipeline_merged {
       ((assetByPath.get(p) != 0) or nextFreeId <= PATHS.size() + 1),
       assetById' = assetById.put(if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }, { assetId: if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }, kind: if ((assetByPath.get(p) != 0) and (assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).kind } else { "media" }, path: p, contentHash: files.get(it.path).assetHash, albumId: if ((assetByPath.get(p) != 0) and (assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).albumId } else { 0 }, isTrashed: if ((assetByPath.get(p) != 0) and (assetById.get(assetByPath.get(p)).kind != "absent")) { assetById.get(assetByPath.get(p)).isTrashed } else { false } }),
       assetByPath' = assetByPath.put(p, if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }),
-      metadataPayload' = metadataPayload
-        .put(if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }, { kind: if ((assetByPath.get(p) != 0) and (metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).kind } else { "media" }, assetHash: files.get(it.path).assetHash, modified: it.mtime, fileSize: it.len, sidecar: files.get(it.path).sidecar, converged: true, itemCount: 0, itemSize: 0, hasShareList: false })
-        .put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged, itemCount: metadataPayload.get(0).itemCount + (if ((assetByPath.get(p) != 0)) { 0 } else { 1 }), itemSize: if (metadataPayload.get(0).itemSize + (if ((assetByPath.get(p) != 0) and (metadataPayload.get(assetByPath.get(p)).kind != "absent") and not(assetById.get(assetByPath.get(p)).isTrashed)) { it.len - metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemSize + (if ((assetByPath.get(p) != 0) and (metadataPayload.get(assetByPath.get(p)).kind != "absent") and not(assetById.get(assetByPath.get(p)).isTrashed)) { it.len - metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 })), hasShareList: metadataPayload.get(0).hasShareList }),
+      mediaPayload' = mediaPayload
+        .put(if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }, { kind: if ((assetByPath.get(p) != 0) and (mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).kind } else { "media" }, assetHash: files.get(it.path).assetHash, modified: it.mtime, fileSize: it.len, sidecar: files.get(it.path).sidecar, converged: true, itemCount: 0, itemSize: 0, hasShareList: false }),
+      albumPayload' = albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged, itemCount: albumPayload.get(0).itemCount + (if ((assetByPath.get(p) != 0)) { 0 } else { 1 }), itemSize: if (albumPayload.get(0).itemSize + (if ((assetByPath.get(p) != 0) and (mediaPayload.get(assetByPath.get(p)).kind != "absent") and not(assetById.get(assetByPath.get(p)).isTrashed)) { it.len - mediaPayload.get(assetByPath.get(p)).fileSize } else { if ((assetByPath.get(p) != 0)) { 0 } else { it.len } }) < 0) 0 else (albumPayload.get(0).itemSize + (if ((assetByPath.get(p) != 0) and (mediaPayload.get(assetByPath.get(p)).kind != "absent") and not(assetById.get(assetByPath.get(p)).isTrashed)) { it.len - mediaPayload.get(assetByPath.get(p)).fileSize } else { if ((assetByPath.get(p) != 0)) { 0 } else { it.len } })), hasShareList: albumPayload.get(0).hasShareList }),
       dupeIndex' = dupeIndex.put(files.get(it.path).assetHash, (if ((files.get(it.path).assetHash).in(HASHES)) { dupeIndex.get(files.get(it.path).assetHash) } else { Set() }).union(Set(if ((assetByPath.get(p) != 0)) { assetByPath.get(p) } else { nextFreeId }))),
       thumbPresent' = thumbPresent.put(files.get(it.path).assetHash, true),
       intake' = intake.filter(i => not (i.path == p and i.generation == it.generation)),
@@ -2268,7 +2299,7 @@ module pipeline_merged {
       intake' = intake.filter(i => not (i.path == p and i.generation == it.generation)),
       files' = files,
       generations' = generations,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -2285,11 +2316,11 @@ module pipeline_merged {
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
-    .then(all { assert(not(rows.keys().contains("p1")) and assetById.get(1).kind == "absent" and metadataPayload.get(1).kind == "absent"), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and assetById.get(1).kind == "absent" and mediaPayload.get(1).kind == "absent"), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(UploadStoredOnly("p1"))
-    .then(all { assert(UploadingWindow("p1") and not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(UploadingWindow("p1") and not(AspectAligned("p1"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(UploadIndexed("p1"))
-    .then(all { assert(AspectsAligned and rows.keys().contains("p1")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AspectsAligned and rows.keys().contains("p1")), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2299,7 +2330,7 @@ module pipeline_merged {
     .then(UploadStoredOnly("p1"))
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
-    .then(all { assert(rows.keys().contains("p1") and files.get("p1").present), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(rows.keys().contains("p1") and files.get("p1").present), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2311,7 +2342,7 @@ module pipeline_merged {
     .then(SubmitWatcherRemove("p1"))
     .then(WorkerSkipSuperseded)
     .then(WorkerRemoveApply)
-    .then(all { assert(not(rows.keys().contains("p1")) and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not(rows.keys().contains("p1")) and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2322,7 +2353,7 @@ module pipeline_merged {
     .then(ExternalSidecarModify("p1"))
     .then(WorkerSkipSuperseded)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned and rows.get("p1").sidecar == files.get("p1").sidecar), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned and rows.get("p1").sidecar == files.get("p1").sidecar), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2331,13 +2362,13 @@ module pipeline_merged {
     .then(ExternalDelete("p1"))
     .then(UploadStoredOnly("p1"))
     .then(ProcessCrash)
-    .then(all { assert(files.get("p1").present and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(files.get("p1").present and intake.size() == 0), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
     .then(WorkerApplySuccess)
-    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(Converged and AspectsAligned), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2387,16 +2418,16 @@ module pipeline_merged {
   // but crashes before ASSET_BY_PATH is rewritten (N5 torn window).
   action RemoveIdOnly(p: str): bool = all {
     // Album-liveness re-check: apply_album_delta no-ops without the album row.
-    (metadataPayload.get(0).kind != "absent"),
+    (albumPayload.get(0).kind != "absent"),
     p.in(PATHS),
     (assetByPath.get(p) != 0),
     assetById' = assetById.put(assetByPath.get(p), absentAssetRecord),
     assetByPath' = assetByPath,
-    metadataPayload' = metadataPayload.put(assetByPath.get(p), absentMetadataRecord)
-      .put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged,
-        itemCount: if (metadataPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 })),
-        itemSize: if (metadataPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 }) < 0) 0 else (metadataPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 })),
-        hasShareList: metadataPayload.get(0).hasShareList }),
+    mediaPayload' = mediaPayload.put(assetByPath.get(p), absentMetadataRecord),
+    albumPayload' = albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged,
+        itemCount: if (albumPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 }) < 0) 0 else (albumPayload.get(0).itemCount - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { 1 } else { 0 })),
+        itemSize: if (albumPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 }) < 0) 0 else (albumPayload.get(0).itemSize - (if ((assetById.get(assetByPath.get(p)).kind != "absent") and assetById.get(assetByPath.get(p)).albumId == 0 and not(assetById.get(assetByPath.get(p)).isTrashed)) { (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { 0 })),
+        hasShareList: albumPayload.get(0).hasShareList }),
     dupeIndex' = dupeIndex,
     thumbPresent' = thumbPresent,
     files' = files,
@@ -2422,7 +2453,7 @@ module pipeline_merged {
     assetById' = assetById,
     assetByPath' = assetByPath,
     dupeIndex' = dupeIndex,
-    metadataPayload' = metadataPayload,
+    albumPayload' = albumPayload, mediaPayload' = mediaPayload,
     thumbPresent' = thumbPresent,
     files' = files,
     generations' = generations,
@@ -2439,9 +2470,10 @@ module pipeline_merged {
   // AlbumShareEdit models an edit_share RMW on the album's share_list
   // (hasShareList flag) independent of aggregate deltas.
   action AlbumShareEdit: bool = all {
-    (metadataPayload.get(0).kind != "absent"),
+    (albumPayload.get(0).kind != "absent"),
     (assetById.get(0).kind != "absent"),
-    metadataPayload' = metadataPayload.put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged, itemCount: metadataPayload.get(0).itemCount, itemSize: metadataPayload.get(0).itemSize, hasShareList: not(metadataPayload.get(0).hasShareList) }),
+    albumPayload' = albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged, itemCount: albumPayload.get(0).itemCount, itemSize: albumPayload.get(0).itemSize, hasShareList: not(albumPayload.get(0).hasShareList) }),
+    mediaPayload' = mediaPayload,
     assetById' = assetById,
     assetByPath' = assetByPath,
     dupeIndex' = dupeIndex,
@@ -2467,15 +2499,17 @@ module pipeline_merged {
     (assetByPath.get(p) != 0),
     (assetById.get(assetByPath.get(p)).kind != "absent"),
     // Album-liveness re-check: apply_album_delta no-ops without the album row.
-    (metadataPayload.get(0).kind != "absent"),
+    (albumPayload.get(0).kind != "absent"),
     assetById' = assetById.put(assetByPath.get(p), { assetId: assetByPath.get(p), kind: assetById.get(assetByPath.get(p)).kind, path: assetById.get(assetByPath.get(p)).path, contentHash: assetById.get(assetByPath.get(p)).contentHash, albumId: assetById.get(assetByPath.get(p)).albumId, isTrashed: not(assetById.get(assetByPath.get(p)).isTrashed) }),
     assetByPath' = assetByPath,
     dupeIndex' = dupeIndex,
-    metadataPayload' = metadataPayload.put(0, { kind: metadataPayload.get(0).kind, assetHash: metadataPayload.get(0).assetHash, modified: metadataPayload.get(0).modified, fileSize: metadataPayload.get(0).fileSize, sidecar: metadataPayload.get(0).sidecar, converged: metadataPayload.get(0).converged,
-      itemCount: if (metadataPayload.get(0).itemCount + (if (assetById.get(assetByPath.get(p)).isTrashed) { 1 } else { -1 }) < 0) 0 else (metadataPayload.get(0).itemCount + (if (assetById.get(assetByPath.get(p)).isTrashed) { 1 } else { -1 })),
-      itemSize: if (metadataPayload.get(0).itemSize + (if (assetById.get(assetByPath.get(p)).isTrashed) { (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { -(if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) }) < 0) 0 else (metadataPayload.get(0).itemSize + (if (assetById.get(assetByPath.get(p)).isTrashed) { (if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { -(if ((metadataPayload.get(assetByPath.get(p)).kind != "absent")) { metadataPayload.get(assetByPath.get(p)).fileSize } else { 0 }) })),
-      hasShareList: metadataPayload.get(0).hasShareList })
-      .put(assetByPath.get(p), metadataPayload.get(assetByPath.get(p))),
+    albumPayload' = albumPayload.put(0, { kind: albumPayload.get(0).kind, assetHash: albumPayload.get(0).assetHash, modified: albumPayload.get(0).modified, fileSize: albumPayload.get(0).fileSize, sidecar: albumPayload.get(0).sidecar, converged: albumPayload.get(0).converged,
+      itemCount: if (albumPayload.get(0).itemCount + (if (assetById.get(assetByPath.get(p)).isTrashed) { 1 } else { -1 }) < 0) 0 else (albumPayload.get(0).itemCount + (if (assetById.get(assetByPath.get(p)).isTrashed) { 1 } else { -1 })),
+      itemSize: if (albumPayload.get(0).itemSize + (if (assetById.get(assetByPath.get(p)).isTrashed) { (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { -(if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) }) < 0) 0 else (albumPayload.get(0).itemSize + (if (assetById.get(assetByPath.get(p)).isTrashed) { (if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) } else { -(if ((mediaPayload.get(assetByPath.get(p)).kind != "absent")) { mediaPayload.get(assetByPath.get(p)).fileSize } else { 0 }) })),
+      hasShareList: albumPayload.get(0).hasShareList }),
+    // The member row itself is unchanged: the write-back in the source model
+    // stores the same value, so the media map stutters.
+    mediaPayload' = mediaPayload,
     thumbPresent' = thumbPresent,
     files' = files,
     generations' = generations,
@@ -2492,12 +2526,12 @@ module pipeline_merged {
   run aspectsN5SplitWindowTest = init
     .then(ExternalDelete("p1"))
     .then(RemoveIdOnly("p1"))
-    .then(all { assert((assetByPath.get("p1") != 0) and not((assetById.get(assetByPath.get("p1")).kind != "absent"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert((assetByPath.get("p1") != 0) and not((assetById.get(assetByPath.get("p1")).kind != "absent"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
-    .then(all { assert(not((assetByPath.get("p1") != 0))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not((assetByPath.get("p1") != 0))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2515,11 +2549,11 @@ module pipeline_merged {
     .then(ExternalDelete("p5"))
     .then(SubmitWatcherRemove("p5"))
     .then(WorkerRemoveApply)
-    .then(all { assert((assetByPath.get("p1") != 0) and thumbPresent.get(0)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert((assetByPath.get("p1") != 0) and thumbPresent.get(0)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ExternalDelete("p1"))
     .then(SubmitWatcherRemove("p1"))
     .then(WorkerRemoveApply)
-    .then(all { assert(not((assetByPath.get("p1") != 0)) and (not(thumbPresent.get(0)))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not((assetByPath.get("p1") != 0)) and (not(thumbPresent.get(0)))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-3
   // @assumes ASS-6
@@ -2527,18 +2561,18 @@ module pipeline_merged {
   run aspectsRemoveTornWindowTest = init
     .then(ExternalDelete("p1"))
     .then(RemoveIdOnly("p1"))
-    .then(all { assert((assetByPath.get("p1") != 0) and not((assetById.get(assetByPath.get("p1")).kind != "absent"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert((assetByPath.get("p1") != 0) and not((assetById.get(assetByPath.get("p1")).kind != "absent"))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(ScanRoot("r1"))
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
-    .then(all { assert(not((assetByPath.get("p1") != 0))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(not((assetByPath.get("p1") != 0))), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
   // Delta: aggregates are exact in the initial state by construction.
   run aspectsAlbumDeltaConsistentOnInitTest = init
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2546,9 +2580,9 @@ module pipeline_merged {
   // stay exact both directions.
   run aspectsAlbumDeltaTrashToggleTest = init
     .then(TrashToggle("p1"))
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
     .then(TrashToggle("p1"))
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2556,7 +2590,7 @@ module pipeline_merged {
   run aspectsAlbumDeltaThenShareEditTest = init
     .then(TrashToggle("p1"))
     .then(AlbumShareEdit)
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom and metadataPayload.get(0).hasShareList), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom and albumPayload.get(0).hasShareList), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2564,7 +2598,7 @@ module pipeline_merged {
   run aspectsShareEditThenAlbumDeltaTest = init
     .then(AlbumShareEdit)
     .then(TrashToggle("p1"))
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom and metadataPayload.get(0).hasShareList), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom and albumPayload.get(0).hasShareList), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2573,7 +2607,7 @@ module pipeline_merged {
   run aspectsAlbumDeltaReapplyIdempotenceTest = init
     .then(ScanRoot("r1"))
     .then(UploadIndexed("p1"))
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
@@ -2585,14 +2619,14 @@ module pipeline_merged {
     .then(SweepEnumerate("r1"))
     .then(SweepRecheck)
     .then(SweepRemoveBatchApply)
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // @scope SCOPE-5
   // Pure metadata write leaves aggregates untouched.
   run aspectsAlbumDeltaMemberWritePureTest = init
     .then(MemberWrite("p1"))
-    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
+    .then(all { assert(AlbumStatsConsistent and AlbumStatsNoPhantom), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths })
 
   // @assumes ASS-6
   // Promoted into the proof entry as AlbumAggregateBound (Round 2b); stays run-level evidence.
@@ -2600,9 +2634,9 @@ module pipeline_merged {
   // same step as the membership change (no deferred cascade).
   val AlbumStatsConsistent = 0.to(PATHS.size() + 1).forall(id =>
     assetById.get(id).kind == "album" implies (
-      (metadataPayload.get(id).kind != "absent") and
-      metadataPayload.get(id).itemCount == 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).size() and
-      metadataPayload.get(id).itemSize == 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).fold(0, (acc, m) => acc + (if ((metadataPayload.get(m).kind != "absent")) metadataPayload.get(m).fileSize else 0))
+      (payloadRow(id).kind != "absent") and
+      payloadRow(id).itemCount == 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).size() and
+      payloadRow(id).itemSize == 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).fold(0, (acc, m) => acc + (if ((payloadRow(m).kind != "absent")) payloadRow(m).fileSize else 0))
     )
   )
 
@@ -2610,9 +2644,9 @@ module pipeline_merged {
   // Stats never claim membership assetById refutes (no phantom members).
   val AlbumStatsNoPhantom = 0.to(PATHS.size() + 1).forall(id =>
     assetById.get(id).kind == "album" implies (
-      (metadataPayload.get(id).kind != "absent") and
-      metadataPayload.get(id).itemCount <= 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).size() and
-      metadataPayload.get(id).itemSize <= 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).fold(0, (acc, m) => acc + (if ((metadataPayload.get(m).kind != "absent")) metadataPayload.get(m).fileSize else 0))
+      (payloadRow(id).kind != "absent") and
+      payloadRow(id).itemCount <= 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).size() and
+      payloadRow(id).itemSize <= 0.to(PATHS.size() + 1).filter(m => assetById.get(m).albumId == id and not(assetById.get(m).isTrashed)).fold(0, (acc, m) => acc + (if ((payloadRow(m).kind != "absent")) payloadRow(m).fileSize else 0))
     )
   )
 
@@ -2743,7 +2777,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -2877,7 +2911,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,
@@ -2897,7 +2931,7 @@ module pipeline_merged {
     files' = files,
     generations' = generations,
     intake' = intake,
-    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+    assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
     sweepPending' = sweepPending,
     unprocessable' = unprocessable,
     sweepBatch' = sweepBatch,

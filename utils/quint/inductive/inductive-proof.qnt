@@ -84,7 +84,7 @@ module inductive_proof {
   // into the row while preserving the aggregates), so the universe must vary
   // them exactly like the media branch. The fixed-zero form under-modeled the
   // writes and produced a spurious vc=0 violation (an album row with
-  // sidecar != 0 was outside METARECORDS).
+  // sidecar != 0 was outside the album value domain).
   pure val ALBUM_METARECORDS: Set[MetadataRecord] =
     0.to(PATHS.size() + 1).fold(Set(), (accC, ic) =>
       accC.union(
@@ -120,8 +120,16 @@ module inductive_proof {
       )
     )
 
-  pure val METARECORDS: Set[MetadataRecord] =
-    Set(absentMetadataRecord).union(ALBUM_METARECORDS).union(MEDIA_METARECORDS)
+  // Per-slot value domains for the split metadata table. The album slot (id 0)
+  // can only hold the absent sentinel or an album shape, the media slots
+  // (MEDIA_IDS) the absent sentinel or a media shape. Splitting the value
+  // domain per slot keeps each map's set small instead of multiplying the
+  // union over every id.
+  pure val ALBUM_PAYLOAD_DOMAIN: Set[MetadataRecord] =
+    Set(absentMetadataRecord).union(ALBUM_METARECORDS)
+
+  pure val MEDIA_PAYLOAD_DOMAIN: Set[MetadataRecord] =
+    Set(absentMetadataRecord).union(MEDIA_METARECORDS)
 
   // Finite universe for the intake queue (a set of records, so `.in` is the
   // assignment-analysis form Apalache accepts; a forall/contains conjunct is
@@ -150,8 +158,12 @@ module inductive_proof {
 
   // Every state var bounded by a constant finite set. Each total map is in
   // setOfMaps form (keys x finite value set) as the inductive rewriter needs.
+  // The metadata table is split by slot kind: the album row (key 0) and the
+  // media rows (MEDIA_IDS) are disjoint maps with disjoint value domains, so
+  // neither carries the other's record shapes.
   val Domains: bool =
-    metadataPayload.in(IDS.setOfMaps(METARECORDS)) and
+    albumPayload.in(Set(0).setOfMaps(ALBUM_PAYLOAD_DOMAIN)) and
+    mediaPayload.in(MEDIA_IDS.setOfMaps(MEDIA_PAYLOAD_DOMAIN)) and
     files.in(PATHS.setOfMaps(FILESTATES)) and
     generations.in(PATHS.setOfMaps(0.to(G))) and
     assetByPath.in(PATHS.setOfMaps(IDS)) and
@@ -199,22 +211,20 @@ module inductive_proof {
     )
 
   // Partner conjunct on the metadata table (plan §4.1, the kind/key
-  // shape-copy hole). Reachable metadata kinds are pinned by key: id 0 carries
-  // the album row (kind "album") and media rows live at path-row ids
-  // 1..PATHS.size()+1. Every writer preserves the stored kind (AppSidecarEdit,
-  // RestoreIndexed, TrashToggle, the album deltas, payloadAfterRetraction) or
-  // wipes the row to absent (ApiRemove, RemoveIdOnly, SweepRemoveBatchApply,
-  // DbLoss), so no action moves "album" off id 0 or writes "media" onto it.
-  // Two implications, not a biconditional: DbLoss leaves id 0 absent, so
-  // `id == 0 iff kind == "album"` is false in a reachable state. The conjunct
-  // matters for consecution because WorkerApplySuccess copies the stored kind
-  // at the resolved id (core:1025): an album kind on a path-row id would be
-  // copied onto a media row.
+  // shape-copy hole). Reachable metadata kinds are pinned by slot: the album
+  // slot (id 0) never carries kind "media" and the media slots never carry
+  // kind "album". Every writer preserves the stored kind (AppSidecarEdit,
+  // RestoreIndexed, TrashToggle, the album deltas) or wipes the row to absent
+  // (ApiRemove, RemoveIdOnly, SweepRemoveBatchApply, DbLoss), so no action
+  // moves "album" off id 0 or writes "media" onto it.
+  // Two implications, not a biconditional: DbLoss leaves id 0 absent. The
+  // conjunct matters for consecution because WorkerApplySuccess copies the
+  // stored kind at the resolved media id (core:1094): an album kind on a
+  // media slot would be copied onto a media row, outside
+  // MEDIA_PAYLOAD_DOMAIN.
   val MetadataKeyCoherent: bool =
-    IDS.forall(id =>
-      (metadataPayload.get(id).kind != "album" or id == 0) and
-      (id != 0 or metadataPayload.get(id).kind != "media")
-    )
+    albumPayload.get(0).kind != "media" and
+    MEDIA_IDS.forall(id => mediaPayload.get(id).kind != "album")
 
   // Present-record budget: album row plus one row per path. The move-over-ghost
   // orphan source is closed (REQ-17 retraction, 96cf8827 + 9a73a5ec) and the
@@ -252,8 +262,10 @@ module inductive_proof {
   // translation as round 1:
   //   not(assetByPath.keys().contains(p))  ->  assetByPath.get(p) == 0
   //   not(assetById.keys().contains(id))   ->  assetById.get(id).kind == "absent"
-  //   metadataPayload.keys().contains(id)  ->  metadataPayload.get(id).kind != "absent"
+  //   metadataPayload.keys().contains(id)  ->  payloadRow(id).kind != "absent"
   //   dupeIndex.keys().contains(h)         ->  h.in(HASHES)
+  // The third row reads through the core's composed `payloadRow` view, which
+  // selects the album slot at id 0 and the media map otherwise.
   // The last one is the slice-6 dupeIndex domain form: dupeIndex is total over
   // HASHES, so the key-membership guard is exactly hash-domain membership.
   // The absent AssetRecord sentinel carries contentHash -1, which is what the
@@ -272,7 +284,7 @@ module inductive_proof {
   def MetadataCompleteRow(p: str): bool =
     assetByPath.get(p) == 0 or
     assetById.get(assetByPath.get(p)).kind == "absent" or
-    metadataPayload.get(assetByPath.get(p)).kind != "absent"
+    payloadRow(assetByPath.get(p)).kind != "absent"
 
   // Every path row's record names the path that points at it.
   def PathConsistentRow(p: str): bool =
@@ -284,8 +296,8 @@ module inductive_proof {
   def ConvergedFlagSetRow(p: str): bool =
     assetByPath.get(p) == 0 or
     assetById.get(assetByPath.get(p)).kind == "absent" or
-    metadataPayload.get(assetByPath.get(p)).kind == "absent" or
-    metadataPayload.get(assetByPath.get(p)).converged
+    payloadRow(assetByPath.get(p)).kind == "absent" or
+    payloadRow(assetByPath.get(p)).converged
 
   val DupeCompleteRowAll: bool = PATHS.forall(p => DupeCompleteRow(p))
   val MetadataCompleteRowAll: bool = PATHS.forall(p => MetadataCompleteRow(p))
@@ -298,14 +310,14 @@ module inductive_proof {
   // DbLoss; no other action touches assetById at id 0 (every record write is
   // keyed by a non-zero id: nextFreeId starts at 1, and the path-row writers
   // guard on assetByPath.get(p) != 0 or rows.keys().contains(p)). Every write
-  // to metadataPayload at id 0 preserves `kind: metadataPayload.get(0).kind`
-  // behind a `get(0).kind != "absent"` guard (payloadAfterRetraction:484,
-  // ApiRemove:873, WorkerRemoveApply:1147, SweepRemoveBatchApply:1790,
-  // UploadIndexed:2186, RemoveIdOnly:2344, AlbumShareEdit:2396,
-  // TrashToggle:2424), so a present payload row stays present and an absent
-  // one is never re-created. Presence therefore moves only in lockstep.
+  // to albumPayload at id 0 preserves `kind: albumPayload.get(0).kind`
+  // behind a `get(0).kind != "absent"` guard (albumPayloadAfterRetraction,
+  // ApiRemove, WorkerRemoveApply, SweepRemoveBatchApply, UploadIndexed,
+  // RemoveIdOnly, AlbumShareEdit, TrashToggle), so a present album row stays
+  // present and an absent one is never re-created. Presence therefore moves
+  // only in lockstep.
   val AlbumRowCoherent: bool =
-    (assetById.get(0).kind != "absent") iff (metadataPayload.get(0).kind != "absent")
+    (assetById.get(0).kind != "absent") iff (albumPayload.get(0).kind != "absent")
 
   // Round 2's checked invariant: the round-1 group plus the banked
   // reachability rows and the album-row co-presence fact.
@@ -332,7 +344,7 @@ module inductive_proof {
   // full == form (AlbumStatsConsistent) is a later ladder item.
   def AlbumItemCountBound: bool =
     assetById.get(0).kind == "absent" or
-    metadataPayload.get(0).itemCount <=
+    albumPayload.get(0).itemCount <=
       0.to(PATHS.size() + 1).filter(m =>
         assetById.get(m).albumId == 0 and
         assetById.get(m).kind != "absent" and
@@ -341,13 +353,13 @@ module inductive_proof {
 
   def AlbumItemSizeBound: bool =
     assetById.get(0).kind == "absent" or
-    metadataPayload.get(0).itemSize <=
+    albumPayload.get(0).itemSize <=
       0.to(PATHS.size() + 1).filter(m =>
         assetById.get(m).albumId == 0 and
         assetById.get(m).kind != "absent" and
         not(assetById.get(m).isTrashed)
       ).fold(0, (acc, m) =>
-        acc + (if (metadataPayload.get(m).kind != "absent") metadataPayload.get(m).fileSize else 0)
+        acc + (if (payloadRow(m).kind != "absent") payloadRow(m).fileSize else 0)
       )
 
   // Group val so a counterexample names the group, not the half that broke.
@@ -364,23 +376,23 @@ module inductive_proof {
 
   // Resolvability. The worker actions read the record table and the metadata
   // table at the same resolved id (`assetById.get(assetByPath.get(it.path))`
-  // and `metadataPayload.get(assetByPath.get(it.path))`: WorkerApplySuccess
-  // core:1016-1037, UploadIndexed core:2192-2197, WorkerSkipUnchanged
-  // core:1105-1106). The intake-quantified form ("every intake item's path
-  // has a row whose record exists") is not reachable: ApiRemove (core:865-878)
-  // drops a row and ApiUpload (core:841-856) then queues an item for the
-  // rowless path, while RemoveIdOnly (core:2342-2349) leaves a row whose
-  // record is absent and SubmitScan (core:959-963) queues a fresh item on it.
+  // and `mediaPayload.get(assetByPath.get(it.path))`: WorkerApplySuccess,
+  // UploadIndexed, WorkerSkipUnchanged). The intake-quantified form ("every
+  // intake item's path has a row whose record exists") is not reachable:
+  // ApiRemove drops a row and ApiUpload then queues an item for the rowless
+  // path, while RemoveIdOnly leaves a row whose record is absent and
+  // SubmitScan queues a fresh item on it.
   // The read pair still resolves because both tables are total (Domains) and
   // every use tests `.kind != "absent"` first; the state fact those paired
   // tests rely on is that they agree at every id: the record row and its
-  // metadata row are present together or absent together. The id-0 instance
-  // is AlbumRowCoherent (round 2); this quantifies over IDS and covers the
-  // path-row ids, including the torn-row shape the reuse-or-heal branches are
-  // written for.
+  // metadata row are present together or absent together. The album slot is
+  // the id-0 instance (also AlbumRowCoherent, round 2); the media slots cover
+  // the path-row ids, including the torn-row shape the reuse-or-heal branches
+  // are written for.
   val Resolvable: bool =
-    IDS.forall(id =>
-      (assetById.get(id).kind != "absent") iff (metadataPayload.get(id).kind != "absent")
+    ((assetById.get(0).kind != "absent") iff (albumPayload.get(0).kind != "absent")) and
+    MEDIA_IDS.forall(id =>
+      (assetById.get(id).kind != "absent") iff (mediaPayload.get(id).kind != "absent")
     )
 
   // Identity-freshness. The worker actions partition intake by generation:
@@ -492,11 +504,11 @@ module inductive_proof {
 
   // The metadata payload exists and carries the file's four-field snapshot.
   def GoalMetadataHolds(p: str): bool =
-    metadataPayload.get(assetByPath.get(p)).kind != "absent" and
-    metadataPayload.get(assetByPath.get(p)).assetHash == files.get(p).assetHash and
-    metadataPayload.get(assetByPath.get(p)).modified == files.get(p).mtime and
-    metadataPayload.get(assetByPath.get(p)).fileSize == files.get(p).len and
-    metadataPayload.get(assetByPath.get(p)).sidecar == files.get(p).sidecar
+    payloadRow(assetByPath.get(p)).kind != "absent" and
+    payloadRow(assetByPath.get(p)).assetHash == files.get(p).assetHash and
+    payloadRow(assetByPath.get(p)).modified == files.get(p).mtime and
+    payloadRow(assetByPath.get(p)).fileSize == files.get(p).len and
+    payloadRow(assetByPath.get(p)).sidecar == files.get(p).sidecar
 
   val GoalMetadata: bool =
     GoalGate implies
@@ -508,7 +520,7 @@ module inductive_proof {
     GoalGate implies
       PATHS.forall(p =>
         p.in(unprocessable) or not(files.get(p).present) or
-        metadataPayload.get(assetByPath.get(p)).converged
+        payloadRow(assetByPath.get(p)).converged
       )
 
   def GoalThumbHolds(p: str): bool = {
@@ -560,7 +572,8 @@ module inductive_proof {
   // the primed state inside the action; such a guard must be evaluated on
   // the local draw bindings (or folded into the checked invariant).
   action initI: bool = {
-    nondet metadataPayload0 = IDS.setOfMaps(METARECORDS).oneOf()
+    nondet albumPayload0 = Set(0).setOfMaps(ALBUM_PAYLOAD_DOMAIN).oneOf()
+    nondet mediaPayload0 = MEDIA_IDS.setOfMaps(MEDIA_PAYLOAD_DOMAIN).oneOf()
     nondet files0 = PATHS.setOfMaps(FILESTATES).oneOf()
     nondet generations0 = PATHS.setOfMaps(0.to(G)).oneOf()
     nondet assetByPath0 = PATHS.setOfMaps(IDS).oneOf()
@@ -576,7 +589,8 @@ module inductive_proof {
     nondet scannedRoots0 = ROOTS.powerset().oneOf()
     nondet faults0 = 0.to(1).oneOf()
     all {
-      metadataPayload' = metadataPayload0,
+      albumPayload' = albumPayload0,
+      mediaPayload' = mediaPayload0,
       files' = files0,
       generations' = generations0,
       assetByPath' = assetByPath0,
@@ -620,7 +634,7 @@ module inductive_proof {
       files' = files,
       generations' = generations,
       intake' = intake,
-      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent,
+      assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, albumPayload' = albumPayload, mediaPayload' = mediaPayload, thumbPresent' = thumbPresent,
       sweepPending' = sweepPending,
       unprocessable' = unprocessable,
       sweepBatch' = sweepBatch,

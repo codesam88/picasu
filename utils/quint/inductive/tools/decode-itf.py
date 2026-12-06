@@ -12,10 +12,11 @@ Usage:
 group such as Domains / KeyCoherent / Round2). The full table is always
 printed; the target row(s) are marked in the TARGET column.
 
-Definitions mirror utils/quint/inductive/inductive-proof.qnt (Round 2,
-lines 153-318) over the total-map encoding. Constants are read from that
-file and from inductive-core.qnt where practical; a hard-coded fallback
-carries a comment citing the source line.
+Definitions mirror utils/quint/inductive/inductive-proof.qnt (Round 2) over the
+total-map encoding, with the metadata table split into the album slot
+(`albumPayload`) and the media slots (`mediaPayload`). Constants are read from
+that file and from inductive-core.qnt where practical; a hard-coded fallback
+carries a comment citing the source.
 
 Exit status: 0 on a clean decode, 2 on usage/load error.
 """
@@ -134,6 +135,31 @@ def get_var(state, name):
     raise KeyError("variable %r not found in ITF state" % name)
 
 
+def split_metadata(state):
+    """Return (album, media) for the metadata table.
+
+    Current core traces carry the kind-split maps `albumPayload` (id 0) and
+    `mediaPayload` (ids 1..PATHS.size()+1). Older merged-side and pre-split
+    traces carry a single `metadataPayload`, split here so the same checks
+    apply to both encodings.
+    """
+    try:
+        return get_var(state, "albumPayload"), get_var(state, "mediaPayload")
+    except KeyError:
+        mp = get_var(state, "metadataPayload")
+        album = {0: mp[0]} if 0 in mp else {}
+        return album, {k: v for k, v in mp.items() if k != 0}
+
+
+def get_metadata(state):
+    """Compose the metadata table into the single-map (pre-split) view."""
+    album, media = split_metadata(state)
+    view = dict(media)
+    if 0 in album:
+        view[0] = album[0]
+    return view
+
+
 # ---------------------------------------------------------------------------
 # Record-universe membership (the setOfMaps value sets).
 # ---------------------------------------------------------------------------
@@ -195,9 +221,14 @@ def _is_media_meta(r):
             and r.get("hasShareList") is False)
 
 
-def in_metarecords(r):
-    # inductive-proof.qnt:123-124 METARECORDS
-    return _is_absent_meta(r) or _is_album_meta(r) or _is_media_meta(r)
+def in_album_payload_domain(r):
+    # inductive-proof.qnt ALBUM_PAYLOAD_DOMAIN
+    return _is_absent_meta(r) or _is_album_meta(r)
+
+
+def in_media_payload_domain(r):
+    # inductive-proof.qnt MEDIA_PAYLOAD_DOMAIN
+    return _is_absent_meta(r) or _is_media_meta(r)
 
 
 def is_filestate(v):
@@ -212,7 +243,7 @@ def is_filestate(v):
 
 
 def is_intake_item(it):
-    # inductive-proof.qnt:133-149 INTAKE_UNIVERSE
+    # inductive-proof.qnt:141-157 INTAKE_UNIVERSE
     if it.get("path") not in PATHS:
         return False
     if not is_int(it.get("generation")) or not 0 <= it["generation"] <= G:
@@ -237,17 +268,31 @@ def _keys_eq(mapping, keys):
 def check_domains(state):
     rows = {}
     try:
-        mp = get_var(state, "metadataPayload")
-        if not _keys_eq(mp, IDS):
-            rows["Domains.metadataPayload"] = (
-                False, "keys != IDS: missing=%s extra=%s" % (
-                    sorted(set(IDS) - set(mp)), sorted(set(mp) - set(IDS))))
-        else:
-            bad = [i for i, v in mp.items() if not in_metarecords(v)]
-            rows["Domains.metadataPayload"] = (
-                len(bad) == 0, "outside METARECORDS at ids: %s" % bad)
+        # inductive-proof.qnt Domains: the album slot, keyed at 0 only.
+        album, _ = split_metadata(state)
+        album_bad = [i for i, v in album.items() if not in_album_payload_domain(v)]
+        problems = []
+        if not _keys_eq(album, [0]):
+            problems.append("keys=%s (expected [0])" % sorted(album))
+        if album_bad:
+            problems.append("ids outside ALBUM_PAYLOAD_DOMAIN: %s" % album_bad)
+        rows["Domains.albumPayload"] = (not problems, "; ".join(problems))
     except Exception as exc:  # noqa: BLE001 - report, do not abort the table
-        rows["Domains.metadataPayload"] = ("ERROR", str(exc))
+        rows["Domains.albumPayload"] = ("ERROR", str(exc))
+
+    try:
+        # inductive-proof.qnt Domains: the media slots, keyed 1..PATHS.size()+1.
+        _, media = split_metadata(state)
+        media_ids = list(range(1, len(PATHS) + 2))
+        media_bad = [i for i, v in media.items() if not in_media_payload_domain(v)]
+        problems = []
+        if not _keys_eq(media, media_ids):
+            problems.append("keys=%s (expected %s)" % (sorted(media), media_ids))
+        if media_bad:
+            problems.append("ids outside MEDIA_PAYLOAD_DOMAIN: %s" % media_bad)
+        rows["Domains.mediaPayload"] = (not problems, "; ".join(problems))
+    except Exception as exc:  # noqa: BLE001 - report, do not abort the table
+        rows["Domains.mediaPayload"] = ("ERROR", str(exc))
 
     try:
         files = get_var(state, "files")
@@ -355,13 +400,13 @@ def check_domains(state):
 def check_key_coherent(state):
     rows = {}
     try:
-        # inductive-proof.qnt:185 WithinBoundsCore
+        # inductive-proof.qnt:197 WithinBoundsCore
         rows["KeyCoherent.WithinBoundsCore"] = True
     except Exception as exc:  # noqa: BLE001
         rows["KeyCoherent.WithinBoundsCore"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:196-199 AssetIdKeyCoherentCore
+        # inductive-proof.qnt:208-211 AssetIdKeyCoherentCore
         # NOTE: iterate the state's actual keys, not IDS: an out-of-domain
         # row must be checked too (a missing IDS key raises KeyError -> ERROR).
         aid = get_var(state, "assetById")
@@ -373,25 +418,25 @@ def check_key_coherent(state):
         rows["KeyCoherent.AssetIdKeyCoherentCore"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:213-217 MetadataKeyCoherent, first implication
-        mp = get_var(state, "metadataPayload")
-        bad = [k for k in mp if mp[k].get("kind") == "album" and k != 0]
+        # inductive-proof.qnt MetadataKeyCoherent, media slot
+        _, media = split_metadata(state)
+        bad = [k for k in media if media[k].get("kind") == "album"]
         rows["KeyCoherent.MetadataKeyCoherent.album_key"] = (
-            len(bad) == 0, "album kind on ids: %s" % bad)
+            len(bad) == 0, "album kind on media ids: %s" % bad)
     except Exception as exc:  # noqa: BLE001
         rows["KeyCoherent.MetadataKeyCoherent.album_key"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:213-217 MetadataKeyCoherent, second implication
-        mp = get_var(state, "metadataPayload")
-        bad = [k for k in mp if k == 0 and mp[k].get("kind") == "media"]
+        # inductive-proof.qnt MetadataKeyCoherent, album slot
+        album, _ = split_metadata(state)
+        bad = [k for k in album if album[k].get("kind") == "media"]
         rows["KeyCoherent.MetadataKeyCoherent.id0_not_media"] = (
             len(bad) == 0, "media kind on id 0")
     except Exception as exc:  # noqa: BLE001
         rows["KeyCoherent.MetadataKeyCoherent.id0_not_media"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:231-234 IdBudget
+        # inductive-proof.qnt:241-244 IdBudget
         # NOTE: count present rows over actual keys (an out-of-domain
         # record still occupies a slot; counting only IDS keys hides it).
         aid = get_var(state, "assetById")
@@ -415,7 +460,7 @@ def _row_values(state, p):
 def check_reachability(state):
     rows = {}
     try:
-        # inductive-proof.qnt:264-269 DupeCompleteRow
+        # inductive-proof.qnt:276-281 DupeCompleteRow
         dupe = get_var(state, "dupeIndex")
         bad = []
         for p in PATHS:
@@ -430,8 +475,8 @@ def check_reachability(state):
         rows["DupeCompleteRowAll"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:272-275 MetadataCompleteRow
-        mp = get_var(state, "metadataPayload")
+        # inductive-proof.qnt MetadataCompleteRow
+        mp = get_metadata(state)
         bad = []
         for p in PATHS:
             r, rec = _row_values(state, p)
@@ -444,7 +489,7 @@ def check_reachability(state):
         rows["MetadataCompleteRowAll"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:278-281 PathConsistentRow
+        # inductive-proof.qnt:290-293 PathConsistentRow
         bad = []
         for p in PATHS:
             r, rec = _row_values(state, p)
@@ -457,8 +502,8 @@ def check_reachability(state):
         rows["PathConsistentRowAll"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:284-288 ConvergedFlagSetRow
-        mp = get_var(state, "metadataPayload")
+        # inductive-proof.qnt ConvergedFlagSetRow
+        mp = get_metadata(state)
         bad = []
         for p in PATHS:
             r, rec = _row_values(state, p)
@@ -473,12 +518,12 @@ def check_reachability(state):
         rows["ConvergedFlagSetRowAll"] = ("ERROR", str(exc))
 
     try:
-        # inductive-proof.qnt:307-308 AlbumRowCoherent
+        # inductive-proof.qnt AlbumRowCoherent
         aid = get_var(state, "assetById")
-        mp = get_var(state, "metadataPayload")
-        ok = ((aid[0].get("kind") != "absent") == (mp[0].get("kind") != "absent"))
+        album, _ = split_metadata(state)
+        ok = ((aid[0].get("kind") != "absent") == (album[0].get("kind") != "absent"))
         rows["AlbumRowCoherent"] = (
-            ok, "asset.id0=%r metadata.id0=%r" % (aid[0].get("kind"), mp[0].get("kind")))
+            ok, "asset.id0=%r albumPayload.id0=%r" % (aid[0].get("kind"), album[0].get("kind")))
     except Exception as exc:  # noqa: BLE001
         rows["AlbumRowCoherent"] = ("ERROR", str(exc))
 
@@ -500,7 +545,8 @@ def all_rows(state):
 
 
 ROW_ORDER = [
-    "Domains.metadataPayload", "Domains.files", "Domains.generations",
+    "Domains.albumPayload", "Domains.mediaPayload",
+    "Domains.files", "Domains.generations",
     "Domains.assetByPath", "Domains.assetById", "Domains.dupeIndex",
     "Domains.thumbPresent", "Domains.sweepPending", "Domains.sweepBatch",
     "Domains.leasedPaths", "Domains.unprocessable", "Domains.intake",
@@ -518,6 +564,9 @@ ROW_ORDER = [
 # hold/violate exactly the declared conjunct per index (8/8, both lanes);
 # (3) live mapping reruns decode to singleton violated sets matching
 # their state(k) index (state(0)->mp only; state(20)->Dupe-checked).
+# The kind-split landed after that verification: the Domains group now has
+# two metadata-slot conjuncts instead of one, so the indices below re-derive
+# from the same source-order premise and are due a live re-check.
 EXPECTED_VC = {name: i for i, name in enumerate(ROW_ORDER)}
 
 TARGET_ALIASES = {

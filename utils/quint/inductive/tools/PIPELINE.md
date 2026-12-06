@@ -94,33 +94,39 @@ preserves it); (2) eight live fixture rungs on stock 0.62.4 (both
 `filtertest-mapab` and reversed `filtertest-mapba`, VC 1 and 2 each)
 follow declaration order. `state(k)` selects the k-th VCGen fragment.
 
+The kind-split landed after that verification: the metadata Domains conjunct
+is now two per-slot conjuncts (`albumPayload`, `mediaPayload`), so the index
+column below re-derives from the same source-order premise. It has not been
+re-run against a live fixture since the split.
+
 | VC  | conjunct                            | group        |
 | --- | ----------------------------------- | ------------ |
-| 0   | `Domains.metadataPayload`           | Domains      |
-| 1   | `Domains.files`                     | Domains      |
-| 2   | `Domains.generations`               | Domains      |
-| 3   | `Domains.assetByPath`               | Domains      |
-| 4   | `Domains.assetById`                 | Domains      |
-| 5   | `Domains.dupeIndex`                 | Domains      |
-| 6   | `Domains.thumbPresent`              | Domains      |
-| 7   | `Domains.sweepPending`              | Domains      |
-| 8   | `Domains.sweepBatch`                | Domains      |
-| 9   | `Domains.leasedPaths`               | Domains      |
-| 10  | `Domains.unprocessable`             | Domains      |
-| 11  | `Domains.intake`                    | Domains      |
-| 12  | `Domains.phase`                     | Domains      |
-| 13  | `Domains.scannedRoots`              | Domains      |
-| 14  | `Domains.faults`                    | Domains      |
-| 15  | `WithinBoundsCore`                  | KeyCoherent  |
-| 16  | `AssetIdKeyCoherentCore`            | KeyCoherent  |
-| 17  | `MetadataKeyCoherent.album_key`     | KeyCoherent  |
-| 18  | `MetadataKeyCoherent.id0_not_media` | KeyCoherent  |
-| 19  | `IdBudget`                          | KeyCoherent  |
-| 20  | `DupeCompleteRowAll`                | Reachability |
-| 21  | `MetadataCompleteRowAll`            | Reachability |
-| 22  | `PathConsistentRowAll`              | Reachability |
-| 23  | `ConvergedFlagSetRowAll`            | Reachability |
-| 24  | `AlbumRowCoherent`                  | Reachability |
+| 0   | `Domains.albumPayload`              | Domains      |
+| 1   | `Domains.mediaPayload`              | Domains      |
+| 2   | `Domains.files`                     | Domains      |
+| 3   | `Domains.generations`               | Domains      |
+| 4   | `Domains.assetByPath`               | Domains      |
+| 5   | `Domains.assetById`                 | Domains      |
+| 6   | `Domains.dupeIndex`                 | Domains      |
+| 7   | `Domains.thumbPresent`              | Domains      |
+| 8   | `Domains.sweepPending`              | Domains      |
+| 9   | `Domains.sweepBatch`                | Domains      |
+| 10  | `Domains.leasedPaths`               | Domains      |
+| 11  | `Domains.unprocessable`             | Domains      |
+| 12  | `Domains.intake`                    | Domains      |
+| 13  | `Domains.phase`                     | Domains      |
+| 14  | `Domains.scannedRoots`              | Domains      |
+| 15  | `Domains.faults`                    | Domains      |
+| 16  | `WithinBoundsCore`                  | KeyCoherent  |
+| 17  | `AssetIdKeyCoherentCore`            | KeyCoherent  |
+| 18  | `MetadataKeyCoherent.album_key`     | KeyCoherent  |
+| 19  | `MetadataKeyCoherent.id0_not_media` | KeyCoherent  |
+| 20  | `IdBudget`                          | KeyCoherent  |
+| 21  | `DupeCompleteRowAll`                | Reachability |
+| 22  | `MetadataCompleteRowAll`            | Reachability |
+| 23  | `PathConsistentRowAll`              | Reachability |
+| 24  | `ConvergedFlagSetRowAll`            | Reachability |
+| 25  | `AlbumRowCoherent`                  | Reachability |
 
 ## Decoding a counterexample
 

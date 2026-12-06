@@ -26,9 +26,8 @@ module f1_probe {
   // Three-or-more present media records sharing one path, with at least one
   // path unrowed-to-its-record, and the album row absent.
   val f1PreShape: bool = (
-    // album absent
-    (not (metadataPayload.keys().contains(0)
-          and metadataPayload.get(0).kind != "absent")) and
+    // album absent (the album slot is id 0 of the kind-split metadata table)
+    (albumPayload.get(0).kind == "absent") and
     // duplicate-path records: exists a path claimed by >= 2 present records
     (PATHS.exists(p =>
       assetById.keys().filter(id =>

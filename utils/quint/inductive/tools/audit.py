@@ -13,9 +13,11 @@ a. No `T.keys()` site remains, except a key-domain assertion (`T.keys() ==
    DOMAIN` / `!=`).  Totality made every presence test a sentinel read, so a
    `keys()` call is either a missed rewrite or a reintroduced sparse view;
    `files` and `generations` carry their domain assertion in `WithinBounds`,
-   which is a fact about the model, not a sparse iteration.
+   which is a fact about the model, not a sparse iteration.  The metadata
+   table landed as a slot-kind split into two total maps (`albumPayload` over
+   {0}, `mediaPayload` over `MEDIA_IDS`), so its checks cover both vars.
 b. No dead definitions: every `def` / `pure def` declared in the core is
-   referenced elsewhere in the file.  `ThumbPresent` (core line 1580) is
+   referenced elsewhere in the file.  `ThumbPresent` (core line 1748) is
    declared but unreferenced in the core and in the source model; it is the
    aspect observer named by the traceability registry and predates the
    redesign, so it is exempt.  Any other unused def fails the check.
@@ -24,9 +26,9 @@ c. Sentinel coherence:
    - the total-domain initializer count (`HASHES.mapBy` / `PATHS.mapBy` /
      IDS-domain `.mapBy`) is at least the number of sites the landed slice
      rewrote: init + DbLoss + the drain/apply sites;
-   - the file-wide floors for `PATHS.mapBy` (14), IDS-domain `.mapBy` (6)
-     and `HASHES.mapBy` (5) hold.  Floors are lower bounds: later slices may
-     add sites.
+   - the file-wide floors for `PATHS.mapBy` (14), IDS/MEDIA_IDS-domain
+     `.mapBy` (6) and `HASHES.mapBy` (5) hold.  Floors are lower bounds:
+     later slices may add sites.
 d. `pure val G = <int>` in the proof entry parses as an int and agrees with a
    literal bound declaration in the core (`G` or `GEN_LIMIT`), if the core has
    one.  The core cannot spell the bound `G` itself: the proof entry declares
@@ -91,7 +93,9 @@ LANDED_TABLES = (
 #                 SweepEnumerate, SweepRecheck, Apply   -> 6 (PATHS)
 #   assetByPath:  init, DbLoss, Apply                   -> 3 (PATHS)
 #   assetById:    init, DbLoss, SweepRemoveBatchApply   -> 3 (IDS)
-#   metadataPayload: init, DbLoss, SweepRemoveBatchApply -> 3 (IDS)
+#   metadataPayload: init, DbLoss, SweepRemoveBatchApply -> 3 (IDS); landed as
+#                 albumPayload (init, DbLoss -> 2, {0}) plus mediaPayload
+#                 (init, DbLoss, SweepRemoveBatchApply -> 3, MEDIA_IDS)
 #   dupeIndex:    init, DbLoss, SweepRemoveBatchApply   -> 3 (HASHES)
 #   files:        init (DbLoss stutters)                -> 1 (PATHS)
 #   generations:  init, DbLoss                          -> 2 (PATHS)
@@ -100,10 +104,11 @@ MIN_TABLE_INITIALIZERS = {
     "sweepBatch": ("PATHS", 6),
     "assetByPath": ("PATHS", 3),
     "assetById": ("IDS", 3),
-    "metadataPayload": ("IDS", 3),
     "dupeIndex": ("HASHES", 2),
     "files": ("PATHS", 1),
     "generations": ("PATHS", 2),
+    "albumPayload": ("ALBUM", 2),
+    "mediaPayload": ("MEDIA_IDS", 3),
 }
 MIN_PATHS_MAPBY = 13
 MIN_IDS_MAPBY = 6
@@ -111,7 +116,20 @@ MIN_HASHES_MAPBY = 5
 
 # IDS is either named in the core or written out where the table is used.
 IDS_DOMAIN = r"(?:IDS|0\.to\(PATHS\.size\(\)\s*\+\s*1\))"
+# The split metadata maps: the album slot is the one-key set {0}; the media
+# slots are 1..PATHS.size()+1, named MEDIA_IDS in the core.
+ALBUM_DOMAIN = r"Set\(0\)"
+MEDIA_IDS_DOMAIN = r"(?:MEDIA_IDS|1\.to\(PATHS\.size\(\)\s*\+\s*1\))"
+DOMAIN_PATTERNS = {
+    "IDS": IDS_DOMAIN,
+    "ALBUM": ALBUM_DOMAIN,
+    "MEDIA_IDS": MEDIA_IDS_DOMAIN,
+}
 
+# The metadata slice is one logical table represented by two split maps; the
+# per-table checks cover both names so the audit's check count stays one per
+# landed table.
+METADATA_SPLIT = {"metadataPayload": ("albumPayload", "mediaPayload")}
 # Declared in the core and unreferenced there at the baseline commit.  Kept as
 # the aspect observer that traceability.json names; not a slice artifact.
 BASELINE_UNUSED_DEFS = {"ThumbPresent"}
@@ -231,46 +249,66 @@ def table_initializers(text, table):
 
 def check_keys_gone(table, core_text):
     name = "a.%s" % table
+    tables = METADATA_SPLIT.get(table, (table,))
     sites = []
-    for m in re.finditer(r"\b%s\.keys\(\)" % re.escape(table), core_text):
-        # A total map may still assert its key domain; only a keys() read used
-        # for iteration/projection is a stale sparse view.
-        if re.match(r"\s*(==|!=)", core_text[m.end():]):
-            continue
-        sites.append((line_of(core_text, m.start()), core_text[
-            core_text.rfind("\n", 0, m.start()) + 1:core_text.find("\n", m.start())
-        ].strip()))
+    for sub in tables:
+        for m in re.finditer(r"\b%s\.keys\(\)" % re.escape(sub), core_text):
+            # A total map may still assert its key domain; only a keys() read
+            # used for iteration/projection is a stale sparse view.
+            if re.match(r"\s*(==|!=)", core_text[m.end():]):
+                continue
+            sites.append((line_of(core_text, m.start()), core_text[
+                core_text.rfind("\n", 0, m.start()) + 1:core_text.find("\n", m.start())
+            ].strip()))
     if not sites:
-        return Check(name, True, "0 `%s.keys()` iteration sites (expected 0)" % table)
+        return Check(name, True, "0 `%s.keys()` iteration sites (expected 0)" % "/".join(tables))
     return Check(
         name,
         False,
         "%d `%s.keys()` iteration site(s) remain; the table is total over a "
         "constant domain, so presence must read the sentinel (slice rewrite "
-        "incomplete)" % (len(sites), table),
+        "incomplete)" % (len(sites), "/".join(tables)),
         sites,
     )
 
 
 def check_no_sparse_init(table, core_text):
     name = "c.sparse_init.%s" % table
-    sites = find_sites(r"\b%s'?\s*=\s*Map\(\)" % re.escape(table), core_text)
+    tables = METADATA_SPLIT.get(table, (table,))
+    sites = []
+    for sub in tables:
+        sites.extend(find_sites(r"\b%s'?\s*=\s*Map\(\)" % re.escape(sub), core_text))
     if not sites:
-        return Check(name, True, "no `%s = Map()` sparse initializer" % table)
+        return Check(name, True, "no `%s = Map()` sparse initializer" % "/".join(tables))
     return Check(
         name,
         False,
         "%d sparse `%s = Map()` initializer(s); a total map needs its full key "
-        "domain (init and DbLoss)" % (len(sites), table),
+        "domain (init and DbLoss)" % (len(sites), "/".join(tables)),
         sites,
     )
 
 
 def check_table_initializers(table, core_text):
     name = "c.initials.%s" % table
+    if table in METADATA_SPLIT:
+        parts = []
+        ok = True
+        for sub in METADATA_SPLIT[table]:
+            domain, minimum = MIN_TABLE_INITIALIZERS[sub]
+            pattern = r"\b%s\.mapBy\(" % DOMAIN_PATTERNS[domain]
+            sites = [
+                (line, expr)
+                for line, expr in table_initializers(core_text, sub)
+                if re.search(pattern, expr)
+            ]
+            ok = ok and len(sites) >= minimum
+            parts.append("%s: %d total-domain `%s' = %s.mapBy(` (floor %d)"
+                         % (sub, len(sites), sub, domain, minimum))
+        return Check(name, ok, "; ".join(parts))
     domain, minimum = MIN_TABLE_INITIALIZERS[table]
-    if domain == "IDS":
-        pattern = r"\b%s\.mapBy\(" % IDS_DOMAIN
+    if domain in DOMAIN_PATTERNS:
+        pattern = r"\b%s\.mapBy\(" % DOMAIN_PATTERNS[domain]
     else:
         pattern = r"\b%s\.mapBy\(" % domain
     sites = [
@@ -289,7 +327,9 @@ def check_table_initializers(table, core_text):
 
 def check_mapby_floor(core_text):
     paths_count = count_matches(r"\bPATHS\.mapBy\(", core_text)
-    ids_count = count_matches(r"\b%s\.mapBy\(" % IDS_DOMAIN, core_text)
+    ids_count = count_matches(r"\b%s\.mapBy\(" % IDS_DOMAIN, core_text) + count_matches(
+        r"\b%s\.mapBy\(" % MEDIA_IDS_DOMAIN, core_text
+    )
     hashes_count = count_matches(r"\bHASHES\.mapBy\(", core_text)
     checks = [
         Check(
@@ -301,7 +341,7 @@ def check_mapby_floor(core_text):
         Check(
             "c.ids_mapby",
             ids_count >= MIN_IDS_MAPBY,
-            "%d IDS-domain `.mapBy(` initializer(s), floor %d"
+            "%d IDS/MEDIA_IDS-domain `.mapBy(` initializer(s), floor %d"
             % (ids_count, MIN_IDS_MAPBY),
         ),
         Check(
