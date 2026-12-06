@@ -2,9 +2,9 @@ import '@/style/common.scss'
 import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-vue'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, type RouteMeta, type Router } from 'vue-router'
 import GrantedAlbumTree from './GrantedAlbumTree.vue'
 import { createTestVuetify } from '@/components/testing/browserSetup'
 import { useAlbumStore } from '@/store/albumStore'
@@ -17,13 +17,20 @@ const RouteView = defineComponent({
   }
 })
 
+const myAlbumsMeta = { level: 1, baseName: 'my-albums' } as RouteMeta
+
 function createTestRouter(): Router {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'timeline', component: RouteView },
       { path: '/my-albums', name: 'my-albums', component: RouteView },
-      { path: '/my-albums/:sharer', name: 'myAlbumsSharer', component: RouteView },
+      {
+        path: '/my-albums/:sharer/:subPath(.*)*',
+        name: 'myAlbumsSharer',
+        component: RouteView,
+        meta: myAlbumsMeta
+      },
       { path: '/album/:albumId', name: 'album', component: RouteView }
     ]
   })
@@ -41,7 +48,7 @@ const album = (albumId: string, displayName: string, dirPath: string): AlbumInfo
   grantedBy: 'alice'
 })
 
-async function mount() {
+async function mount(path = '/my-albums/alice') {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useAlbumStore('mainId')
@@ -58,7 +65,7 @@ async function mount() {
   )
 
   const router = createTestRouter()
-  await router.push('/my-albums/alice')
+  await router.push(path)
   await router.isReady()
 
   const Host = defineComponent({
@@ -70,6 +77,7 @@ async function mount() {
   await render(Host, {
     global: {
       plugins: [createTestVuetify(), pinia, router],
+      provide: { windowWidth: ref(1024) },
       stubs: { transition: false, 'transition-group': false }
     }
   })
@@ -77,40 +85,61 @@ async function mount() {
   return { router }
 }
 
+const rect = (testId: string): DOMRect => page.getByTestId(testId).element().getBoundingClientRect()
+
 describe('GrantedAlbumTree', () => {
-  it('keeps intermediate folders folded until expanded, then reveals the leaf tile', async () => {
-    await mount()
+  it('renders the grantor root level with album and folder tiles', async () => {
+    const { router } = await mount()
 
     await expect.element(page.getByTestId('virtual-root-album-vault')).toBeVisible()
-    await expect.element(page.getByTestId('virtual-root-album-holiday')).not.toBeInTheDocument()
     await expect.element(page.getByTestId('granted-folder-archive')).toBeVisible()
+    await expect.element(page.getByTestId('virtual-root-album-holiday')).not.toBeInTheDocument()
     await expect.element(page.getByText('Vault')).toBeVisible()
-
-    await page.getByTestId('granted-folder-archive').click()
-
-    await expect.element(page.getByTestId('virtual-root-album-holiday')).toBeVisible()
-    await expect.element(page.getByTestId('granted-breadcrumb-archive')).toBeVisible()
-    await expect.element(page.getByText('archive/holiday')).toBeVisible()
+    expect(router.currentRoute.value.path).toBe('/my-albums/alice')
   })
 
-  it('collapses back to the sharer crumb and hides deeper leaves', async () => {
-    await mount()
+  it('navigates one level deeper from a folder tile and breadcrumbs back', async () => {
+    const { router } = await mount()
 
     await page.getByTestId('granted-folder-archive').click()
+
+    await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice/archive')
     await expect.element(page.getByTestId('virtual-root-album-holiday')).toBeVisible()
+    await expect.element(page.getByText('archive/holiday')).toBeVisible()
+    await expect.element(page.getByTestId('virtual-root-album-vault')).not.toBeInTheDocument()
 
     await page.getByTestId('granted-breadcrumb-alice').click()
 
+    await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice')
     await expect.element(page.getByTestId('virtual-root-album-holiday')).not.toBeInTheDocument()
     await expect.element(page.getByTestId('virtual-root-album-vault')).toBeVisible()
+  })
+
+  it('opens a deep-linked folder level directly', async () => {
+    await mount('/my-albums/alice/archive')
+
+    await expect.element(page.getByTestId('virtual-root-album-holiday')).toBeVisible()
+    await expect.element(page.getByTestId('granted-breadcrumb-archive')).toBeVisible()
+    await expect.element(page.getByTestId('virtual-root-album-vault')).not.toBeInTheDocument()
+  })
+
+  it('uses identical square tile chrome for folders and granted albums', async () => {
+    await mount()
+
+    const folder = rect('granted-folder-archive')
+    const leaf = rect('virtual-root-album-vault')
+
+    expect(folder.width).toBe(folder.height)
+    expect(leaf.width).toBe(leaf.height)
+    expect(folder.width).toBe(leaf.width)
+    expect(folder.height).toBe(leaf.height)
   })
 
   it('links a leaf tile to its album route', async () => {
     const { router } = await mount()
 
-    await page.getByTestId('granted-folder-archive').click()
-    await page.getByTestId('virtual-root-album-holiday').click()
+    await page.getByTestId('virtual-root-album-vault').click()
 
-    await expect.poll(() => router.currentRoute.value.path).toBe('/album/holiday')
+    await expect.poll(() => router.currentRoute.value.path).toBe('/album/vault')
   })
 })

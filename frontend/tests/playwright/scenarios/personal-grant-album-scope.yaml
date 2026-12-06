@@ -128,11 +128,21 @@ steps:
       - ui.visible: testid/virtual-root-alice
       - ui.count: .virtual-grantor-tile
         equals: 1
+      # The entry uses the native album tile at the standard square album size,
+      # matching the real root tile (Bob) in the virtualized grid.
+      - ui.count: .virtual-grantor-tile .native-album-tile
+        equals: 1
+      - ui.count: '.virtual-grantor-tile[style*="width: 320px"][style*="height: 320px"]'
+        equals: 1
+      - ui.count: '.ma-1[style*="width: 320px"][style*="height: 320px"]:has-text("Bob")'
+        equals: 1
       - ui.text_hidden: Vault
       - ui.text_hidden: Holiday
       - ui.text_hidden: Sibling
   # Every grantor entry opens the sharer-scoped drill-in, which keeps the
-  # granted folder structure with grantor-relative paths.
+  # granted folder structure with grantor-relative paths. Each level is the
+  # standard album grid: granted albums are tiles, folders are tiles that
+  # navigate one level deeper.
   - when:
       - click.testid: virtual-root-alice
     assert:
@@ -140,33 +150,48 @@ steps:
       - ui.text_visible: Vault
       - ui.text_visible: vault
       - ui.text_visible: archive
+      - ui.visible: testid/granted-folder-archive
       - ui.text_hidden: Holiday
       - ui.text_hidden: archive/holiday
       - ui.text_hidden: Sibling
       - ui.text_hidden: alice/vault
-  # Intermediate folders expand in place and move the breadcrumb one level deeper.
-  - when:
-      - click.testid: granted-folder-archive
-    assert:
-      - ui.text_visible: Holiday
-      - ui.text_visible: archive/holiday
-      - ui.visible: testid/granted-breadcrumb-archive
-      - ui.text_hidden: Sibling
-  # The drill-in tiles navigate to the granted albums.
+  # The drill-in leaf tiles navigate to the granted albums.
   - when:
       - click: testid/virtual-root-album-${vault}
     assert:
       - ui.route: /album/
       - ui.count: .desktop-small-image
         equals: 1
+  # Folder tiles navigate to a deep-linkable level with its own breadcrumb.
   - when:
       - navigate: /my-albums/alice
       - click.testid: granted-folder-archive
+    assert:
+      - ui.route: /my-albums/alice/archive
+      - ui.text_visible: Holiday
+      - ui.text_visible: archive/holiday
+      - ui.visible: testid/granted-breadcrumb-archive
+      - ui.text_hidden: Vault
+      - ui.text_hidden: Sibling
+  - when:
       - click: testid/virtual-root-album-${holiday}
     assert:
       - ui.route: /album/
       - ui.count: .desktop-small-image
         equals: 1
+  # Deep links open the same level directly, and the grantor breadcrumb returns
+  # to the root level.
+  - when:
+      - navigate: /my-albums/alice/archive
+    assert:
+      - ui.text_visible: Holiday
+      - ui.visible: testid/granted-breadcrumb-archive
+  - when:
+      - click.testid: granted-breadcrumb-alice
+    assert:
+      - ui.route: /my-albums/alice
+      - ui.text_visible: Vault
+      - ui.text_hidden: Holiday
   # The picker offers only the granted sub-albums under alice's root.
   - when:
       - navigate: /my-albums
