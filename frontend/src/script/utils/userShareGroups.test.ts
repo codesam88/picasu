@@ -3,7 +3,8 @@ import {
   VIRTUAL_GRANTOR_PREFIX,
   grantedSubPath,
   grantorEntries,
-  isVirtualGrantorRoot
+  isVirtualGrantorRoot,
+  topmostGrantorEntry
 } from './userShareGroups'
 import type { AlbumInfo } from '@type/types'
 
@@ -64,5 +65,20 @@ describe('grantorEntries', () => {
     )
     expect(entries.map((entry) => entry.subPath)).toEqual(['archive/holiday', 'vault'])
     expect(entries.map((entry) => entry.album.albumId)).toEqual(['holiday', 'vault'])
+  })
+})
+
+describe('topmostGrantorEntry', () => {
+  test('prefers the shallowest granted path, then tree order', () => {
+    const entries = grantorEntries(
+      [
+        album('holiday', 'Holiday', 'alice', 'alice/archive/holiday'),
+        album('vault', 'Vault', 'alice', 'alice/vault'),
+        album('rootish', 'Rootish', 'alice', 'alice/aaa')
+      ],
+      'alice'
+    )
+    expect(topmostGrantorEntry(entries)?.album.albumId).toBe('rootish')
+    expect(topmostGrantorEntry([])).toBeUndefined()
   })
 })
