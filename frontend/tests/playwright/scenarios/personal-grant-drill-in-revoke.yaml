@@ -64,7 +64,7 @@ steps:
       - navigate: /my-albums
     assert:
       - ui.visible: testid/virtual-root-alice
-      - ui.count: .virtual-grantor-card
+      - ui.count: .virtual-grantor-tile
         equals: 1
   - when:
       - click.testid: virtual-root-alice
@@ -113,7 +113,7 @@ steps:
   - when:
       - navigate: /my-albums
     assert:
-      - ui.count: .virtual-grantor-card
+      - ui.count: .virtual-grantor-tile
         equals: 0
       - ui.hidden: testid/virtual-root-alice
       - ui.text_hidden: Alice

@@ -53,6 +53,7 @@ export function useFetchRows(
   startHeight: Ref<number>,
   endHeight: Ref<number>,
   isolationId: IsolationId,
+  headerHeight: Ref<number>,
   debounceTime = 50,
   maxWait = 100
 ) {
@@ -68,8 +69,10 @@ export function useFetchRows(
           isolationId
         )
         const fixedHeight = 2400
-        const startHeightOffseted = startHeight.value - offSetSumOfAboveRowsIndex - fixedHeight
-        const endHeightOffseted = endHeight.value - offSetSumOfAboveRowsIndex + fixedHeight
+        const startHeightOffseted =
+          startHeight.value - offSetSumOfAboveRowsIndex - fixedHeight - headerHeight.value
+        const endHeightOffseted =
+          endHeight.value - offSetSumOfAboveRowsIndex + fixedHeight - headerHeight.value
         const startIndex = Math.floor(startHeightOffseted / fixedHeight)
         const endIndex = Math.ceil(endHeightOffseted / fixedHeight)
 

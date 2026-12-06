@@ -1,5 +1,5 @@
 import '@/style/common.scss'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-vue'
 import { defineComponent, h } from 'vue'
@@ -10,6 +10,10 @@ import { createTestVuetify } from '@/components/testing/browserSetup'
 import { useAlbumStore } from '@/store/albumStore'
 import type { AlbumInfo } from '@type/types'
 import { VIRTUAL_GRANTOR_PREFIX } from '@/script/utils/userShareGroups'
+
+vi.mock('@/script/utils/grantorCover', () => ({
+  fetchGrantorCover: vi.fn().mockResolvedValue(null)
+}))
 
 const RouteView = defineComponent({
   render() {
@@ -77,7 +81,7 @@ async function mount(albums: AlbumInfo[]) {
 }
 
 describe('VirtualGrantorRoots', () => {
-  it('opens the sharer drill-in for a multi-album grantor', async () => {
+  it('renders one native tile per multi-album grantor and opens the drill-in', async () => {
     const { router } = await mount([
       virtualRoot('alice'),
       album('vault', 'Vault', 'alice', 'alice/vault', 'alice'),
@@ -86,19 +90,21 @@ describe('VirtualGrantorRoots', () => {
 
     await expect.element(page.getByTestId('virtual-root-alice')).toBeVisible()
     await expect.element(page.getByText('2 shared albums')).toBeVisible()
+    expect(document.querySelectorAll('.virtual-grantor-tile')).toHaveLength(1)
 
     await page.getByTestId('virtual-root-alice').click()
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice')
   })
 
-  it('also opens the drill-in for a single-album grantor', async () => {
+  it('uses the same tile shape and album count for a single-album grantor', async () => {
     const { router } = await mount([
       virtualRoot('carol'),
       album('cavern', 'Cavern', 'carol', 'carol/cavern', 'carol')
     ])
 
     await expect.element(page.getByTestId('virtual-root-carol')).toBeVisible()
-    await expect.element(page.getByText('cavern')).toBeVisible()
+    await expect.element(page.getByText('1 shared album')).toBeVisible()
+    expect(document.querySelectorAll('.virtual-grantor-tile')).toHaveLength(1)
 
     await page.getByTestId('virtual-root-carol').click()
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/carol')

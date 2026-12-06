@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
-import { drillInSharer } from './drillInSharer'
+import { drillInSharer, drillInSubPath } from './drillInSharer'
 
 const route = (
   baseName: unknown,
@@ -18,5 +18,23 @@ describe('drillInSharer', () => {
     expect(drillInSharer(route('my-albums', { sharer: '' }))).toBeNull()
     expect(drillInSharer(route('album', { sharer: 'alice' }))).toBeNull()
     expect(drillInSharer(route(undefined, { sharer: 'alice' }))).toBeNull()
+  })
+})
+
+describe('drillInSubPath', () => {
+  test('joins the repeatable route segments below the sharer', () => {
+    expect(
+      drillInSubPath(route('my-albums', { sharer: 'alice', subPath: ['archive', '2024'] }))
+    ).toBe('archive/2024')
+  })
+
+  test('is empty at the grantor root, including a missing or empty param', () => {
+    expect(drillInSubPath(route('my-albums', { sharer: 'alice' }))).toBe('')
+    expect(drillInSubPath(route('my-albums', { sharer: 'alice', subPath: [] }))).toBe('')
+    expect(drillInSubPath(route('my-albums', { sharer: 'alice', subPath: '' }))).toBe('')
+  })
+
+  test('ignores paths on every other route', () => {
+    expect(drillInSubPath(route('album', { sharer: 'alice', subPath: ['archive'] }))).toBe('')
   })
 })

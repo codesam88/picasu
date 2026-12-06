@@ -123,14 +123,20 @@ rather than silently deleting user files.
 - `/my-albums` runs the prefetch roots mode (`include_personal=true` plus a
   `root_album:true` selector): own roots and real whole-root grantor roots
   only. A sharer with album-scoped grants gets one server-emitted `get-albums`
-  virtual grantor entry instead, and opening it runs a sharer-scoped prefetch
-  (`sharer=<id>`, `include_personal=true`, no `root_album` selector) that
-  admits live-granted albums owned by that sharer. Admission relaxes only the
-  root condition: the row must be a non-trashed album, owned by the named
-  sharer, covered by a live user share, and still match the rest of the query
-  (type, trash, search). A whole-root grant marks its real root only and
-  suppresses the virtual entry, so its albums are reached by navigating that
-  tile rather than flattened into the roots grid. The timeline path keeps
+  virtual grantor entry instead, rendered as a native tile in the grid's
+  scroll flow, and opening it runs a sharer-scoped prefetch (`sharer=<id>`,
+  `include_personal=true`, no `root_album` selector) that admits live-granted
+  albums owned by that sharer. Admission relaxes only the root condition: the
+  row must be a non-trashed album, owned by the named sharer, covered by a
+  live user share, and still match the rest of the query (type, trash,
+  search). The drill-in derives its folder tree client-side from those granted
+  rows; every level renders with the standard album grid, using the same
+  square tile chrome and size as real root albums. Intermediate folder tiles
+  navigate one level deeper within the sharer scope, granted album tiles link
+  to `/album/<id>`, and the repeatable route path makes each level
+  deep-linkable with a breadcrumb. A whole-root grant marks its real root only
+  and suppresses the virtual entry, so its albums are reached by navigating
+  that tile rather than flattened into the roots grid. The timeline path keeps
   `allow_user_shared` false and never reaches either mode.
 - The configured upload default is stored as a tagged root-relative string:
   `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash

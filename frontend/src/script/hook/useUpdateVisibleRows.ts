@@ -255,6 +255,7 @@ export function useUpdateVisibleRows(
   endHeight: Ref<number>,
   lastRowBottom: Ref<number>,
   windowHeight: Ref<number>,
+  headerHeight: Ref<number>,
   isolationId: IsolationId
 ) {
   const visibleRows: Ref<Row[]> = ref<Row[]>([])
@@ -264,12 +265,9 @@ export function useUpdateVisibleRows(
 
   const updateVisibleRows = () => {
     if (imageContainerRef.value) {
-      visibleRows.value = getCurrentVisibleRows(
-        rowStore.lastVisibleRow,
-        startHeight.value,
-        endHeight.value,
-        isolationId
-      )
+      const start = startHeight.value - headerHeight.value
+      const end = endHeight.value - headerHeight.value
+      visibleRows.value = getCurrentVisibleRows(rowStore.lastVisibleRow, start, end, isolationId)
 
       if (visibleRows.value.length > 0) {
         // The logic in getCurrentVisibleRows might miss the top and bottom rows, so we add them back
@@ -279,13 +277,16 @@ export function useUpdateVisibleRows(
 
         scrollTopOffsetFix(
           visibleRows,
-          Math.max(getScrollUpperBound(prefetchStore.totalHeight, windowHeight.value), 0),
+          Math.max(
+            getScrollUpperBound(prefetchStore.totalHeight + headerHeight.value, windowHeight.value),
+            0
+          ),
           isolationId
         )
       }
       updateLastVisibleRow(visibleRows, isolationId)
-      updateLocationIndex(visibleRows, scrollTopStore.scrollTop, isolationId)
-      updateLastRowBottom(visibleRows, lastRowBottom, endHeight.value, isolationId)
+      updateLocationIndex(visibleRows, start, isolationId)
+      updateLastRowBottom(visibleRows, lastRowBottom, end, isolationId)
     }
   }
 

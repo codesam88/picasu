@@ -9,25 +9,46 @@
         id="image-container"
         ref="imageContainerRef"
         class="d-flex flex-wrap position-relative flex-grow-1 min-h-0 h-100 pa-1 pb-2 bg-surface-light"
-        :class="stopScroll ? 'overflow-y-hidden' : 'overflow-y-scroll'"
-        @scroll="
-          prefetchStore.locateTo === null && locationStore.pendingLocateTarget === null
-            ? throttledHandleScroll()
-            : () => {}
+        :class="
+          bodyMode === 'custom'
+            ? 'overflow-y-auto'
+            : stopScroll
+              ? 'overflow-y-hidden'
+              : 'overflow-y-scroll'
         "
+        @scroll="onContainerScroll"
       >
-        <Buffer
-          v-if="initializedStore.initialized && prefetchStore.dataLength > 0"
-          :buffer-height="bufferHeight"
-          :isolation-id="props.isolationId"
-        />
-        <GalleryEmptyCard
-          v-if="initializedStore.initialized && prefetchStore.dataLength === 0"
-          :isolation-id="props.isolationId"
-        />
+        <template v-if="bodyMode === 'grid'">
+          <div
+            v-if="$slots['grid-header']"
+            ref="gridHeaderRef"
+            class="grid-header w-100"
+            :style="{
+              transform: `translateY(${-scrollTopStore.scrollTop + bufferHeight / 3}px)`
+            }"
+          >
+            <slot name="grid-header"></slot>
+          </div>
+          <Buffer
+            v-if="initializedStore.initialized && prefetchStore.dataLength > 0"
+            :buffer-height="bufferHeight"
+            :isolation-id="props.isolationId"
+            :header-height="gridHeaderHeight"
+          />
+          <GalleryEmptyCard
+            v-if="initializedStore.initialized && prefetchStore.dataLength === 0"
+            :isolation-id="props.isolationId"
+            :style="{ marginTop: `${gridHeaderHeight}px` }"
+          />
+        </template>
+        <slot v-else name="body"></slot>
       </div>
 
-      <div class="flex-grow-0 flex-shrink-0 bg-surface-light" style="overflow: visible">
+      <div
+        v-if="bodyMode === 'grid'"
+        class="flex-grow-0 flex-shrink-0 bg-surface-light"
+        style="overflow: visible"
+      >
         <ScrollBar :isolation-id="props.isolationId" />
       </div>
     </div>
@@ -78,10 +99,16 @@ const props = defineProps<{
   basicString: string | null
   searchString: LocationQueryValue | LocationQueryValue[] | undefined
   includePersonal?: boolean
+  /** `custom` replaces the virtualized grid with the `body` slot. */
+  bodyMode?: 'grid' | 'custom'
 }>()
+
+const bodyMode = computed(() => props.bodyMode ?? 'grid')
 
 defineSlots<{
   'home-toolbar'?: () => unknown
+  'grid-header'?: () => unknown
+  body?: () => unknown
 }>()
 
 const scrollTopStore = useScrollTopStore(props.isolationId)
@@ -105,7 +132,9 @@ const constStore = useConstStore('mainId')
 
 const route = useRoute()
 const imageContainerRef = ref<HTMLElement | null>(null)
+const gridHeaderRef = ref<HTMLElement | null>(null)
 const { width: windowWidth, height: windowHeight } = useElementSize(imageContainerRef)
+const { height: gridHeaderHeight } = useElementSize(gridHeaderRef)
 const clientHeight = ref<number>(0)
 
 const lastScrollTop = ref(0)
@@ -120,10 +149,20 @@ const { throttledHandleScroll, onWheel } = handleScroll(
   lastScrollTop,
   stopScroll,
   windowHeight,
+  gridHeaderHeight,
   props.isolationId
 )
 
+const onContainerScroll = (): void => {
+  if (bodyMode.value !== 'grid') return
+  if (prefetchStore.locateTo === null && locationStore.pendingLocateTarget === null) {
+    throttledHandleScroll()
+  }
+}
+
 watch([windowWidth, () => constStore.subRowHeightScale], async () => {
+  // The custom body is not virtualized: there are no rows to re-layout.
+  if (bodyMode.value === 'custom') return
   // Guard against spurious 0-width reports from useElementSize (e.g. during
   // initial layout) — treating one as a real resize wipes rowStore/
   // offsetStore/queueStore for no reason, so the grid comes back empty.
@@ -209,17 +248,19 @@ onMounted(() => {
     props.isolationId,
     includePersonalOverride
   )
-  useInitializeScrollPosition(
-    imageContainerRef,
-    bufferHeight,
-    lastScrollTop,
-    clientHeight,
-    windowWidth,
-    props.isolationId
-  )
-  const el = imageContainerRef.value
-  if (el) {
-    el.addEventListener('wheel', onWheel, { passive: false })
+  if (bodyMode.value === 'grid') {
+    useInitializeScrollPosition(
+      imageContainerRef,
+      bufferHeight,
+      lastScrollTop,
+      clientHeight,
+      windowWidth,
+      props.isolationId
+    )
+    const el = imageContainerRef.value
+    if (el) {
+      el.addEventListener('wheel', onWheel, { passive: false })
+    }
   }
 })
 
@@ -255,6 +296,14 @@ onBeforeUnmount(() => {
 
 #image-container::-webkit-scrollbar {
   display: none;
+}
+
+.grid-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  will-change: transform;
 }
 
 img {
