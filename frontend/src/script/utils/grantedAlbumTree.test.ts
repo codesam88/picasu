@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ancestorPaths, buildGrantedAlbumTree, visibleGrantedRows } from './grantedAlbumTree'
+import { buildGrantedAlbumTree, grantedLevelNodes } from './grantedAlbumTree'
 import { VIRTUAL_GRANTOR_PREFIX } from './userShareGroups'
 import type { AlbumInfo } from '@type/types'
 
@@ -74,33 +74,22 @@ describe('buildGrantedAlbumTree', () => {
   })
 })
 
-describe('visibleGrantedRows', () => {
+describe('grantedLevelNodes', () => {
   const tree = buildGrantedAlbumTree(
     [album('vault', 'Vault', 'alice/vault'), album('holiday', 'Holiday', 'alice/archive/holiday')],
     'alice'
   )
 
-  test('shows root folders and leaves but hides collapsed children', () => {
-    const rows = visibleGrantedRows(tree, new Set())
-    expect(rows.map((row) => `${'  '.repeat(row.depth)}${row.node.name}`)).toEqual([
-      'archive',
-      'vault'
-    ])
+  test('lists the children of the grantor root', () => {
+    expect(grantedLevelNodes(tree, '').map((node) => node.name)).toEqual(['archive', 'vault'])
   })
 
-  test('expands a folder in place', () => {
-    const rows = visibleGrantedRows(tree, new Set(['archive']))
-    expect(rows.map((row) => `${'  '.repeat(row.depth)}${row.node.name}`)).toEqual([
-      'archive',
-      '  holiday',
-      'vault'
-    ])
+  test('descends one path level without a separate expansion state', () => {
+    expect(grantedLevelNodes(tree, 'archive').map((node) => node.name)).toEqual(['holiday'])
   })
-})
 
-describe('ancestorPaths', () => {
-  test('lists every parent path without the path itself', () => {
-    expect(ancestorPaths('archive/2024/holiday')).toEqual(['archive/2024', 'archive'])
-    expect(ancestorPaths('archive')).toEqual([])
+  test('returns no nodes for an unknown or leaf path', () => {
+    expect(grantedLevelNodes(tree, 'missing')).toEqual([])
+    expect(grantedLevelNodes(tree, 'archive/holiday')).toEqual([])
   })
 })

@@ -65,40 +65,17 @@ export function buildGrantedAlbumTree(
   return { sharer, children: toNodes(roots) }
 }
 
-export interface GrantedAlbumRow {
-  node: GrantedAlbumNode
-  depth: number
-}
-
 /**
- * Rows visible at the current expansion state, in tree order: a folder row for
- * every node with children, a leaf row for every granted album, then its
- * children when the folder path is expanded. Indentation is `depth`.
+ * Nodes rendered at the drill-in level named by `path` (empty for the
+ * grantor root). Each node is either a granted album, a folder with deeper
+ * grants, or both. An unknown or leaf path yields no nodes.
  */
-export function visibleGrantedRows(
-  tree: GrantedAlbumTree,
-  expanded: ReadonlySet<string>
-): GrantedAlbumRow[] {
-  const rows: GrantedAlbumRow[] = []
-  const walk = (nodes: GrantedAlbumNode[], depth: number): void => {
-    for (const node of nodes) {
-      if (node.children.length > 0) rows.push({ node, depth })
-      if (node.album !== null) rows.push({ node, depth })
-      if (node.children.length > 0 && expanded.has(node.path)) {
-        walk(node.children, depth + 1)
-      }
-    }
+export function grantedLevelNodes(tree: GrantedAlbumTree, path: string): GrantedAlbumNode[] {
+  let nodes = tree.children
+  for (const segment of path.split('/').filter((part) => part !== '')) {
+    const next = nodes.find((node) => node.name === segment)
+    if (next === undefined) return []
+    nodes = next.children
   }
-  walk(tree.children, 0)
-  return rows
-}
-
-/** Ancestor paths of `path`, longest first, excluding `path` itself. */
-export function ancestorPaths(path: string): string[] {
-  const segments = path.split('/').filter((segment) => segment !== '')
-  const out: string[] = []
-  for (let length = segments.length - 1; length > 0; length--) {
-    out.push(segments.slice(0, length).join('/'))
-  }
-  return out
+  return nodes
 }

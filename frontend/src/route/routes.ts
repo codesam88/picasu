@@ -48,11 +48,12 @@ const albumsPageRoutes = createRoute('albums', AlbumsPage)
 
 const myAlbumsPageRoutes = createRoute('my-albums', MyAlbumsPage)
 
-// Sharer-scoped drill-in for album-scoped user shares. The static
+// Sharer-scoped drill-in for album-scoped user shares. The repeatable
+// `subPath` keeps every folder level deep-linkable; the static
 // `view/:assetId` child of `/my-albums` outranks the `:sharer` param, so the
-// two routes do not collide; a sharer literally named `view` is unreachable.
+// two routes do not collide (a sharer literally named `view` is unreachable).
 const myAlbumsSharerRoute: RouteRecordRaw = {
-  path: '/my-albums/:sharer',
+  path: '/my-albums/:sharer/:subPath(.*)*',
   component: MyAlbumsPage,
   name: 'myAlbumsSharer',
   meta: {

@@ -23,6 +23,7 @@ export function handleScroll(
   lastScrollTop: Ref<number>,
   stopScroll: Ref<boolean>,
   windowHeight: Ref<number>,
+  headerHeight: Ref<number>,
   isolationId: IsolationId
 ) {
   function throttledHandleScroll() {
@@ -34,7 +35,7 @@ export function handleScroll(
 
       const difference = imageContainerRef.value.scrollTop - lastScrollTop.value
 
-      if (prefetchStore.totalHeight - windowHeight.value < 0) {
+      if (prefetchStore.totalHeight + headerHeight.value - windowHeight.value < 0) {
         if (mobile) {
           stopScroll.value = true
           scrollTopStore.scrollTop = 0
@@ -61,11 +62,14 @@ export function handleScroll(
         } else {
           scrollTopStore.scrollTop = 0
         }
-      } else if (result >= getScrollUpperBound(prefetchStore.totalHeight, windowHeight.value)) {
+      } else if (
+        result >=
+        getScrollUpperBound(prefetchStore.totalHeight + headerHeight.value, windowHeight.value)
+      ) {
         if (mobile) {
           stopScroll.value = true
           scrollTopStore.scrollTop = getScrollUpperBound(
-            prefetchStore.totalHeight,
+            prefetchStore.totalHeight + headerHeight.value,
             windowHeight.value
           )
           setTimeout(() => {
@@ -73,7 +77,7 @@ export function handleScroll(
           }, 100)
         } else {
           scrollTopStore.scrollTop = getScrollUpperBound(
-            prefetchStore.totalHeight,
+            prefetchStore.totalHeight + headerHeight.value,
             windowHeight.value
           )
         }
@@ -100,7 +104,7 @@ export function handleScroll(
 
     if (prefetchStore.locateTo !== null) return
 
-    if (prefetchStore.totalHeight - windowHeight.value < 0) {
+    if (prefetchStore.totalHeight + headerHeight.value - windowHeight.value < 0) {
       e.preventDefault()
       return
     }
@@ -112,7 +116,10 @@ export function handleScroll(
       estimatedDelta *= windowHeight.value
     }
 
-    const upperBound = getScrollUpperBound(prefetchStore.totalHeight, windowHeight.value)
+    const upperBound = getScrollUpperBound(
+      prefetchStore.totalHeight + headerHeight.value,
+      windowHeight.value
+    )
     const virtualPos = scrollTopStore.scrollTop
 
     if (estimatedDelta < 0 && virtualPos <= 1) {
