@@ -21,7 +21,7 @@ resolutions; the details live in the parked record and RUNLOG.
 | ------------------------------------------------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | TypeOK (domains, item 1)                         | **SETTLED**                     | 13 conjuncts checker-green over all 372 transitions; vc0/vc9 source inspection (checker-infeasible ≤40 GB); vc3 narrow-green on fix lane — §5 |
 | Round 1 (KeyCoherent, item 2)                    | **SETTLED**                     | VCs 16–19 hold; VC15 "violation" was an artifact — §5                                                                                         |
-| Round 2 (reachability + album coherence, item 3) | **OPEN — current battleground** | cells banked pre-clamp; findings F2/F3/F1 gate completion — §6                                                                                |
+| Round 2 (reachability + album coherence, item 3) | **ROUND2B INDUCTIVE** | B5 rung: state(0) HOLDs on all four transition batches (t0-99/t100-199/t200-299/t300-365) after the album itemSize universe fix — §7 |
 | Round 3+ (guard-support, intake, phase)          | not started                     | ladder position only — §3                                                                                                                     |
 
 | finding                                          | status                                                                                                                                                                                                                                                                                                                          | pointer                                                                                                                                                                                      |
@@ -252,12 +252,13 @@ CURRENT POSITION: model corrections COMPLETE (F2 clamp, F3 delta, F5
 trash gate, F4 bounds, SCOPE-17' guard — all differential/audit
 gated). B4 (kind-split maps, `f85d88f4`) and B5 (fold-free value
 domains + corrected album itemSize universe, `7ec44c3d`) landed.
-Round2b now HOLDs on state(0) for the t0-99 and t200-299 batches (both
-phases, ~55 min each; witnesses in the ledger). The ladder continues
-with the remaining batches and states; the goal implication
-(`Round2b => CompletionInvariant`, the `initI`/`Skip` shape) is next
-after consecution is covered. The fold-skolem defect (fork issue #2) is
-bypassed by B5's ApaFoldSet-free encoding; its fix-stream remains open.
+Round2b HOLDs on state(0) for all four transition batches
+(t0-99/t100-199/t200-299/t300-365) — the Round-2 battleground is
+resolved under the codified filter methodology. The goal implication
+needs the FINAL invariant (Round3/Round4, guard-support + intake +
+phase), which is not started; a premature `Round2b => goal` check
+fails as expected (Round2b is intermediate). Next: start Round 3
+(guard-support conjuncts) or consolidate.
 
 ### B4 landed (2026-12-06, commit f85d88f4)
 

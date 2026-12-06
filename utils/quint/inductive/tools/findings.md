@@ -102,3 +102,21 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   the differential/simulator gates run at the canonical 5-path instance.
   Fix (not yet applied): move the `p.in(PATHS)` guard ahead of the draws, or
   parameterise the branch list.
+
+- Round-2 resolution (2026-12-06): Round2b HOLDs on state(0) for all
+  four transition batches (t0-99, t100-199, t200-299, t300-365) under the
+  codified filter methodology. The fold-skolem defect was bypassed by
+  B5's ApaFoldSet-free encoding; the batches cover the enabled transition
+  space (198 enabled of 366 found; the rest are disabled at the explored
+  states). Witnesses: the runs.tsv ledger rows for blob 49963a72.
+
+- Goal-implication shape (2026-12-06): the documented check
+  `--init initI --step Skip --invariant CompletionInvariant` is TOO
+  STRONG. initI draws the product of the finite domains, which is a
+  strict superset of Round2b (the counterexample has record.assetId !=
+  key, violating AssetIdKeyCoherent). Checking the folded form
+  `--invariant "Round2b implies CompletionInvariant"` is the right shape
+  (vacuously true off-Round2b), and it still fails — because Round2b is
+  an INTERMEDIATE invariant, not the goal-implying one. The goal
+  implication belongs to the final invariant (Round3/Round4), which is
+  not started. So the Round-2 resolution does not yet give convergence.
