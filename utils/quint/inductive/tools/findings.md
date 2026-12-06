@@ -70,3 +70,25 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   level for BOTH the single-map (12-05) and kind-split (12-06) encodings.
   Traces: `w-b4-split-vc0.itf.json`, `w-b4-split-vc0-fragment.tla`
   (committed; mirror of the fork bundle's `split-vc0-fragment.tla`).
+
+- B5 (fold-free value domains) exposed a GENUINE non-inductiveness
+  (2026-12-06). Rewriting the seven value-domain sets (ALBUM/MEDIA_METARECORDS,
+  ALBUM/MEDIA_PAYLOAD_DOMAIN, FILESTATES, MEDIA_ASSETRECORDS, INTAKE_UNIVERSE)
+  as `.map`/`.flatten` chains over ranges removed every ApaFoldSet from the
+  checked Domains formula (verified: 0 folds in all domain defs; the sets are
+  element-wise equal to the fold versions, sizes 3780/54/55/7/600). The B5
+  rung then found a consecution counterexample that is NOT spurious:
+  - state0 satisfies Round2b (decoder: all conjuncts HOLD; album ic=1/isz=6
+    with 3 members summing 6), and a valid allocation step rows another
+    member, giving state1 with album isz=8.
+  - isz=8 is outside the album value universe ITEMSIZE_VALUES = 0..2*PATHS
+    = {0..6} -> Domains.albumPayload genuinely violated.
+  Root cause: the album can hold up to PATHS+1 members (media ids
+  1..PATHS+1; duplicate-path uploads are backend-faithful -- upload always
+  creates a new asset), each fileSize <= max(SMALL)=2, so itemSize reaches
+  2*(PATHS+1) = 8. The universe (and the "up to PATHS.size() members"
+  comment) under-counted by one member. The earlier fold-skolem spurious
+  violations MASKED this real gap.
+  Fix: ITEMSIZE_VALUES = 0..2*(PATHS+1); decode-itf range updated to match.
+  Evidence: `witnesses/w-b5-split-vc0.itf.json` (the counterexample),
+  `/tmp/opencode/b5-check` (B5 scratch + equality tests).

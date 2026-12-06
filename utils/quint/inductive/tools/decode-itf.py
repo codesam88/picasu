@@ -93,11 +93,14 @@ PATHS, HASHES, SMALL, G, ROOTS, ABSENT, IDS = _load_constants()
 
 
 def _itemsize_values():
-    """Reproduce inductive-proof.qnt:19-26 ITEMSIZE_VALUES exactly."""
-    acc = {0}
-    for _ in range(len(PATHS)):
-        acc = acc | {s + x for s in acc for x in SMALL}
-    return acc
+    """Reproduce inductive-proof.qnt ITEMSIZE_VALUES: 0..(PATHS.size()+1)*2.
+
+    The album can hold up to PATHS.size()+1 members (media ids 1..PATHS+1),
+    each fileSize in SMALL (0..2), so the aggregate itemSize ranges over
+    0..2*(PATHS.size()+1). The earlier 0..2*PATHS form under-bounded it and
+    made Round2b non-inductive (B5 rung, 2026-12-06).
+    """
+    return set(range(0, (len(PATHS) + 1) * 2 + 1))
 
 
 ITEMSIZE_VALUES = _itemsize_values()
