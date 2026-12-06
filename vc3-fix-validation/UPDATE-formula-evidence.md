@@ -134,3 +134,27 @@ and the kind-split encodings, with the exact checked text as evidence in
 each case. Also re-confirmed: the InlinePass JSON writer OOMs (ujson
 array-length overflow 2^31-1) after the .tla lands -- a separate writer
 scalability defect, independent of the fold issue.
+
+## UPDATE 2026-12-06 (B5): encoding-level workaround confirmed; defect was masking a real bug
+
+Rewriting the value-domain sets with `.map`/`.flatten` over ranges
+instead of `.fold` removes every `ApaFoldSet` from the checked formula
+(verified: 0 folds in all seven domain defs; sets element-wise equal,
+sizes 3780/54/55/7/600). Consequences:
+
+- The spurious verdicts stop. The same cell that produced a spurious
+  `state invariant 0 violated` under the fold encoding now either holds
+  or produces a decodable verdict.
+- The defect was NOT merely noise: under the fold encoding its spurious
+  verdicts pre-empted the solver's search and HID a genuine
+  non-inductiveness. With the map-built encoding the checker found a
+  real conformance gap (an album aggregate reaching a value outside its
+  declared universe). So spurious `ApaFoldSet` verdicts can mask real
+  bugs, not just waste time.
+
+Practical guidance for spec authors (updated): the reliable workaround
+is to build record-universe sets with `.map`/`.flatten` over ranges (or
+field-wise predicates), NOT `.fold`. A `.fold`-built set compiles to
+`ApaFoldSet`, whose membership the inductive check decides unsoundly.
+This is a workaround, not a fix -- the checker should decide
+`ApaFoldSet` membership correctly.
