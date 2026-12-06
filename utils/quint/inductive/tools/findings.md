@@ -60,3 +60,13 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   cannot credit Round-2/Round-3 greens while false SAT can fabricate
   witnesses. Disposition: the puzzle (fork issue #2) is now THE
   blocker for the proof campaign, not a side record.
+
+- B4 formula-level pass (2026-12-06): the split encoding's exact checked
+  formula was extracted from `04_OutInlinePass.tla` and hand-evaluated on
+  the B4 rung's counterexample state. Faithful (ic fold 0..4, isz closure
+  {0..6}, identity 0s, conv TRUE, hsl {T,F}) and SATISFIED by the state
+  (album ic=4/isz=6; media rows within HASHES/SMALL). Apalache asserted
+  the negation. So the fold-skolem defect is confirmed at the formula
+  level for BOTH the single-map (12-05) and kind-split (12-06) encodings.
+  Traces: `w-b4-split-vc0.itf.json`, `w-b4-split-vc0-fragment.tla`
+  (committed; mirror of the fork bundle's `split-vc0-fragment.tla`).
