@@ -132,8 +132,13 @@ def decode(value):
 
 
 def get_var(state, name):
+    # ITF variable keys carry the module path in one of two spellings:
+    # `mod::sub::name` (quint verify) or `mod_sub_name` (the compiled TLA+
+    # module name, as produced by a direct apalache CLI run). Accept both.
     for key, value in state.items():
-        if key == name or key.endswith("::" + name):
+        if key == name or key.endswith("::" + name) or (
+            "::" not in key and key.endswith("_" + name)
+        ):
             return decode(value)
     raise KeyError("variable %r not found in ITF state" % name)
 

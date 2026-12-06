@@ -47,6 +47,21 @@ verify` client is already running. It starts the stock 0.62.4 server at
 readiness, runs exactly one client invocation, then stops the server it
 started (the existing servers are never touched).
 
+### Transition-batch coverage
+
+The `transitionFilter` matches `${stepNo}->${transitionNo}` (Apalache
+`FilteredTransitionExecutor`). The reduced Round-2 model's `stepCompletion`
+has 366 transitions; a batch `a:b` selects `1->a .. 1->b` and `0->.*`
+covers the initializing transition. The four batches `0:99`, `100:199`,
+`200:299`, `300:365` partition the space. The executor only *picks* the
+enabled ones: the four batches picked 58/48/52/40 = 198 transitions; the
+rest are disabled at the states the bounded search reaches (notably the
+hardcoded `p4`/`p5` branches at `PATHS=3` and the non-current phase
+branches). A batch that selects only disabled transitions reports a
+vacuous HOLD — check the server log's `picking a transition out of N
+transition(s)` line (N=0/N=1 means nothing was exercised) before banking
+a batch.
+
 ## Verdict taxonomy (binding; first match wins)
 
 Every class is defined by an exact string in the client or server log.
@@ -137,7 +152,11 @@ python3 tools/decode-itf.py <trace.itf.json> <CONJUNCT-NAME>
 Evaluates every Round-2 conjunct for states 0 and 1, prints a HOLDS /
 VIOLATED table with the expected VC index, and marks the named target.
 `<CONJUNCT-NAME>` accepts a table name or a group (`Domains`,
-`KeyCoherent`, `Reachability`, `Round2`).
+`KeyCoherent`, `Reachability`, `Round2`). Variable keys are matched in
+both ITF spellings: `mod::sub::name` (traces produced by `quint verify`)
+and `mod_sub_name` (traces from a direct `apalache check` on the compiled
+TLA+). A row reads `ERROR` when a variable is missing or a check raises —
+treat ERROR as "not decoded", never as a hold.
 
 ## Self-test
 

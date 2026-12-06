@@ -50,6 +50,12 @@ fulltest: _install-quint
     set -euo pipefail
     quint test --max-samples 100000 "{{ pipeline_dir }}/entry-canonical.qnt"
 
+# B5 regression: the fold-built value domains and the map-built replacements
+# in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06).
+[group('quint')]
+b5-equality: _install-quint
+    quint test "{{ source_directory() }}/inductive/tools/b5-set-equality.qnt"
+
 # Advisory (nightly): the partitioned inductive-invariant check for the
 # inductive lane (see utils/quint/inductive/tools/partitioned-typeok.sh
 # and the plan record). Not a merge gate.

@@ -120,3 +120,9 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   an INTERMEDIATE invariant, not the goal-implying one. The goal
   implication belongs to the final invariant (Round3/Round4), which is
   not started. So the Round-2 resolution does not yet give convergence.
+
+- Consolidation (2026-12-06): the B5 fold-vs-map equality test is
+  committed as `tools/b5-set-equality.qnt` (run: `just quint b5-equality`);
+  `decode-itf.py` now reads both ITF variable spellings (`::` from
+  `quint verify`, `_` from a direct CLI run) and PIPELINE.md documents the
+  transition-batch coverage and the ERROR-vs-HOLD rule.
