@@ -35,6 +35,7 @@
             :isolation-id="props.isolationId"
             :header-height="gridHeaderHeight"
           />
+          <GalleryLoadingPlaceholder v-if="gridLoading" :top-pixel="scrollTopStore.scrollTop" />
           <GalleryEmptyCard
             v-if="initializedStore.initialized && prefetchStore.dataLength === 0"
             :isolation-id="props.isolationId"
@@ -86,6 +87,8 @@ import { useRowStore } from '@/store/rowStore'
 import { useLocationStore } from '@/store/locationStore'
 import { fetchRowInWorker } from '@/api/fetchRow'
 import GalleryEmptyCard from '@/components/Gallery/GalleryEmptyCard.vue'
+import GalleryLoadingPlaceholder from '@/components/Gallery/GalleryLoadingPlaceholder.vue'
+import { isGridLoading } from '@/script/utils/gridLoading'
 import { useScrollTopStore } from '@/store/scrollTopStore'
 import { useOptimisticStore } from '@/store/optimisticUpateStore'
 import { IsolationId } from '@type/types'
@@ -125,8 +128,11 @@ const imgStore = useImgStore(props.isolationId)
 const locationStore = useLocationStore(props.isolationId)
 const optimisticUpateStore = useOptimisticStore(props.isolationId)
 const scrollbarStore = useScrollbarStore(props.isolationId)
-// albumStore should not use 'mainId'; otherwise clearAll will be called when the 'props.isolationId' component is unmounted.
-const albumStore = useAlbumStore(props.isolationId)
+// The album row set is global to the app (mainId), like every other toolbar,
+// picker and tree reader, so gallery isolation does not scope it. On unmount
+// it is only marked stale, not emptied, so the next view can render the last
+// complete set until its own fetch swaps in the new one.
+const albumStore = useAlbumStore('mainId')
 const tagStore = useTagStore('mainId')
 const constStore = useConstStore('mainId')
 
@@ -187,6 +193,13 @@ watch([windowWidth, () => constStore.subRowHeightScale], async () => {
 const bufferHeight = computed(() => {
   return 600000
 })
+
+// The grid container has no rows to show while the snapshot (re)loads: the
+// prefetch is unresolved, or its length is known but the first row layout has
+// not returned. Show the fixed-geometry placeholder instead of an empty area.
+const gridLoading = computed(() =>
+  isGridLoading(initializedStore.initialized, prefetchStore.dataLength, rowStore.firstRowFetched)
+)
 
 // Remove the locate query param after the two-step jump fully completes,
 // so refreshing won't re-trigger the jump.
@@ -284,7 +297,7 @@ onBeforeUnmount(() => {
   locationStore.clearAll()
   optimisticUpateStore.clearAll()
   tagStore.clearAll()
-  albumStore.clearAll()
+  albumStore.invalidate()
 })
 </script>
 
