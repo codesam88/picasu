@@ -87,10 +87,14 @@ heavy — the identity-varied variant OOMs at 40 GB): `search.invariantFilter
 
 ## Artifacts
 
-- `state0-round2b.itf.json` — spurious counterexample (fold encoding).
+- `state0-round2b.itf.json` — spurious counterexample (fold encoding,
+  earlier instance).
+- `fold-narrow-spurious-repro.itf.json` — fresh reproduction on the
+  shipped spec: `State 1: state invariant 0 violated` in ~8 min at 40 GB,
+  and the decoded state satisfies all 52 conjuncts (spurious).
 - `genuine-isz8-counterexample.itf.json` — genuine counterexample (map
-  encoding): album itemCount 4 / itemSize 8, zero members in the
-  pre-widening universe.
+  encoding, ~11 min): album itemCount 4 / itemSize 8, outside the
+  pre-widening 0..6 universe.
 - `round4-goal-counterexample.itf.json` — ghost-row state breaking
   `Round4 => CompletionInvariant`.
 - `cfg-t200-299.json` — the rung config.
