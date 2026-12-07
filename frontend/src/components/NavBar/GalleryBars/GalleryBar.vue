@@ -227,30 +227,35 @@ const breadcrumbTrail = computed<BreadcrumbTrail>(() => {
   const currentUserId = useSessionStore('mainId').profile?.userId ?? null
   const trail: Breadcrumb[] = []
   let isOwnTrail = false
+  let isGlobalTrail = false
   let currentId: string | null = albumId
 
   while (currentId !== null) {
     const row = albumStore.albums.get(currentId)
     if (!row) break
+    const parentId = row.parentAlbumId ?? null
     // The caller's own personal root carries the username, mirroring the
     // grantor trail (`My Albums / <username> / …`) below the view crumb.
     const isOwnRoot =
       row.root === 'personal' &&
-      (row.parentAlbumId ?? null) === null &&
+      parentId === null &&
       row.owner !== null &&
       row.owner === currentUserId
     if (isOwnRoot) isOwnTrail = true
+    if (row.root === 'global' && parentId === null) isGlobalTrail = true
     trail.unshift({
       label: isOwnRoot ? (row.owner ?? row.displayName) : row.displayName,
       to: { name: 'album', params: { albumId: currentId } }
     })
-    currentId = row.parentAlbumId ?? null
+    currentId = parentId
   }
 
-  // Own and global albums keep their existing shortened trail. The own view
-  // crumb prefixes the result like the grantor trail's pinned head.
+  // Own and global albums keep their existing shortened trail. The view crumb
+  // (owned or global home) prefixes the result like the grantor trail's pinned
+  // head; a walk broken by a missing row gets no prefix.
   const shortened = trail.length > 4 ? trail.slice(trail.length - 4) : trail
   if (isOwnTrail) shortened.unshift({ label: 'My Albums', to: '/my-albums' })
+  else if (isGlobalTrail) shortened.unshift({ label: 'Albums', to: '/albums' })
 
   return { crumbs: shortened, granted: false }
 })
