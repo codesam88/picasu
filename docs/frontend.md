@@ -285,11 +285,11 @@ is retired. User Shares surface in these places:
   sharer is never collapsed away while another crumb remains visible. The
   drill-in renders that trail inside the toolbar title area instead of a plain
   page title. Every album view whose trail resolves does the same, granted or
-  not (own roots label the first crumb `My Albums`), so no separate in-content
-  breadcrumb row exists and the trail never repeats the title; the title link
-  remains only as the fallback when the album row is missing from the store.
-  Revoking the last grant removes the entry and the drill-in rows on the next
-  fetch. Timelines never merge granted content.
+  not; an own trail starts `My Albums / <username> / …`, so no separate
+  in-content breadcrumb row exists and the trail never repeats the title; the
+  title link remains only as the fallback when the album row is missing from
+  the store. Revoking the last grant removes the entry and the drill-in rows
+  on the next fetch. Timelines never merge granted content.
 - **Settings modal (`UserSettingsModal.vue`, opened from the user menu).**
   Tabs **Frontend | User Shares | Public Shares**. Frontend hosts the
   `FrontendConfig` preferences. User Shares (`UserSharesPanel.vue`) and Public
