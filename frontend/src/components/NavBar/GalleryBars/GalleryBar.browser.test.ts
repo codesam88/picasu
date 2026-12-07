@@ -203,13 +203,39 @@ describe('GalleryBar', () => {
     )
   })
 
-  it('renders a global album trail in place of the Albums title', async () => {
+  it('prefixes a global root trail with Albums in place of the title', async () => {
     await mount('/album/global-photos', [globalAlbum()])
 
     await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
-    expect(breadcrumbText()).toContain('Landscapes')
+    const text = breadcrumbText()
+    expect(text.match(/Albums/g)).toHaveLength(1)
+    expect(text).toContain('Landscapes')
+    expect(text.trimStart().startsWith('/')).toBe(false)
+    expect(page.getByRole('link', { name: 'Albums' }).element().getAttribute('href')).toBe(
+      '/albums'
+    )
     expect(page.getByRole('link', { name: 'Landscapes' }).element().getAttribute('href')).toBe(
       '/album/global-photos'
+    )
+  })
+
+  it('prefixes a global sub-album trail with Albums and the root', async () => {
+    await mount('/album/global-sub', [globalAlbum(), globalSubAlbum()])
+
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    const text = breadcrumbText()
+    expect(text.match(/Albums/g)).toHaveLength(1)
+    expect(text).toContain('Landscapes')
+    expect(text).toContain('Mountains')
+    expect(text.trimStart().startsWith('/')).toBe(false)
+    expect(page.getByRole('link', { name: 'Albums' }).element().getAttribute('href')).toBe(
+      '/albums'
+    )
+    expect(page.getByRole('link', { name: 'Landscapes' }).element().getAttribute('href')).toBe(
+      '/album/global-photos'
+    )
+    expect(page.getByRole('link', { name: 'Mountains' }).element().getAttribute('href')).toBe(
+      '/album/global-sub'
     )
   })
 
@@ -249,6 +275,17 @@ function globalAlbum(): AlbumInfo {
     root: 'global',
     owner: null,
     parentAlbumId: null
+  }
+}
+
+function globalSubAlbum(): AlbumInfo {
+  return {
+    ...globalAlbum(),
+    albumId: 'global-sub',
+    albumName: 'Mountains',
+    displayName: 'Mountains',
+    dirPath: 'landscapes/mountains',
+    parentAlbumId: 'global-photos'
   }
 }
 
