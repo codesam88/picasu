@@ -14,7 +14,7 @@ const RouteView = defineComponent({ render: () => h('div') })
 const parentPage = { name: 'timeline', params: {}, query: {} }
 
 function pageMeta(
-  baseName: 'timeline' | 'albums' | 'my-albums' | 'album' | 'tags' | 'shares' | 'config' | 'trashed'
+  baseName: 'timeline' | 'albums' | 'my-albums' | 'album' | 'tags' | 'config' | 'trashed'
 ) {
   return {
     baseName,
@@ -43,7 +43,6 @@ function createTestRouter() {
         meta: pageMeta('my-albums')
       },
       { path: '/tags', name: 'tags', component: RouteView, meta: pageMeta('tags') },
-      { path: '/shares', name: 'shares', component: RouteView, meta: pageMeta('shares') },
       {
         path: '/config',
         name: 'config',

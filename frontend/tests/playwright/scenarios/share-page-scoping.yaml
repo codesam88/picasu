@@ -1,10 +1,10 @@
-name: Shares page shows own shares with an Access column, hiding others
+name: Settings modal shows own public shares with an Access column, hiding others
 covers:
   api:
     - POST /post/create_share
   ui:
-    - testid/batch-menu
-    - option/Share album
+    - modal:open
+    - Access
 server:
   bootstrap_admin: false
 given:
@@ -27,8 +27,11 @@ steps:
           password: e2e_test_pwd
     assert:
       - ui.route: /timeline
+
+  # Create the public share through the API, then reload so the client's
+  # album store includes it before the modal reads the shares.
   - when:
-      - navigate: /shares
+      - navigate: /timeline
     assert:
       - api.response:
           url: /post/create_share
@@ -43,15 +46,18 @@ steps:
             exp: 0
           status: 200
   - when:
-      - navigate: /shares
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Settings
       - click: tab/Public Shares
     assert:
+      - ui.modal: open
       - ui.text_visible: Access
       # Rows are flat, one per share; the album name renders in the Album
       # column because the share exists.
       - ui.text_visible: Sharepagealbum
 
-  # A non-admin sees neither the share nor its row on the same page.
+  # A non-admin sees neither the share nor its row in the same modal.
   - when:
       - navigate: /timeline
       - click.icon: mdi-account-circle
@@ -65,7 +71,10 @@ steps:
     assert:
       - ui.route: /timeline
   - when:
-      - navigate: /shares
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Settings
       - click: tab/Public Shares
     assert:
+      - ui.modal: open
       - ui.text_hidden: Sharepagealbum

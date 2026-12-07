@@ -2,13 +2,17 @@ import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-/// The /shares page hosts both outbound sharing surfaces as tabs. Inbound
+/// The Settings modal hosts both outbound sharing surfaces as tabs. Inbound
 /// user shares have no list: they surface as granted roots in My Albums.
 /// .vue glue has no mount harness under node vitest, so the placement and
 /// wiring contracts are pinned structurally (same convention as
 /// sharesTable.test.ts and userManagement.test.ts).
-const linksPage = readFileSync(
-  resolve(import.meta.dirname, '../../components/Page/LinksPage.vue'),
+const settingsModal = readFileSync(
+  resolve(import.meta.dirname, '../../components/Modal/UserSettingsModal.vue'),
+  'utf-8'
+)
+const publicPanel = readFileSync(
+  resolve(import.meta.dirname, '../../components/Page/Config/PublicSharesPanel.vue'),
   'utf-8'
 )
 const userSharesPanel = readFileSync(
@@ -24,29 +28,46 @@ const configPage = readFileSync(
   'utf-8'
 )
 
-describe('shares page tabs', () => {
-  test('offers User Shares and Public Shares tabs', () => {
-    expect(linksPage).toMatch(/User Shares/)
-    expect(linksPage).toMatch(/Public Shares/)
-    expect(linksPage).toMatch(/<UserSharesPanel/)
+describe('settings modal shares tabs', () => {
+  test('offers Frontend, User Shares and Public Shares tabs', () => {
+    expect(settingsModal).toMatch(/>Frontend</)
+    expect(settingsModal).toMatch(/>User Shares</)
+    expect(settingsModal).toMatch(/>Public Shares</)
   })
 
-  test('the public-share table lives in the Public Shares window only', () => {
-    expect(linksPage).toMatch(
-      /value="public-shares"[\s\S]*?<v-data-table[\s\S]*?<\/v-data-table>|value="public-shares"[\s\S]*?v-data-table/
+  test('hosts the shares panels in their windows', () => {
+    expect(settingsModal).toMatch(/value="user-shares"[\s\S]*?<UserSharesPanel/)
+    expect(settingsModal).toMatch(/value="public-shares"[\s\S]*?<PublicSharesPanel/)
+  })
+
+  test('keeps ChangePassword below the tab content', () => {
+    expect(settingsModal.indexOf('<ChangePassword')).toBeGreaterThan(
+      settingsModal.indexOf('</v-tabs-window>')
     )
-    expect(linksPage).toMatch(/value="user-shares"[\s\S]*?<UserSharesPanel/)
   })
 
-  test('the User Shares tab is outbound-only', () => {
+  test('no longer imports the removed shares page', () => {
+    expect(settingsModal).toMatch(/<PublicSharesPanel/)
+    expect(settingsModal).not.toMatch(/LinksPage/)
+  })
+})
+
+describe('public shares panel', () => {
+  test('lives in its own component with the links table', () => {
+    expect(publicPanel).toMatch(/<v-data-table/)
+    expect(publicPanel).toMatch(/title: 'Access'/)
+    expect(publicPanel).toMatch(/<EditShareModal/)
+  })
+})
+
+describe('user shares panel', () => {
+  test('is outbound-only', () => {
     expect(userSharesPanel).toMatch(/listOutgoingUserShares/)
     expect(userSharesPanel).not.toMatch(/listIncomingUserShares/)
     expect(userSharesPanel).not.toMatch(/Shared with you/)
     expect(userSharesPanel).not.toMatch(/Incoming/)
   })
-})
 
-describe('user shares panel', () => {
   test('is overview-only: lists and revokes, creation lives in the album dialog', () => {
     expect(userSharesPanel).toMatch(/revokeUserShare/)
     expect(userSharesPanel).toMatch(/listOutgoingUserShares/)
