@@ -41,9 +41,6 @@
         <PublicSharesPanel />
       </v-tabs-window-item>
     </v-tabs-window>
-
-    <v-divider class="my-2" />
-    <ChangePassword />
   </BaseModal>
 </template>
 
@@ -54,7 +51,6 @@ import BaseModal from '@/components/Modal/BaseModal.vue'
 import FrontendConfig from '@/components/Page/Config/FrontendConfig.vue'
 import UserSharesPanel from '@/components/Page/Config/UserSharesPanel.vue'
 import PublicSharesPanel from '@/components/Page/Config/PublicSharesPanel.vue'
-import ChangePassword from '@/components/Page/Config/ChangePassword.vue'
 import { useCurrentUser } from '@/script/utils/currentUser'
 
 const modalStore = useModalStore('mainId')
