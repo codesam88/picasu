@@ -136,14 +136,16 @@ rather than silently deleting user files.
   to `/album/<id>`, and the repeatable route path makes each level
   deep-linkable. The drill-in renders its trail in the toolbar title area (no
   page title, no in-content breadcrumb row), and it shares the
-  `My Albums / <sharer> / …` trail with a granted album view reached from it:
-  that album view replaces its plain page title with the same trail. Granted
-  album segments link to `/album/<id>`, ungranted intermediates to their
-  drill-in level, and long trails collapse their middle while pinning the two
-  leading crumbs. A whole-root grant marks its real root only and suppresses
-  the virtual entry, so its albums are reached by navigating that tile rather
-  than flattened into the roots grid. The timeline path keeps
-  `allow_user_shared` false and never reaches either mode.
+  `My Albums / <sharer> / …` trail with a granted album view reached from it.
+  Album views generally render their resolved trail in place of the page title
+  (the title link is only the empty-trail fallback), so an own root shows
+  `My Albums` once rather than repeating it beside the title. Granted album
+  segments link to `/album/<id>`, ungranted intermediates to their drill-in
+  level, and long trails collapse their middle while pinning the two leading
+  crumbs. A whole-root grant marks its real root only and suppresses the
+  virtual entry, so its albums are reached by navigating that tile rather than
+  flattened into the roots grid. The timeline path keeps `allow_user_shared`
+  false and never reaches either mode.
 - The configured upload default is stored as a tagged root-relative string:
   `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash
   (`global/`, `personal/<segment>/`) selecting the root itself. Legacy

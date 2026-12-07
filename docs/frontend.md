@@ -283,9 +283,11 @@ is retired. User Shares surface in these places:
   drill-in level, and a long trail folds its middle into one overflow marker
   under the house shortening rule (pinned head, last three crumbs) so the
   sharer is never collapsed away while another crumb remains visible. The
-  drill-in and a granted album view render that trail inside the toolbar title
-  area instead of a plain page title, so the trail is the single place that
-  locates the grantor and no separate in-content breadcrumb row exists.
+  drill-in renders that trail inside the toolbar title area instead of a plain
+  page title. Every album view whose trail resolves does the same, granted or
+  not (own roots label the first crumb `My Albums`), so no separate in-content
+  breadcrumb row exists and the trail never repeats the title; the title link
+  remains only as the fallback when the album row is missing from the store.
   Revoking the last grant removes the entry and the drill-in rows on the next
   fetch. Timelines never merge granted content.
 - **Settings modal (`UserSettingsModal.vue`, opened from the user menu).**

@@ -307,3 +307,25 @@ branch of `GalleryBar` always rendered its title link and then the trail.
 - `GalleryBar.browser.test.ts` asserts the absent title, one trail, one
   `My Albums` segment and intact targets, and pins the own-album title. No
   `personal-grant-*` assert encoded the doubled crumb.
+
+## Own/global album title duplicate follow-up (2026-12-07)
+
+The same duplication remained on own and global album views: the album branch
+always rendered the `My Albums` (personal) or `Albums` (global) title link
+beside a trail whose first crumb was the same root label, producing
+`My Albums / My Albums` (and the same for sub-albums).
+
+- The album view now follows the granted treatment: a non-empty trail replaces
+  the page title, and the title link renders only as the fallback when the
+  trail is empty (the album row is missing from the store).
+- The leading divider is gone for every album trail (condition unified to
+  `index > 0`), so an ungranted own/global trail no longer starts with a
+  dangling `/` once the title is removed.
+- Drill-in and granted-album behavior, test ids, the own-root `My Albums`
+  label and sub-album trails are unchanged. `page-title` remains in non-album
+  views and in the empty-trail fallback.
+- `GalleryBar.browser.test.ts` replaces the own-album-title expectation with
+  browser cases for the own root (single `My Albums`, no title, album-view
+  target), a sub-album (`My Albums / parent / child`, no leading divider), a
+  global album (trail replaces the `Albums` title) and an unknown album (title
+  fallback). No e2e encoded the doubled crumb.
