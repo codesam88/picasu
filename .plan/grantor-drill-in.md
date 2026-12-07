@@ -352,3 +352,20 @@ trails now mirror the grantor shape.
   assertions are unchanged.
 - Docs: `docs/frontend.md` and `docs/design.md` trail descriptions now state
   the own `My Albums / <username>` shape.
+
+## Global-root view crumb follow-up (2026-12-07)
+
+Replacing the global album page title with the trail dropped the home label: a
+global trail rendered `<root> / …` with no leading view crumb.
+
+- `GalleryBar`'s parent-chain walk now records whether it terminates at a
+  global root (`root === 'global'`, no parent) and prepends the `Albums`
+  (`/albums`) view crumb to the shortened trail, mirroring the own `My Albums`
+  rule. Own, granted and drill-in trails, the last-four shortening and the
+  unknown-album title fallback are unchanged; a walk broken by a missing row
+  gets no prefix.
+- `GalleryBar.browser.test.ts` global root and sub-album cases assert
+  `Albums / <root> / <album>` targets, no page title and no leading divider.
+- No e2e encoded the prefix-less global trail; the album-view scenarios
+  neither assert nor depend on it. The docs describe the own shape only, so
+  they are unchanged.
