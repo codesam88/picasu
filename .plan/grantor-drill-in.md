@@ -395,12 +395,14 @@ virtualized grid visibly emptied and repopulated during a (re)fetch.
   refetch set) today's trail/fallback logic applies unchanged.
 - The grid showed an empty area while the prefetch was unresolved or while a
   known snapshot waited for its first row layout. `Gallery.vue` now renders
-  `GalleryLoadingPlaceholder` for that window: the existing fixed-geometry
-  skeleton cells at the current scroll offset, still below the grantor header.
-  Prefetch/row semantics are unchanged; only the interim rendering is gated.
+  `GalleryLoadingPlaceholder` for that window: a zero-height sticky slot pins
+  the existing fixed-geometry skeleton cells to the viewport at every scroll
+  position, still below the grantor header. Prefetch/row semantics are
+  unchanged; only the interim rendering is gated.
 - Tests: `albumStore` unit cases for the in-flight swap, failed refetch and
   invalidate (with and without a session); `GalleryBar` browser cases for the
   reserved placeholder (no title, no crumbs) and for navigating on a stale but
   populated store without a fallback flash; a `VirtualGrantorRoots` case
   keeping entries while `fetched` is false; `gridLoading` predicate cases and
-  a placeholder geometry case. No e2e assertion encoded the old interim gap.
+  placeholder geometry/pinning cases. No e2e assertion encoded the old interim
+  gap.
