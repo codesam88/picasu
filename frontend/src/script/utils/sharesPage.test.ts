@@ -11,6 +11,10 @@ const settingsModal = readFileSync(
   resolve(import.meta.dirname, '../../components/Modal/UserSettingsModal.vue'),
   'utf-8'
 )
+const frontendConfig = readFileSync(
+  resolve(import.meta.dirname, '../../components/Page/Config/FrontendConfig.vue'),
+  'utf-8'
+)
 const publicPanel = readFileSync(
   resolve(import.meta.dirname, '../../components/Page/Config/PublicSharesPanel.vue'),
   'utf-8'
@@ -40,10 +44,11 @@ describe('settings modal shares tabs', () => {
     expect(settingsModal).toMatch(/value="public-shares"[\s\S]*?<PublicSharesPanel/)
   })
 
-  test('keeps ChangePassword below the tab content', () => {
-    expect(settingsModal.indexOf('<ChangePassword')).toBeGreaterThan(
-      settingsModal.indexOf('</v-tabs-window>')
-    )
+  test('launches Change Password from the Frontend tab, not inline', () => {
+    expect(settingsModal).not.toMatch(/<ChangePassword/)
+    expect(frontendConfig).toMatch(/data-testid="frontend-change-password"/)
+    expect(frontendConfig).toMatch(/showChangePasswordModal = true/)
+    expect(frontendConfig).toMatch(/>\s*Change Password\s*</)
   })
 
   test('no longer imports the removed shares page', () => {

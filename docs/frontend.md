@@ -295,7 +295,9 @@ is retired. User Shares surface in these places:
   collapsing groups: the former lists the caller's outgoing grants (recipient,
   shared item, read-only access, revoke), and creation lives in the album
   Share dialog; the latter lists the bearer's own links (album, description,
-  access flags, expiry, edit/delete). `ChangePassword` renders below the tabs.
+  access flags, expiry, edit/delete). Frontend also carries a **Change
+  Password** action that opens `ChangePasswordModal.vue` over the settings
+  dialog; the password form no longer renders inline under the tabs.
 - **Album Share dialog (`ShareAlbumDialog.vue`).** Two options, **User Share |
   Public Share**. User Share is disabled with a visible reason outside the
   caller's own personal tree (global albums and granted albums included) and
@@ -385,7 +387,6 @@ The config page at `ConfigPage.vue` contains:
 | Section           | Component              | Features                                                                                                                                                                                                                                                           |
 | ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Display           | `FrontendConfig`       | Frontend-only UI preferences (light/dark mode, chips, etc.). Also holds the "Include personal items in timeline" opt-in switch (off by default, remembered per browser): it governs the timeline route only.                                                       |
-| Password          | `ChangePassword`       | Set or change the signed-in user's password (requires the current password)                                                                                                                                                                                        |
 | Sharing           | `AdminUserSharesPanel` | Admin-only (admin tab): every user share across accounts with per-row delete for cleanup; user shares carry no adjustable permission. Non-admins do not see the tab.                                                                                               |
 | Image Paths       | `StorageAndSync`       | Monitored path display, Scan Now button, scan status with counters (scanned/matched/processed/failed), Cancel button. Also has editable `maxUploadSize` and `uploadFolder` fields. Save writes to `PUT /put/admin/config`.                                         |
 | Advanced Settings | `AdvancedConfig`       | Read-only mode toggle, disable image processing, JWT auth key                                                                                                                                                                                                      |

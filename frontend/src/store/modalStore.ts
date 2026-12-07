@@ -17,7 +17,8 @@ const dialogKeys = [
   'showDeleteShareModal',
   'showShareLoginModal',
   'showAlbumInfoModal',
-  'showUserSettingsModal'
+  'showUserSettingsModal',
+  'showChangePasswordModal'
 ] as const
 
 export const useModalStore = (isolationId: IsolationId) =>
@@ -41,6 +42,7 @@ export const useModalStore = (isolationId: IsolationId) =>
       showShareLoginModal: boolean
       showAlbumInfoModal: boolean
       showUserSettingsModal: boolean
+      showChangePasswordModal: boolean
       /// Album the share dialog targets. The dialog boolean is shared, so a
       /// mounted dialog only opens for the album named here.
       shareAlbumId: string | null
@@ -63,6 +65,7 @@ export const useModalStore = (isolationId: IsolationId) =>
       showShareLoginModal: false,
       showAlbumInfoModal: false,
       showUserSettingsModal: false,
+      showChangePasswordModal: false,
       shareAlbumId: null
     }),
     getters: {
