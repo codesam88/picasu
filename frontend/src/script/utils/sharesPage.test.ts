@@ -61,12 +61,20 @@ describe('user shares panel', () => {
   })
 })
 
-describe('config Sharing tab', () => {
+describe('config Grants tab', () => {
   test('is admin-only and hosts the admin cleanup panel', () => {
-    expect(configPage).toMatch(/v-if="isAdmin"[\s\S]{0,120}value="sharing"/)
-    expect(configPage).toMatch(/value="sharing"[\s\S]*?<AdminUserSharesPanel/)
+    expect(configPage).toMatch(/v-if="isAdmin"[\s\S]{0,120}value="grants"/)
+    expect(configPage).toMatch(/value="grants"[\s\S]*?<AdminUserSharesPanel/)
     expect(configPage).not.toMatch(/GrantManagement/)
     expect(configPage).not.toMatch(/<UserSharesPanel/)
+  })
+
+  test('sits after Invites and is labelled Grants', () => {
+    const invitesIndex = configPage.indexOf('>Invites<')
+    const grantsIndex = configPage.indexOf('>Grants<')
+    expect(invitesIndex).toBeGreaterThanOrEqual(0)
+    expect(grantsIndex).toBeGreaterThan(invitesIndex)
+    expect(configPage).not.toMatch(/>Sharing</)
   })
 
   test('non-admins are left on the Server tab', () => {
@@ -79,5 +87,14 @@ describe('config Sharing tab', () => {
     expect(adminPanel).toMatch(/adminDeleteUserShare/)
     expect(adminPanel).toMatch(/sharer/)
     expect(adminPanel).toMatch(/recipient/)
+  })
+
+  test('admin panel is a table with grantee, grantor, path, access and actions', () => {
+    expect(adminPanel).toMatch(/<v-table/)
+    expect(adminPanel).toMatch(/>Grantee</)
+    expect(adminPanel).toMatch(/>Grantor</)
+    expect(adminPanel).toMatch(/>Relative path</)
+    expect(adminPanel).toMatch(/>Access</)
+    expect(adminPanel).toMatch(/grant-row-\$\{/)
   })
 })
