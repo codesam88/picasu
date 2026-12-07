@@ -5,10 +5,10 @@ edit by hand.
 
 ## Summary
 
-- Operations: 88
+- Operations: 87
 - Modeled: 63
 - Public: 3
-- Unmodeled (page shells): 25
+- Unmodeled (page shells): 24
 
 ## Columns
 
@@ -155,7 +155,6 @@ edit by hand.
 | `GET /serviceWorker.js`      | `service_worker`    |
 | `GET /setting`               | `setting`           |
 | `GET /share/{path}`          | `share`             |
-| `GET /shares`                | `shares`            |
 | `GET /tags`                  | `tags`              |
 | `GET /timeline`              | `timeline`          |
 | `GET /timeline/view/{path}`  | `timeline_view`     |
