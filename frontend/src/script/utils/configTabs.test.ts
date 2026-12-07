@@ -72,35 +72,29 @@ describe('admin nav entry', () => {
   })
 })
 
-describe('shares nav entry', () => {
-  test('Shares page is in the main nav under Tags', () => {
-    const tagsIndex = navPanel.indexOf('title="Tags"')
-    const sharesIndex = navPanel.indexOf('title="Shares"')
-    expect(tagsIndex).toBeGreaterThanOrEqual(0)
-    expect(sharesIndex).toBeGreaterThan(tagsIndex)
-    expect(navPanel).toMatch(/to="\/shares"/)
+describe('shares moved into the settings modal', () => {
+  test('Shares is no longer a nav entry', () => {
+    expect(navPanel).toMatch(/to="\/tags"/)
+    expect(navPanel).not.toMatch(/title="Shares"/)
+    expect(navPanel).not.toMatch(/to="\/shares"/)
     expect(navPanel).not.toMatch(/title="Links"/)
-  })
-
-  test('no separate Sharing entry points at /config any more', () => {
-    expect(navPanel).toMatch(/title="Shares"[\s\S]{0,120}to="\/shares"/)
     expect(navPanel).not.toMatch(/title="Sharing"/)
-    expect(navPanel).not.toMatch(/to="\/config"[\s\S]{0,80}title="Sharing"/)
   })
 
-  test('page and document titles call it Shares', () => {
-    expect(galleryBar).toMatch(/shares:\s*'Shares'/)
-    expect(routes).toMatch(/shares:\s*'Shares'/)
+  test('the /shares route and page title are gone', () => {
+    expect(routes).toMatch(/tagsRoute/)
+    expect(routes).not.toMatch(/sharesRoute/)
+    expect(routes).not.toMatch(/shares:\s*'Shares'/)
+    expect(galleryBar).not.toMatch(/shares:\s*'Shares'/)
   })
 
-  test('route lives at /shares with no /links legacy', () => {
-    const sharesRoute = readFileSync(
-      resolve(import.meta.dirname, '../../route/sharesRoute.ts'),
+  test('the settings modal hosts the User Shares and Public Shares tabs', () => {
+    const settingsModal = readFileSync(
+      resolve(import.meta.dirname, '../../components/Modal/UserSettingsModal.vue'),
       'utf-8'
     )
-    expect(sharesRoute).toMatch(/path:\s*'\/shares'/)
-    expect(sharesRoute).toMatch(/name:\s*'shares'/)
-    expect(routes).not.toMatch(/\/links/)
+    expect(settingsModal).toMatch(/>User Shares</)
+    expect(settingsModal).toMatch(/>Public Shares</)
   })
 })
 

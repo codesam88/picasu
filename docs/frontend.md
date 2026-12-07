@@ -288,12 +288,14 @@ is retired. User Shares surface in these places:
   locates the grantor and no separate in-content breadcrumb row exists.
   Revoking the last grant removes the entry and the drill-in rows on the next
   fetch. Timelines never merge granted content.
-- **`/shares` (`LinksPage`).** Tabs **User Shares | Public Shares**, both
-  plain per-entry tables with no collapsing groups. The User Shares tab lists
-  the caller's outgoing grants (recipient, shared item, read-only access,
-  revoke); creation lives in the album Share dialog. The Public Shares tab
-  lists the bearer's own links (album, description, access flags, expiry,
-  edit/delete).
+- **Settings modal (`UserSettingsModal.vue`, opened from the user menu).**
+  Tabs **Frontend | User Shares | Public Shares**. Frontend hosts the
+  `FrontendConfig` preferences. User Shares (`UserSharesPanel.vue`) and Public
+  Shares (`PublicSharesPanel.vue`) are plain per-entry tables with no
+  collapsing groups: the former lists the caller's outgoing grants (recipient,
+  shared item, read-only access, revoke), and creation lives in the album
+  Share dialog; the latter lists the bearer's own links (album, description,
+  access flags, expiry, edit/delete). `ChangePassword` renders below the tabs.
 - **Album Share dialog (`ShareAlbumDialog.vue`).** Two options, **User Share |
   Public Share**. User Share is disabled with a visible reason outside the
   caller's own personal tree (global albums and granted albums included) and
@@ -302,7 +304,7 @@ is retired. User Shares surface in these places:
 - **`/config` → Grants tab.** Admin-only `AdminUserSharesPanel.vue`: list
   every user share and delete per row (`GET /get/admin/user-shares`,
   `DELETE /delete/admin/user-shares`). Non-admin `/config` shows the Server
-  tab only. The nav Sharing item routes non-admins to `/shares`.
+  tab only.
 
 ---
 

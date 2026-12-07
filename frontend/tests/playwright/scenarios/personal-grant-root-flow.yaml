@@ -3,7 +3,7 @@ covers:
   api:
     - POST /post/user-shares
   ui:
-    - route:/shares
+    - modal:open
     - combobox/Share with (user ID)
     - testid/user-share-row-bob
 server:
@@ -64,8 +64,12 @@ steps:
           type: success
           contains: Shared with bob
   - when:
-      - navigate: /shares
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Settings
+      - click: tab/User Shares
     assert:
+      - ui.modal: open
       - ui.visible: testid/user-share-row-bob
       - ui.text: testid/user-share-row-bob
         contains: Entire personal library

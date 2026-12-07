@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-/// The main shares table keeps one compact `Access` column instead of four
+/// The public-shares table keeps one compact `Access` column instead of four
 /// per-property columns. Scoping (whose shares render) is enforced
 /// server-side — the table renders whatever the endpoint returns.
 const source = readFileSync(
-  resolve(import.meta.dirname, '../../components/Page/LinksPage.vue'),
+  resolve(import.meta.dirname, '../../components/Page/Config/PublicSharesPanel.vue'),
   'utf-8'
 )
 

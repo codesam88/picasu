@@ -14,6 +14,10 @@ sharing surfaces around it: tabbed `/shares` page, Share Album dialog options,
 Supersedes the "Personal Share" working title used during I1–I6 (now User
 Share).
 
+Follow-up: the `/shares` page and its nav entry were removed; the User Shares
+and Public Shares panels now render as tabs in the user Settings modal
+(`UserSettingsModal.vue`), with `ChangePassword` below them.
+
 ## Settled decisions
 
 - Canonical vocabulary: **User Share** / **Public Share** (concepts, UI

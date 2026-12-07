@@ -3,7 +3,7 @@ covers:
   ui:
     - route:/albums
     - route:/my-albums
-    - route:/shares
+    - modal:open
 server:
   bootstrap_admin: false
 given:
@@ -173,9 +173,12 @@ steps:
       - ui.visible: main/
 
   - when:
-      - navigate: /shares
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Settings
     assert:
-      - ui.route: /shares
+      - ui.modal: open
+      - ui.visible: tab/User Shares
 
   - when:
       - navigate: /timeline
@@ -215,9 +218,12 @@ steps:
       - ui.text_hidden: alice-secret.jpg
 
   - when:
-      - navigate: /shares
+      - navigate: /timeline
+      - click.icon: mdi-account-circle
+      - click.menu: Settings
     assert:
-      - ui.route: /shares
+      - ui.modal: open
+      - ui.visible: tab/User Shares
 
   - when:
       - navigate: /timeline

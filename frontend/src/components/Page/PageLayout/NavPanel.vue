@@ -12,7 +12,6 @@
           to="/my-albums"
         />
         <v-list-item slim prepend-icon="mdi-tag-multiple" title="Tags" to="/tags" />
-        <v-list-item slim prepend-icon="mdi-share-variant" title="Shares" to="/shares" />
       </v-list>
 
       <v-list :key="route.fullPath" nav :disabled="!initializedStore.initialized" class="mt-auto">
