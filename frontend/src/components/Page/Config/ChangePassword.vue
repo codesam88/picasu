@@ -47,6 +47,7 @@
         ></v-text-field
       ></v-list-item>
       <template #actions>
+        <v-btn variant="text" class="text-none" @click="cancel"> Cancel </v-btn>
         <v-btn
           color="primary"
           variant="flat"
@@ -55,7 +56,7 @@
           class="text-none"
           @click="savePassword"
         >
-          Change Password
+          Change
         </v-btn>
       </template>
     </SectionCard>
@@ -78,6 +79,7 @@ import { isPasswordChangeSubmittable, submitPasswordChange } from '@utils/passwo
 
 const messageStore = useMessageStore('mainId')
 const currentUser = useCurrentUser()
+const modalStore = useModalStore('mainId')
 
 // --- State ---
 const oldPassword = ref('')
@@ -102,6 +104,10 @@ const rules = {
 }
 
 // --- Actions ---
+const cancel = () => {
+  modalStore.showChangePasswordModal = false
+}
+
 const savePassword = async () => {
   if (!canSubmit.value) return
   const userId = currentUser.value?.id
@@ -125,7 +131,8 @@ const savePassword = async () => {
     // fields. The success toast confirms what happened; the login page
     // banners on arrival.
     messageStore.success('Password updated successfully')
-    useModalStore('mainId').showUserSettingsModal = false
+    modalStore.showChangePasswordModal = false
+    modalStore.showUserSettingsModal = false
     useSessionStore('mainId').clearProfile()
     const constStore = useConstStore('mainId')
     await constStore.loadThemeFor(null)

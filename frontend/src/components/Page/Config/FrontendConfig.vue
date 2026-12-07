@@ -88,6 +88,21 @@
           ></v-switch>
         </template>
       </v-list-item>
+
+      <v-divider></v-divider>
+
+      <v-list-item data-testid="frontend-change-password" title="Password">
+        <template #append>
+          <v-btn
+            color="primary"
+            variant="tonal"
+            class="text-none"
+            @click="modalStore.showChangePasswordModal = true"
+          >
+            Change Password
+          </v-btn>
+        </template>
+      </v-list-item>
     </SectionCard>
   </v-col>
 </template>
@@ -98,6 +113,7 @@ import SectionCard from '@/components/Page/Config/SectionCard.vue'
 import { useRoute } from 'vue-router'
 import { useConstStore, type ThemeName } from '@/store/constStore'
 import { useConfigStore } from '@/store/configStore'
+import { useModalStore } from '@/store/modalStore'
 import { getIncludePersonal, setIncludePersonal } from '@/script/utils/personalTimelineToggle'
 import { refreshGalleryAfterMutation } from '@/script/hook/usePrefetch'
 import { useTheme } from 'vuetify'
@@ -109,6 +125,7 @@ import {
 
 const constStore = useConstStore('mainId')
 const configStore = useConfigStore('mainId')
+const modalStore = useModalStore('mainId')
 const route = useRoute()
 const vuetifyTheme = useTheme()
 
