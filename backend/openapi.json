@@ -6295,21 +6295,6 @@
         ]
       }
     },
-    "/shares": {
-      "get": {
-        "description": "Returns the shared `index.html` shell for the `shares` client route. The path\nis fixed and carries no parameters, so this route performs no lookup of its\nown.",
-        "operationId": "shares",
-        "responses": {
-          "200": {
-            "description": "SPA page (HTML)"
-          }
-        },
-        "summary": "Serve the SPA shell for the shares page.",
-        "tags": [
-          "pages"
-        ]
-      }
-    },
     "/tags": {
       "get": {
         "description": "Returns the shared `index.html` shell for the `tags` client route. The tag\nlist the page shows comes from the tags API route, so this route performs no\nlookup of its own.",

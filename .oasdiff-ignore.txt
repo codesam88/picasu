@@ -41,3 +41,8 @@ in API PUT /put/admin/config the `maxUploadSize` request property's min was set 
 # so no working consumer loses data; the field is simply optional in the
 # schema because the caller's role decides its presence.
 in API GET /get/users the response property `items/admin` became optional for the status `200`
+
+# 2026-12-07 (shares move into the Settings modal): the /shares client page is
+# removed, so its SPA-shell route goes with it. No API contract changes; the
+# rank-11 SPA fallback still answers unknown non-API paths.
+api path removed without deprecation in API GET /shares
