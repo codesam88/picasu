@@ -55,12 +55,12 @@ const album = (albumId: string, displayName: string, dirPath: string): AlbumInfo
   grantedBy: 'alice'
 })
 
-async function mount(path: string, albums: AlbumInfo[] = []) {
+async function mount(path: string, albums: AlbumInfo[] = [], fetched = true) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useSessionStore('mainId').profile = { userId: 'bob', admin: false }
   const store = useAlbumStore('mainId')
-  store.fetched = true
+  store.fetched = fetched
   store.albums = new Map(albums.map((entry) => [entry.albumId, entry]))
 
   const router = createTestRouter()
@@ -243,6 +243,33 @@ describe('GalleryBar', () => {
     await mount('/album/missing')
 
     await expect.element(page.getByTestId('page-title')).toHaveTextContent('Albums')
+  })
+
+  it('reserves the title slot instead of the fallback title before albums load', async () => {
+    await mount('/album/holiday', [], false)
+
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('.v-breadcrumbs')).toHaveLength(0)
+    const placeholder = page.getByTestId('page-title-placeholder')
+    await expect.element(placeholder).toBeVisible()
+    expect(placeholder.element().getBoundingClientRect().height).toBeGreaterThan(0)
+  })
+
+  it('keeps the trail while a navigated-to album awaits its refetch', async () => {
+    const { router } = await mount('/album/holiday', [
+      album('holiday', 'Holiday', 'alice/archive/holiday'),
+      album('vault', 'Vault', 'alice/vault')
+    ])
+    await expect.element(page.getByTestId('granted-breadcrumb-archive/holiday')).toBeVisible()
+
+    // A gallery unmount marks the set stale but keeps the rows; navigation
+    // must resolve the next trail from them instead of flashing the fallback.
+    useAlbumStore('mainId').invalidate()
+    await router.push('/album/vault')
+
+    await expect.element(page.getByTestId('granted-breadcrumb-alice')).toBeVisible()
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('[data-testid="page-title-placeholder"]')).toHaveLength(0)
   })
 })
 

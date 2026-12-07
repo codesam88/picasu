@@ -300,8 +300,8 @@ const isRowLocked = (user: UserSummary): boolean =>
   selfRowState(me.value, user.userId, adminCount.value) === 'sole-admin'
 
 // Tooltip and accessible name for the shield toggle. When demote is locked
-// the phrasing carries the reason: the disabled button shows no subtitle
-// and fires no hover of its own (the activator is the wrapper span).
+// the phrasing carries the reason: the disabled button fires no hover of its
+// own (the wrapper span is the activator), so the label states why.
 const shieldLabel = (user: UserSummary): string => {
   if (isRowLocked(user)) return 'Cannot demote admin - promote another user first'
   return user.admin ? 'Demote admin' : 'Make admin'

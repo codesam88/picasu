@@ -14,8 +14,18 @@
         </v-tooltip>
 
         <template v-if="route.meta.baseName === 'album'">
+          <!-- Before the first listing resolves there is nothing to derive a
+               trail from: reserve the title slot instead of flashing the
+               fallback title, so resolving the trail does not shift layout. -->
+          <v-card-title
+            v-if="albumLoadPending"
+            class="page-title"
+            data-testid="page-title-placeholder"
+            aria-hidden="true"
+            >&nbsp;</v-card-title
+          >
           <router-link
-            v-if="breadcrumbItems.length === 0"
+            v-else-if="breadcrumbItems.length === 0"
             :to="albumHomeLink.to"
             class="nav-title-link d-flex"
           >
@@ -24,7 +34,7 @@
             }}</v-card-title>
           </router-link>
           <v-breadcrumbs
-            v-if="breadcrumbItems.length > 0"
+            v-if="!albumLoadPending && breadcrumbItems.length > 0"
             class="pa-0"
             density="compact"
             :data-testid="breadcrumbTrail.granted ? 'granted-breadcrumb' : undefined"
@@ -158,7 +168,7 @@ import { leaveView } from '@utils/leaveView'
 import { performLogout } from '@utils/logout'
 import { grantedSubPath } from '@/script/utils/userShareGroups'
 import { drillInSharer, drillInSubPath } from '@/script/utils/drillInSharer'
-import { buildGrantorBreadcrumbs } from '@/script/utils/grantorBreadcrumb'
+import { buildGrantorBreadcrumbs, type GrantorBreadcrumb } from '@/script/utils/grantorBreadcrumb'
 import {
   breadcrumbDisplayItems,
   type BreadcrumbDisplayItem
@@ -189,6 +199,12 @@ interface BreadcrumbTrail {
   granted: boolean
 }
 
+const toBreadcrumb = (crumb: GrantorBreadcrumb): Breadcrumb => ({
+  label: crumb.label,
+  to: crumb.to,
+  testId: crumb.testId
+})
+
 /**
  * A granted album reached from a grantor root renders the uniform grantor
  * trail (`My Albums / <username> / <path...>`), derived from the row's
@@ -207,12 +223,16 @@ const grantedAlbumBreadcrumbs = (info: AlbumInfo): Breadcrumb[] | null => {
     albums: albumStore.albums.values(),
     query: route.query,
     album: info
-  }).map((crumb) => ({
-    label: crumb.label,
-    to: crumb.to,
-    testId: crumb.testId
-  }))
+  }).map(toBreadcrumb)
 }
+
+/**
+ * The visible album set has not resolved yet. Render a reserved title slot
+ * instead of the fallback title or an empty trail; once rows exist the normal
+ * trail/fallback logic takes over. A not-fetched store that still holds the
+ * previous set (refetch after navigation) resolves a trail immediately.
+ */
+const albumLoadPending = computed(() => albumStore.albums.size === 0 && !albumStore.fetched)
 
 const breadcrumbTrail = computed<BreadcrumbTrail>(() => {
   if (route.meta.baseName !== 'album') return { crumbs: [], granted: false }
@@ -280,7 +300,7 @@ const drillInTrail = computed<Breadcrumb[] | null>(() => {
     subPath: drillInSubPath(route),
     albums: albumStore.albums.values(),
     query: route.query
-  }).map((crumb) => ({ label: crumb.label, to: crumb.to, testId: crumb.testId }))
+  }).map(toBreadcrumb)
 })
 
 const drillInBreadcrumbItems = computed<BreadcrumbDisplayItem<Breadcrumb>[]>(() =>
