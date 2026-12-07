@@ -139,13 +139,14 @@ rather than silently deleting user files.
   `My Albums / <sharer> / …` trail with a granted album view reached from it.
   Album views generally render their resolved trail in place of the page title
   (the title link is only the empty-trail fallback), so an own root shows
-  `My Albums` once rather than repeating it beside the title. Granted album
-  segments link to `/album/<id>`, ungranted intermediates to their drill-in
-  level, and long trails collapse their middle while pinning the two leading
-  crumbs. A whole-root grant marks its real root only and suppresses the
-  virtual entry, so its albums are reached by navigating that tile rather than
-  flattened into the roots grid. The timeline path keeps `allow_user_shared`
-  false and never reaches either mode.
+  `My Albums / <username>` in place of the title rather than repeating the
+  root label beside it. Granted album segments link to `/album/<id>`,
+  ungranted intermediates to their drill-in level, and long trails collapse
+  their middle while pinning the two leading crumbs. A whole-root grant marks
+  its real root only and suppresses the virtual entry, so its albums are
+  reached by navigating that tile rather than flattened into the roots grid.
+  The timeline path keeps `allow_user_shared` false and never reaches either
+  mode.
 - The configured upload default is stored as a tagged root-relative string:
   `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash
   (`global/`, `personal/<segment>/`) selecting the root itself. Legacy

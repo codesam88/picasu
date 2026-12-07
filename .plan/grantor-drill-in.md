@@ -329,3 +329,26 @@ beside a trail whose first crumb was the same root label, producing
   target), a sub-album (`My Albums / parent / child`, no leading divider), a
   global album (trail replaces the `Albums` title) and an unknown album (title
   fallback). No e2e encoded the doubled crumb.
+
+## Own-root username crumb follow-up (2026-12-07)
+
+Own trails lagged behind grantor trails: the own personal root rendered as
+`My Albums`, so an own album trail was a bare chain with no view crumb. Own
+trails now mirror the grantor shape.
+
+- The own personal root row labels itself with `row.owner` (the caller's
+  username) instead of `My Albums`; the `My Albums` view crumb
+  (`to: '/my-albums'`) is prepended to the walked trail, so an own root shows
+  `My Albums / <username>` and an own sub-album
+  `My Albums / <username> / … / <album>`.
+- The parent-chain walk and the existing last-four shortening cap are
+  unchanged; the view crumb prefixes the shortened walk. Granted trails,
+  drill-in trails, global trails (`Albums / …`), the unknown-album title
+  fallback, and the picker/My Albums grid tile labels are untouched.
+- `GalleryBar.browser.test.ts` own-root/sub-album cases assert the
+  two-crumb-plus shape, `My Albums` (`/my-albums`) and username
+  (`/album/<ownRootId>`) targets, no page title and no leading divider. No e2e
+  encoded the old single own-root `My Albums` crumb; `personal-grant-*`
+  assertions are unchanged.
+- Docs: `docs/frontend.md` and `docs/design.md` trail descriptions now state
+  the own `My Albums / <username>` shape.
