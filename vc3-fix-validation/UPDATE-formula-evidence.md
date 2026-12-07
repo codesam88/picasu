@@ -158,3 +158,17 @@ field-wise predicates), NOT `.fold`. A `.fold`-built set compiles to
 `ApaFoldSet`, whose membership the inductive check decides unsoundly.
 This is a workaround, not a fix -- the checker should decide
 `ApaFoldSet` membership correctly.
+
+## Closing note (2026-12-07): the workaround carried a full proof
+
+Using the map-built (ApalacheFoldSet-free) encoding, the campaign
+completed the reduced-instance convergence proof: Round2b, Round3 and
+Round4 are each inductive over all four transition batches, and
+`Round4 => CompletionInvariant` holds. The fold-skolem defect did not
+just produce noise -- under the fold encoding its spurious verdicts
+pre-empted the search and hid two real gaps (the album aggregate
+universe bound, and a negated goal conjunct). So the defect actively
+delayed the proof. The workaround is sound for this spec, but the
+underlying checker fault remains: `ApaFoldSet` membership under the
+inductive check is decided unsoundly, and any spec that relies on it can
+get false violations that mask real ones.
