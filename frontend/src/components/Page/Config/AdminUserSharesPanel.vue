@@ -5,30 +5,45 @@
   >
     <v-card-text v-if="all.length > 0" class="text-subtitle-2">All user shares</v-card-text>
     <v-sheet v-if="all.length > 0" border rounded="lg" class="mx-4 mb-4 overflow-hidden">
-      <template v-for="(share, i) in all" :key="userShareKey(share)">
-        <v-divider v-if="i > 0"></v-divider>
-        <v-list-item :title="`${share.sharer} → ${share.recipient}`">
-          <template #subtitle>
-            <span>{{ describeSubject(share.subject) }}</span>
-          </template>
-          <template #append>
-            <v-tooltip location="top" text="Delete">
-              <template #activator="{ props }">
-                <v-btn
-                  v-bind="props"
-                  icon="mdi-delete-outline"
-                  variant="text"
-                  color="error"
-                  size="small"
-                  aria-label="Delete user share"
-                  :disabled="saving"
-                  @click="deleteAction(share)"
-                ></v-btn>
-              </template>
-            </v-tooltip>
-          </template>
-        </v-list-item>
-      </template>
+      <v-table density="compact">
+        <thead>
+          <tr>
+            <th class="text-left">Grantee</th>
+            <th class="text-left">Grantor</th>
+            <th class="text-left">Relative path</th>
+            <th class="text-left">Access</th>
+            <th class="text-left"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="share in all"
+            :key="userShareKey(share)"
+            :data-testid="`grant-row-${userShareKey(share)}`"
+          >
+            <td>{{ share.recipient }}</td>
+            <td>{{ share.sharer }}</td>
+            <td>{{ relativePath(share) }}</td>
+            <td class="text-capitalize">{{ share.permission }}</td>
+            <td class="text-right">
+              <v-tooltip location="top" text="Delete">
+                <template #activator="{ props }">
+                  <v-btn
+                    v-bind="props"
+                    icon="mdi-delete-outline"
+                    variant="text"
+                    color="error"
+                    size="small"
+                    aria-label="Delete user share"
+                    :disabled="saving"
+                    @click="deleteAction(share)"
+                  ></v-btn>
+                </template>
+              </v-tooltip>
+            </td>
+          </tr>
+        </tbody>
+      </v-table>
     </v-sheet>
     <v-card-text v-else class="text-medium-emphasis">No user shares</v-card-text>
   </SectionCard>
@@ -52,8 +67,15 @@ const albumStore = useAlbumStore('mainId')
 const all = ref<UserShare[]>([])
 const saving = ref(false)
 
-const describeSubject = (subject: UserShareSubject): string =>
-  describeUserShareSubject(subject, albumStore.albums)
+// Users-home-relative path of the granted album (e.g. `pepe/nature`), or
+// the grantor id for a whole-library grant. Unknown albums fall back to the
+// display label so old rows stay legible after an album is gone.
+const relativePath = (share: UserShare): string => {
+  const subject: UserShareSubject = share.subject
+  if (subject.type === 'root') return share.sharer
+  const dirPath = albumStore.albums.get(subject.albumId)?.dirPath
+  return dirPath ?? describeUserShareSubject(subject, albumStore.albums)
+}
 
 const refresh = async () => {
   await tryWithMessageStore('mainId', async () => {

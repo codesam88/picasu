@@ -299,7 +299,7 @@ is retired. User Shares surface in these places:
   caller's own personal tree (global albums and granted albums included) and
   hands off to `CreateUserShareDialog.vue` with the album pre-selected plus a
   scope choice (this album vs. the whole personal library).
-- **`/config` → Sharing tab.** Admin-only `AdminUserSharesPanel.vue`: list
+- **`/config` → Grants tab.** Admin-only `AdminUserSharesPanel.vue`: list
   every user share and delete per row (`GET /get/admin/user-shares`,
   `DELETE /delete/admin/user-shares`). Non-admin `/config` shows the Server
   tab only. The nav Sharing item routes non-admins to `/shares`.

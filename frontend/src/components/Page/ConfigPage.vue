@@ -9,9 +9,9 @@
       <div class="config-stack">
         <v-tabs v-model="activeTab" color="primary" class="mb-2">
           <v-tab value="server">Server</v-tab>
-          <v-tab v-if="isAdmin" value="sharing">Sharing</v-tab>
           <v-tab v-if="isAdmin" value="users">Users</v-tab>
           <v-tab v-if="isAdmin" value="invites">Invites</v-tab>
+          <v-tab v-if="isAdmin" value="grants">Grants</v-tab>
           <v-tab v-if="isAdmin" value="shares">Shares</v-tab>
         </v-tabs>
 
@@ -65,14 +65,6 @@
             </div>
           </v-tabs-window-item>
 
-          <v-tabs-window-item v-if="isAdmin" value="sharing">
-            <div class="config-block">
-              <v-row class="ma-0">
-                <AdminUserSharesPanel />
-              </v-row>
-            </div>
-          </v-tabs-window-item>
-
           <v-tabs-window-item v-if="isAdmin" value="users">
             <div class="config-block">
               <v-row class="ma-0">
@@ -85,6 +77,14 @@
             <div class="config-block">
               <v-row class="ma-0">
                 <InviteManagement />
+              </v-row>
+            </div>
+          </v-tabs-window-item>
+
+          <v-tabs-window-item v-if="isAdmin" value="grants">
+            <div class="config-block">
+              <v-row class="ma-0">
+                <AdminUserSharesPanel />
               </v-row>
             </div>
           </v-tabs-window-item>
