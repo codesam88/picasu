@@ -288,8 +288,11 @@ is retired. User Shares surface in these places:
   not; an own trail starts `My Albums / <username> / …`, so no separate
   in-content breadcrumb row exists and the trail never repeats the title; the
   title link remains only as the fallback when the album row is missing from
-  the store. Revoking the last grant removes the entry and the drill-in rows
-  on the next fetch. Timelines never merge granted content.
+  the store. Before the first album listing resolves the toolbar reserves the
+  title slot with a placeholder instead of flashing that fallback title, so
+  resolving the trail does not shift the toolbar layout. Revoking the last
+  grant removes the entry and the drill-in rows on the next fetch. Timelines
+  never merge granted content.
 - **Settings modal (`UserSettingsModal.vue`, opened from the user menu).**
   Tabs **Frontend | User Shares | Public Shares**. Frontend hosts the
   `FrontendConfig` preferences. User Shares (`UserSharesPanel.vue`) and Public
@@ -325,6 +328,12 @@ is retired. User Shares surface in these places:
 `albumStore('mainId')` is fetched once per session and contains every album
 including sub-albums. `dataStore` only contains what the current page's
 `basicString` filter returns.
+
+The cached album set is replaced atomically once a fetch parses and filters
+the response, and a gallery unmount only marks it stale rather than emptying
+it. The toolbar trail, grantor entries and drill-in tree therefore keep
+rendering the previous set until the new one lands; a session teardown drops
+it.
 
 `albumStore` keeps the backend's `root` (`global`/`personal`) and `owner`
 fields; foreign-owned personal albums are dropped on fetch and again in the

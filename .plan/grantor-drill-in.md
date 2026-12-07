@@ -369,3 +369,38 @@ global trail rendered `<root> / …` with no leading view crumb.
 - No e2e encoded the prefix-less global trail; the album-view scenarios
   neither assert nor depend on it. The docs describe the own shape only, so
   they are unchanged.
+
+## Breadcrumb and entry flicker follow-up (2026-12-07)
+
+Navigating between albums (and in and out of the grantor drill-in) flashed the
+toolbar: the album branch rendered its stock fallback title (`Albums` /
+`My Albums`) while the trail resolved to empty, then swapped to the full
+trail. The roots page had the matching gap: grantor entries and the
+virtualized grid visibly emptied and repopulated during a (re)fetch.
+
+- `albumStore.fetchAlbums` builds the filtered map locally and assigns it in
+  one swap. A fetch that parses and filters successfully therefore replaces
+  the previous complete set without an observable empty interim; a failed
+  fetch keeps the previous rows and `fetched` unchanged as before.
+- A gallery unmount no longer empties the album store. `invalidate()` marks
+  the set stale (so the next prefetch refetches) but keeps the rows, so the
+  toolbar trail, `VirtualGrantorRoots` entries and the drill-in tree render
+  the previous set until the new one lands. Without a session there is no next
+  viewer, so `invalidate()` drops the rows; explicit logout and session
+  teardown still use `clearAll`.
+- `GalleryBar`'s album branch renders neither the fallback title nor a trail
+  while the store is empty and unfetched. It reserves the title slot with a
+  fixed-height placeholder (`page-title-placeholder`) instead, so resolving
+  the trail does not shift the toolbar. Once rows exist (including a stale
+  refetch set) today's trail/fallback logic applies unchanged.
+- The grid showed an empty area while the prefetch was unresolved or while a
+  known snapshot waited for its first row layout. `Gallery.vue` now renders
+  `GalleryLoadingPlaceholder` for that window: the existing fixed-geometry
+  skeleton cells at the current scroll offset, still below the grantor header.
+  Prefetch/row semantics are unchanged; only the interim rendering is gated.
+- Tests: `albumStore` unit cases for the in-flight swap, failed refetch and
+  invalidate (with and without a session); `GalleryBar` browser cases for the
+  reserved placeholder (no title, no crumbs) and for navigating on a stale but
+  populated store without a fallback flash; a `VirtualGrantorRoots` case
+  keeping entries while `fetched` is false; `gridLoading` predicate cases and
+  a placeholder geometry case. No e2e assertion encoded the old interim gap.
