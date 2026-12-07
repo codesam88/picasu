@@ -15,7 +15,7 @@
 
         <template v-if="route.meta.baseName === 'album'">
           <router-link
-            v-if="!breadcrumbTrail.granted"
+            v-if="breadcrumbItems.length === 0"
             :to="albumHomeLink.to"
             class="nav-title-link d-flex"
           >
@@ -30,9 +30,7 @@
             :data-testid="breadcrumbTrail.granted ? 'granted-breadcrumb' : undefined"
           >
             <template v-for="(item, index) in breadcrumbItems" :key="breadcrumbKey(item, index)">
-              <v-breadcrumbs-divider v-if="index > 0 || !breadcrumbTrail.granted" class="mx-1"
-                >/</v-breadcrumbs-divider
-              >
+              <v-breadcrumbs-divider v-if="index > 0" class="mx-1">/</v-breadcrumbs-divider>
               <v-breadcrumbs-item
                 v-if="item.kind === 'crumb'"
                 :to="item.crumb.to"

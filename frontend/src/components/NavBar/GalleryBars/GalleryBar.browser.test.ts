@@ -27,6 +27,12 @@ function createTestRouter(): Router {
       { path: '/', name: 'timeline', component: RouteView },
       { path: '/my-albums', name: 'my-albums', component: RouteView, meta: myAlbumsMeta },
       {
+        path: '/albums',
+        name: 'albums',
+        component: RouteView,
+        meta: { level: 1, baseName: 'albums' } as RouteMeta
+      },
+      {
         path: '/my-albums/:sharer/:subPath(.*)*',
         name: 'myAlbumsSharer',
         component: RouteView,
@@ -159,31 +165,90 @@ describe('GalleryBar', () => {
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice/archive')
   })
 
-  it('leaves an own album trail unprefixed', async () => {
-    const ownRoot: AlbumInfo = {
-      albumId: 'own-root',
-      albumName: 'Bob',
-      shareList: new Map(),
-      displayName: 'Bob',
-      dirPath: 'bob',
-      root: 'personal',
-      owner: 'bob',
-      parentAlbumId: null
-    }
-    const ownAlbum: AlbumInfo = {
-      ...ownRoot,
-      albumId: 'own-photos',
-      albumName: 'Photos',
-      displayName: 'Photos',
-      dirPath: 'bob/photos',
-      parentAlbumId: 'own-root'
-    }
+  it('replaces the own-root title with a single My Albums crumb', async () => {
+    await mount('/album/own-root', [ownRootAlbum()])
 
-    await mount('/album/own-photos', [ownRoot, ownAlbum])
+    // The trail replaces the title, so the duplicated root label is gone.
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('[data-testid="granted-breadcrumb"]')).toHaveLength(0)
+    expect(breadcrumbText().match(/My Albums/g)).toHaveLength(1)
+    const rootLink = page.getByRole('link', { name: 'My Albums' })
+    await expect.element(rootLink).toBeVisible()
+    expect(rootLink.element().getAttribute('href')).toBe('/album/own-root')
+  })
 
-    await expect.element(page.getByTestId('granted-breadcrumb-my-albums')).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('page-title')).toHaveTextContent('My Albums')
-    await expect.element(page.getByText('My Albums').first()).toBeVisible()
-    await expect.element(page.getByText('Photos').first()).toBeVisible()
+  it('renders the own sub-album trail without a leading divider', async () => {
+    await mount('/album/own-photos', [ownRootAlbum(), ownAlbum()])
+
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    const text = breadcrumbText()
+    expect(text.match(/My Albums/g)).toHaveLength(1)
+    expect(text.match(/Photos/g)).toHaveLength(1)
+    expect(text.trimStart().startsWith('/')).toBe(false)
+    expect(page.getByRole('link', { name: 'My Albums' }).element().getAttribute('href')).toBe(
+      '/album/own-root'
+    )
+    expect(page.getByRole('link', { name: 'Photos' }).element().getAttribute('href')).toBe(
+      '/album/own-photos'
+    )
+  })
+
+  it('renders a global album trail in place of the Albums title', async () => {
+    await mount('/album/global-photos', [globalAlbum()])
+
+    await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
+    expect(breadcrumbText()).toContain('Landscapes')
+    expect(page.getByRole('link', { name: 'Landscapes' }).element().getAttribute('href')).toBe(
+      '/album/global-photos'
+    )
+  })
+
+  it('falls back to the album title when the album row is missing', async () => {
+    await mount('/album/missing')
+
+    await expect.element(page.getByTestId('page-title')).toHaveTextContent('Albums')
   })
 })
+
+function breadcrumbText(): string {
+  const breadcrumbs = document.querySelector('.v-breadcrumbs')
+  if (breadcrumbs === null) throw new Error('breadcrumb trail missing')
+  return breadcrumbs.textContent
+}
+
+function ownRootAlbum(): AlbumInfo {
+  return {
+    albumId: 'own-root',
+    albumName: 'Bob',
+    shareList: new Map(),
+    displayName: 'Bob',
+    dirPath: 'bob',
+    root: 'personal',
+    owner: 'bob',
+    parentAlbumId: null
+  }
+}
+
+function globalAlbum(): AlbumInfo {
+  return {
+    albumId: 'global-photos',
+    albumName: 'Landscapes',
+    shareList: new Map(),
+    displayName: 'Landscapes',
+    dirPath: 'landscapes',
+    root: 'global',
+    owner: null,
+    parentAlbumId: null
+  }
+}
+
+function ownAlbum(): AlbumInfo {
+  return {
+    ...ownRootAlbum(),
+    albumId: 'own-photos',
+    albumName: 'Photos',
+    displayName: 'Photos',
+    dirPath: 'bob/photos',
+    parentAlbumId: 'own-root'
+  }
+}
