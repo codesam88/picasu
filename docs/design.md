@@ -93,6 +93,9 @@ rather than silently deleting user files.
 
 ### Roots (shared vs. personal)
 
+See [`uix-conventions.md`](uix-conventions.md) for the breadcrumb, roots grid,
+and drill-in conventions.
+
 - The gallery has two independent filesystem roots: `IMAGE_HOME`
   (shared/public, visible to every logged-in user) and `USERS_HOME` (personal,
   holding one subtree per user under `USERS_HOME/<segment>`). They must not
