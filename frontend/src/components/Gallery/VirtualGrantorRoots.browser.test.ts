@@ -60,11 +60,11 @@ const album = (
 const virtualRoot = (sharer: string): AlbumInfo =>
   album(`${VIRTUAL_GRANTOR_PREFIX}${sharer}`, sharer, sharer, sharer, sharer)
 
-async function mount(albums: AlbumInfo[]) {
+async function mount(albums: AlbumInfo[], fetched = true) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useAlbumStore('mainId')
-  store.fetched = true
+  store.fetched = fetched
   store.albums = new Map(albums.map((entry) => [entry.albumId, entry]))
   const scale = useConstStore('mainId').subRowHeightScale
 
@@ -141,5 +141,17 @@ describe('VirtualGrantorRoots', () => {
     ])
 
     await expect.element(page.getByTestId('virtual-root-bob')).not.toBeInTheDocument()
+  })
+
+  it('keeps the grantor entries while an album refetch is in flight', async () => {
+    // A stale store (fetched=false) with the previous set must still render:
+    // the roots grid never drops its entries between fetches.
+    await mount(
+      [virtualRoot('alice'), album('vault', 'Vault', 'alice', 'alice/vault', 'alice')],
+      false
+    )
+
+    await expect.element(page.getByTestId('virtual-root-alice')).toBeVisible()
+    expect(document.querySelectorAll('.virtual-grantor-tile')).toHaveLength(1)
   })
 })
