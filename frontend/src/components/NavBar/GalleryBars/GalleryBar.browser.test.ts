@@ -165,16 +165,22 @@ describe('GalleryBar', () => {
     await expect.poll(() => router.currentRoute.value.path).toBe('/my-albums/alice/archive')
   })
 
-  it('replaces the own-root title with a single My Albums crumb', async () => {
+  it('renders the own-root trail as My Albums / username', async () => {
     await mount('/album/own-root', [ownRootAlbum()])
 
-    // The trail replaces the title, so the duplicated root label is gone.
+    // The trail replaces the title, so the root label is not repeated.
     await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
     expect(document.querySelectorAll('[data-testid="granted-breadcrumb"]')).toHaveLength(0)
-    expect(breadcrumbText().match(/My Albums/g)).toHaveLength(1)
-    const rootLink = page.getByRole('link', { name: 'My Albums' })
-    await expect.element(rootLink).toBeVisible()
-    expect(rootLink.element().getAttribute('href')).toBe('/album/own-root')
+    const text = breadcrumbText()
+    expect(text.match(/My Albums/g)).toHaveLength(1)
+    expect(text).toContain('bob')
+    expect(text.trimStart().startsWith('/')).toBe(false)
+    const myAlbums = page.getByRole('link', { name: 'My Albums' })
+    await expect.element(myAlbums).toBeVisible()
+    expect(myAlbums.element().getAttribute('href')).toBe('/my-albums')
+    expect(page.getByRole('link', { name: 'bob' }).element().getAttribute('href')).toBe(
+      '/album/own-root'
+    )
   })
 
   it('renders the own sub-album trail without a leading divider', async () => {
@@ -183,9 +189,13 @@ describe('GalleryBar', () => {
     await expect.element(page.getByTestId('page-title')).not.toBeInTheDocument()
     const text = breadcrumbText()
     expect(text.match(/My Albums/g)).toHaveLength(1)
+    expect(text).toContain('bob')
     expect(text.match(/Photos/g)).toHaveLength(1)
     expect(text.trimStart().startsWith('/')).toBe(false)
     expect(page.getByRole('link', { name: 'My Albums' }).element().getAttribute('href')).toBe(
+      '/my-albums'
+    )
+    expect(page.getByRole('link', { name: 'bob' }).element().getAttribute('href')).toBe(
       '/album/own-root'
     )
     expect(page.getByRole('link', { name: 'Photos' }).element().getAttribute('href')).toBe(
