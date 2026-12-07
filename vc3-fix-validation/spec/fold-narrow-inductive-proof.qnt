@@ -90,16 +90,10 @@ module inductive_proof {
       accC.union(
         ITEMSIZE_VALUES.fold(Set(), (accS, isz) =>
           Set(true, false).fold(accS, (accB, hs) =>
-            HASHES.fold(accB, (accH, ah) =>
-              SMALL.fold(accH, (accM, md) =>
-                SMALL.fold(accM, (accL, fs) =>
-                  SMALL.map(sc =>
-                    { kind: "album", assetHash: ah, modified: md, fileSize: fs, sidecar: sc,
-                      converged: true, itemCount: ic, itemSize: isz, hasShareList: hs }
-                  ).union(accL)
-                )
-              )
-            )
+          Set(true, false).map(hs =>
+            { kind: "album", assetHash: 0, modified: 0, fileSize: 0, sidecar: 0,
+              converged: true, itemCount: ic, itemSize: isz, hasShareList: hs }
+          )
           )
         )
       )

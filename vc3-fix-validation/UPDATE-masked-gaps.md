@@ -24,10 +24,12 @@ album can hold up to `PATHS+1` members (media ids `1..PATHS+1`;
 duplicate-path uploads are backend-faithful — upload always creates a new
 asset), each `fileSize <= 2`, so `itemSize` reaches `2*(PATHS+1) = 8`.
 
-- Fold encoding (`spec/fold-inductive-proof.qnt`), rung state(0) batch
-  t200-299 — reports `State 1: state invariant 0 violated`
+- Fold encoding (`spec/fold-narrow-inductive-proof.qnt`), rung state(0)
+  batch t200-299 — reports `State 1: state invariant 0 violated`
   (SPURIOUS; the decoded state satisfies every conjunct).
-  Artifact: `state0-round2b.itf.json`.
+  Artifact: `state0-round2b.itf.json`. The narrow-universe variant is the
+  one that fits the 40 GB envelope; the identity-varied pre-B5 entry OOMs
+  there.
 - Map encoding (`spec/map-prewiden-inductive-proof.qnt`), same rung —
   reports a GENUINE counterexample: album `itemSize = 8`, outside the
   `0..6` universe. Artifact: `genuine-isz8-counterexample.itf.json`.
@@ -58,14 +60,14 @@ separately demonstrated.
 
 ## Reproduction
 
-Specs: `spec/fold-inductive-proof.qnt` (fold-built value domains) and
+Specs: `spec/fold-narrow-inductive-proof.qnt` (fold-built value domains, narrow universe) and
 `spec/map-prewiden-inductive-proof.qnt` (map-built, pre-widening
 universe), both importing `spec/inductive-core.qnt`. Quint 0.33.1,
 stock Apalache 0.62.4, `oopsla19`, 40 GB.
 
 ```sh
 # Gap 1, fold encoding -> spurious verdict
-quint verify spec/fold-inductive-proof.qnt --main inductive_proof \
+quint verify spec/fold-narrow-inductive-proof.qnt --main inductive_proof \
   --init initCompletion --step stepCompletion \
   --invariant Round2b --inductive-invariant Round2b --max-steps 2 \
   --backend apalache --apalache-config cfg-t200-299.json \
@@ -79,7 +81,8 @@ quint verify spec/map-prewiden-inductive-proof.qnt --main inductive_proof \
   --server-endpoint localhost:<port>
 ```
 
-`cfg-t200-299.json` is the rung config: `search.invariantFilter
+`cfg-t200-299.json` is the rung config (40 GB heap; the fold run is
+heavy — the identity-varied variant OOMs at 40 GB): `search.invariantFilter
 "1->state(0)"`, `search.transitionFilter "(0->.*|1->0|...|1->299)"`.
 
 ## Artifacts
