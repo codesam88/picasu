@@ -342,12 +342,15 @@ export async function executeAssert(
       // (their content stays queryable and even passes visibility checks),
       // so a bare role query counts stale dialogs and trips strict mode on
       // back-to-back flows. The --active class follows dialog state
-      // synchronously, independent of enter/leave transitions.
+      // synchronously, independent of enter/leave transitions. Stacked
+      // dialogs (e.g. Change Password over Settings) can leave more than one
+      // active at once, so "open" means any visible dialog and "closed" means
+      // none remain.
       const dialog = page.locator('[role="dialog"].v-overlay--active')
       if (assertion['ui.modal'] === 'open') {
-        await expect(dialog).toBeVisible({ timeout: SMALL_TIMEOUT_MS })
+        await expect(dialog.first()).toBeVisible({ timeout: SMALL_TIMEOUT_MS })
       } else {
-        await expect(dialog).not.toBeVisible({ timeout: SMALL_TIMEOUT_MS })
+        await expect(dialog).toHaveCount(0, { timeout: SMALL_TIMEOUT_MS })
       }
     } else if ('ui.toast' in assertion) {
       tracer?.recordUI('ui.toast', target)
