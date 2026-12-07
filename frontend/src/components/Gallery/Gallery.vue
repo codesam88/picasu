@@ -35,7 +35,7 @@
             :isolation-id="props.isolationId"
             :header-height="gridHeaderHeight"
           />
-          <GalleryLoadingPlaceholder v-if="gridLoading" :top-pixel="scrollTopStore.scrollTop" />
+          <GalleryLoadingPlaceholder v-if="gridLoading" />
           <GalleryEmptyCard
             v-if="initializedStore.initialized && prefetchStore.dataLength === 0"
             :isolation-id="props.isolationId"
