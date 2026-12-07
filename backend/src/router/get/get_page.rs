@@ -463,23 +463,6 @@ pub async fn tags() -> AppResult<FrontendResponse> {
     serve_file("index.html").await
 }
 
-/// Serve the SPA shell for the shares page.
-///
-/// Returns the shared `index.html` shell for the `shares` client route. The path
-/// is fixed and carries no parameters, so this route performs no lookup of its
-/// own.
-#[utoipa::path(
-        tag = "pages",
-        responses(
-            (status = 200, description = "SPA page (HTML)"),
-        )
-    )
-]
-#[get("/shares")]
-pub async fn shares() -> AppResult<FrontendResponse> {
-    serve_file("index.html").await
-}
-
 /// Serve the SPA shell for the configuration page.
 ///
 /// Returns the shared `index.html` shell for the `config` client route. The
@@ -679,10 +662,11 @@ mod tests {
         assert!(register_mounted, "GET /register must be mounted");
     }
 
-    /// The client renamed `/links` to `/shares`; the shell route has to move
-    /// with it, or a fresh load of the shares page answers JSON 404.
+    /// The client moved shares into the Settings modal and dropped the
+    /// `/shares` page; the shell route moves out with it (the rank-11 SPA
+    /// fallback still answers unknown non-API paths).
     #[test]
-    fn shares_page_is_mounted_without_links_legacy() {
+    fn shares_page_is_unmounted() {
         let _ = &*TEST_ENV;
         let mounted: Vec<String> = build_test_rocket()
             .routes()
@@ -690,8 +674,8 @@ mod tests {
             .map(|route| route.uri.to_string())
             .collect();
         assert!(
-            mounted.iter().any(|uri| uri == "/shares"),
-            "GET /shares must be mounted"
+            !mounted.iter().any(|uri| uri == "/shares"),
+            "GET /shares must be gone with the removed page"
         );
         assert!(
             !mounted.iter().any(|uri| uri == "/links"),
