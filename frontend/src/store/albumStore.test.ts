@@ -70,6 +70,59 @@ describe('fetchAlbums foreign-row filter', () => {
     expect(store.albums.get('c1')?.grantedBy).toBe('carol')
   })
 
+  test('an in-flight refetch keeps the previous rows until the new set swaps in', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      data: [row('own', 'bob')]
+    })
+
+    const store = useAlbumStore('mainId')
+    await store.fetchAlbums()
+    expect([...store.albums.keys()]).toEqual(['own'])
+
+    let resolveFetch!: (value: unknown) => void
+    get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        })
+    )
+    const pending = store.fetchAlbums()
+
+    // Until the new listing resolves, readers keep seeing the previous set:
+    // clearing first would open an interim empty window for the toolbar,
+    // grantor entries and drill-in tree.
+    expect([...store.albums.keys()]).toEqual(['own'])
+    expect(store.albums.get('own')?.albumId).toBe('own')
+
+    resolveFetch({
+      status: 200,
+      data: [row('own', 'bob'), row('granted', 'alice', 'alice')]
+    })
+    await pending
+
+    expect([...store.albums.keys()]).toEqual(['own', 'granted'])
+    expect(store.fetched).toBe(true)
+  })
+
+  test('a failed refetch keeps the previous rows and the fetched flag', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      data: [row('own', 'bob'), row('granted', 'alice', 'alice')]
+    })
+
+    const store = useAlbumStore('mainId')
+    await store.fetchAlbums()
+    expect([...store.albums.keys()]).toEqual(['own', 'granted'])
+    expect(store.fetched).toBe(true)
+
+    get.mockRejectedValueOnce(new Error('offline'))
+    await store.fetchAlbums()
+
+    expect([...store.albums.keys()]).toEqual(['own', 'granted'])
+    expect(store.fetched).toBe(true)
+  })
+
   test('re-sync drops rows absent from the latest listing (revoke/delete)', async () => {
     const get = vi.spyOn(axios, 'get').mockResolvedValue({
       status: 200,
@@ -85,5 +138,36 @@ describe('fetchAlbums foreign-row filter', () => {
     await store.fetchAlbums()
 
     expect([...store.albums.keys()]).toEqual(['own'])
+  })
+
+  test('invalidate keeps the last set but marks it for refetch', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      data: [row('own', 'bob'), row('granted', 'alice', 'alice')]
+    })
+
+    const store = useAlbumStore('mainId')
+    await store.fetchAlbums()
+
+    store.invalidate()
+
+    expect([...store.albums.keys()]).toEqual(['own', 'granted'])
+    expect(store.fetched).toBe(false)
+  })
+
+  test('invalidate drops the cached set when the session is gone', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      data: [row('own', 'bob'), row('granted', 'alice', 'alice')]
+    })
+
+    const store = useAlbumStore('mainId')
+    await store.fetchAlbums()
+
+    useSessionStore('mainId').clearProfile()
+    store.invalidate()
+
+    expect(store.albums.size).toBe(0)
+    expect(store.fetched).toBe(false)
   })
 })
