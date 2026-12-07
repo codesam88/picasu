@@ -46,7 +46,7 @@ describe('UserManagement admin shield toggle', () => {
 
 describe('UserManagement row-action labels', () => {
   test('icon buttons expose hover labels and accessible names', () => {
-    // Bare icon buttons carry no affordance; the house pattern (LinksPage,
+    // Bare icon buttons carry no affordance; the house pattern (ShareManagement,
     // GalleryBar) is v-tooltip + aria-label. Set-password keeps static
     // strings; shield and delete bind dynamic labels (own tests below).
     expect(source).toMatch(/text="Set password"/)
