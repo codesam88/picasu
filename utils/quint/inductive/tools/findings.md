@@ -137,3 +137,15 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
   Domains universe. With the Round2b base the pre-state is excluded.
   Corrected; the t0-99/t100-199 HOLDs obtained with the stale base are
   superseded and being re-run.
+
+- Round-4 goal implication + a negated conjunct (2026-12-07): with Round4
+  inductive, the goal check `--init initI --step Skip --invariant
+  "Round4 implies CompletionInvariant"` failed. Counterexample: a state with
+  path p1 rowed (row 4, record present) but file absent, and thumb[hash]
+  unset. `Converged` requires `files.present == (row != 0)`; Round4's
+  GoalPresencePresent gives `present -> row != 0` but GoalPresenceAbsent
+  was coded as `row != 0 -> not present` (a stray `not`), the opposite of
+  its comment ("a path row => the file is present"). So Round4 admitted a
+  ghost-row state and did not imply the goal. Fixed the `not`; the goal
+  implication then HOLDs (NoError). Round4's inductiveness is being re-run
+  with the strengthened conjunct.

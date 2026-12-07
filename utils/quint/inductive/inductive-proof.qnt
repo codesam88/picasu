@@ -509,7 +509,7 @@ module inductive_proof {
   val GoalPresenceAbsent: bool =
     GoalGate implies
       PATHS.forall(p =>
-        p.in(unprocessable) or assetByPath.get(p) == 0 or not(files.get(p).present)
+        p.in(unprocessable) or assetByPath.get(p) == 0 or files.get(p).present
       )
 
   // The resolved record exists, names the same path, and stores the file's
