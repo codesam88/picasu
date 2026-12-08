@@ -11,9 +11,14 @@ on:
 permissions:
   contents: read
 
-# Release builds publish artifacts, so they must not read from the shared
-# GitHub Actions cache (cache-poisoning): the installs below re-download
-# and verify instead, slower but unpoisonable.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Release builds publish artifacts, so no job reads from or writes to the
+# shared GitHub Actions cache: `cache-mode: none` disables cache access for
+# every job. The media tools are also re-downloaded and digest-verified on
+# every run, so a poisoned cache cannot reach a published artifact.
 cache-mode: none
 
 jobs:
@@ -40,6 +45,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check tag, Cargo, and frontend versions match
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          CARGO_VERSION=$(grep -m1 '^version = ' backend/Cargo.toml | sed -E 's/^version = "([^"]+)"/\1/')
+          FRONTEND_VERSION=$(node -p "require('./frontend/package.json').version")
+          echo "tag=$TAG cargo=$CARGO_VERSION frontend=$FRONTEND_VERSION"
+          if [ "$TAG" != "$CARGO_VERSION" ] || [ "$TAG" != "$FRONTEND_VERSION" ]; then
+            echo "::error::Version mismatch: tag=$TAG, backend/Cargo.toml=$CARGO_VERSION, frontend/package.json=$FRONTEND_VERSION"
+            exit 1
+          fi
 
       # The tool installs below are `just` recipes.
       - name: Read pinned tool versions
@@ -54,8 +72,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
 
       # rust-toolchain.toml is the toolchain source of truth (same as CI):
       # with the repo checked out, rustup selects the pinned channel
@@ -145,15 +161,11 @@ jobs:
           ./package/picasu-linux/bin/ffmpeg -version | head -n 1
 
       - name: Create Tarballs
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           cd package
 
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            VERSION="$GITHUB_REF_NAME"
-          else
-            VERSION="0.0.0"
-          fi
-
+          VERSION="$GITHUB_REF_NAME"
           echo "Detected version: $VERSION"
 
           # The plain package: the server, with ffmpeg from the distribution.
@@ -166,14 +178,45 @@ jobs:
 
           echo "ASSET_PATH=picasu-linux-$VERSION.tar.gz" >> $GITHUB_ENV
           echo "ASSET_PATH_BUNDLED=picasu-linux-$VERSION-bundled.tgz" >> $GITHUB_ENV
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Create checksums
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          sha256sum "picasu-linux-$VERSION.tar.gz" "picasu-linux-$VERSION-bundled.tgz" > sha256sums.txt
+          cat sha256sums.txt
 
       - name: Upload Artifact
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: picasu-linux-package
           path: |
             picasu-linux-*.tar.gz
             picasu-linux-*-bundled.tgz
+            sha256sums.txt
+
+      # Release notes come from the curated CHANGELOG.md, not from generated
+      # commit history: the project's history includes the squashed urocissa
+      # import and upstream merges, so a raw commit dump is not a meaningful
+      # delta. The tag's section must exist before the tag is pushed.
+      - name: Extract release notes from the changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          awk -v tag="$TAG_NAME" '
+            $0 ~ "^## \\[" {
+              if ($0 ~ "^\\## \\[" tag "\\]") { in_sec = 1; next }
+              if (in_sec) exit
+            }
+            in_sec { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::no CHANGELOG.md section for tag $TAG_NAME"
+            exit 1
+          fi
+          cat release-notes.md
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -184,7 +227,8 @@ jobs:
           ASSET_PATH_BUNDLED: ${{ env.ASSET_PATH_BUNDLED }}
         run: |
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_BUNDLED" --clobber
+            gh release upload "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_BUNDLED" sha256sums.txt --clobber
+            gh release edit "$TAG_NAME" --notes-file release-notes.md
           else
-            gh release create "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_BUNDLED" --title "$TAG_NAME" --notes ""
+            gh release create "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_BUNDLED" sha256sums.txt --title "$TAG_NAME" --notes-file release-notes.md
           fi
