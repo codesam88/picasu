@@ -134,6 +134,13 @@ The bundled ffmpeg is a fixed version: it does not move with your
 distribution's security updates, which is the reason the plain package is the
 default.
 
+A `sha256sums.txt` file is published alongside the tarballs. Verify a download
+with:
+
+```bash
+sha256sum -c sha256sums.txt --ignore-missing
+```
+
 ---
 
 ## Update
