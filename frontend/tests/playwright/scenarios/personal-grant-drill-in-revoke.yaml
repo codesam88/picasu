@@ -14,6 +14,10 @@ given:
       password: e2e_test_pwd
   - dir_album: ../users/alice/vault
   - photo: ../users/alice/vault/granted.jpg
+  # Bob owns one album so the roots grid starts the image worker; the entry
+  # cover assertion below then exercises the real thumbnail path.
+  - dir_album: ../users/bob/photos
+  - photo: ../users/bob/photos/own.jpg
   - index: '/'
 steps:
   # alice grants bob only the Vault album.
@@ -66,12 +70,18 @@ steps:
       - ui.visible: testid/virtual-root-alice
       - ui.count: .virtual-grantor-tile
         equals: 1
+      # The entry carries the topmost granted album's real cover.
+      - ui.count: .virtual-grantor-tile img.desktop-small-image
+        equals: 1
   - when:
       - click.testid: virtual-root-alice
     assert:
       - ui.route: /my-albums/alice
       - ui.text_visible: Vault
       - ui.visible: testid/virtual-root-album-${vault}
+      # Drill-in leaf tiles keep their real covers from the listing snapshot.
+      - ui.count: .granted-album-tree img.desktop-small-image
+        equals: 1
   # ── alice revokes the grant ─────────────────────────────────────────────
   - when:
       - navigate: /timeline
