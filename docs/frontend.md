@@ -265,14 +265,16 @@ is retired. User Shares surface in these places:
   `virtual-root-<sharer>`). The tile sits in the grid's scroll flow above the
   virtualized rows and reuses the standard album tile at the standard square
   album size: the topmost granted album's cover with the sharer as title.
-  Every such entry opens the sharer's drill-in (`/my-albums/:sharer/...`),
-  never a direct album link. The route reuses `MyAlbumsPage` with a
-  sharer-scoped prefetch (`sharer=<id>`, `include_personal=true`, no
-  `root_album` selector), which admits only live-granted albums owned by that
-  sharer. `GrantedAlbumHierarchy` renders each level of the folder tree
-  derived client-side from those granted rows with the standard album-grid
-  presentation: granted albums are native album tiles
-  (`virtual-root-album-<id>`) linking to `/album/<id>`, and intermediate
+  Entry covers resolve through one memoized, sharer-scoped lookup; the
+  drill-in keeps reading its own listing snapshot, so opening it never starts
+  another cover prefetch. Every such entry opens the sharer's drill-in
+  (`/my-albums/:sharer/...`), never a direct album link. The route reuses
+  `MyAlbumsPage` with a sharer-scoped prefetch (`sharer=<id>`,
+  `include_personal=true`, no `root_album` selector), which admits only
+  live-granted albums owned by that sharer. `GrantedAlbumHierarchy` renders
+  each level of the folder tree derived client-side from those granted rows
+  with the standard album-grid presentation: granted albums are native album
+  tiles (`virtual-root-album-<id>`) linking to `/album/<id>`, and intermediate
   folders are native folder tiles with identical chrome that navigate one
   level deeper via the repeatable route path. Granted tiles keep their real
   covers, titles and counts; ungranted intermediates stay non-target folders,

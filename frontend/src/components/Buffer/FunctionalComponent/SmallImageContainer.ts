@@ -45,6 +45,7 @@ interface SmallImageContainerProps {
 const SmallImageContainer: FunctionalComponent<SmallImageContainerProps> = (props) => {
   const imgStore = useImgStore(props.isolationId)
   const queueStore = useQueueStore(props.isolationId)
+  const workerStore = useWorkerStore(props.isolationId)
 
   const serving = servingIds(props.abstractData)
   if (serving === null) return null
@@ -61,8 +62,13 @@ const SmallImageContainer: FunctionalComponent<SmallImageContainerProps> = (prop
   // box; a settings/resize change makes the key miss and re-queues the tile.
   const src = imgStore.getImgUrl(serving.assetId, 'thumb', serving.albumMode, cacheKey)
 
+  // The image worker starts with the first row fetch. Grid-header tiles can
+  // render before that, so the read below also makes them re-render once it
+  // exists; queueing earlier would leave the request permanently dropped.
+  const workerReady = workerStore.postToImgWorkerList !== undefined
+
   if (src === undefined) {
-    if (!queueStore.img.has(props.index)) {
+    if (workerReady && !queueStore.img.has(props.index)) {
       queueStore.img.add(props.index)
       checkAndFetch(
         props.abstractData,

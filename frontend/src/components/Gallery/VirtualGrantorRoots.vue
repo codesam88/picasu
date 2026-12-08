@@ -34,7 +34,7 @@ import {
   topmostGrantorEntry
 } from '@/script/utils/userShareGroups'
 import { albumTileFallback, syntheticTileIndex } from '@/script/utils/albumTileData'
-import { fetchGrantorCover } from '@/script/utils/grantorCover'
+import { coverKey, locateGrantedRow } from '@/script/utils/grantorCover'
 import { useAlbumTileSize } from '@/script/hook/useAlbumTileSize'
 import type { EnrichedUnifiedData } from '@type/types'
 
@@ -48,8 +48,6 @@ interface GrantorRoot {
 const router = useRouter()
 const albumStore = useAlbumStore('mainId')
 const coverData = reactive(new Map<string, EnrichedUnifiedData>())
-
-const coverKey = (sharer: string, albumId: string): string => `${sharer}\u0000${albumId}`
 
 const rootRef = ref<HTMLElement | null>(null)
 const tileSize = useAlbumTileSize(rootRef)
@@ -90,8 +88,11 @@ watch(
     for (const root of roots.value) {
       const key = coverKey(root.sharer, root.firstAlbumId)
       if (coverData.has(key)) continue
-      void fetchGrantorCover(root.sharer, root.firstAlbumId).then((cover) => {
-        if (cover !== null) coverData.set(key, cover.data)
+      void locateGrantedRow(root.sharer, root.firstAlbumId).then((cover) => {
+        // The lookup is memoized per sharer; if its located album is no longer
+        // this sharer's topmost grant, keep the folder mark rather than show a
+        // cover for a different album.
+        if (cover !== null) coverData.set(coverKey(root.sharer, cover.albumId), cover.data)
       })
     }
   },

@@ -7,8 +7,11 @@ import { createTestVuetify } from '@/components/testing/browserSetup'
 import { useDataStore } from '@/store/dataStore'
 import { useImgStore } from '@/store/imgStore'
 import { useAlbumStore } from '@/store/albumStore'
+import { useQueueStore } from '@/store/queueStore'
+import { useWorkerStore } from '@/store/workerStore'
 import { thumbnailCacheKey } from '@/worker/imgCache'
 import { ALBUM_EMPTY_ICON } from '@utils/emptyState'
+import type { PostToImgWorker } from '@/worker/workerApi'
 import type { AlbumInfo, DisplayElement, EnrichedUnifiedData } from '@type/types'
 
 const displayElement: DisplayElement = {
@@ -158,6 +161,24 @@ describe('MainBlock album tile placeholder', () => {
 
     expect(chipTextSpans(result.container).map((span) => span.textContent)).toEqual(['Trip'])
 
+    await result.unmount()
+  })
+
+  it('holds a cover request until the image worker exists', async () => {
+    // Grid-header tiles (grantor entries) render before the first row fetch
+    // initializes the image worker; queueing then would drop the request.
+    const result = await mountTile(album('cover-asset', 'cover-hash'))
+    const queueStore = useQueueStore('mainId')
+    const workerStore = useWorkerStore('mainId')
+
+    expect(queueStore.img.has(0)).toBe(false)
+    expect(result.container.querySelector('img.desktop-small-image')).toBeNull()
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    workerStore.postToImgWorkerList = [{ processSmallImage: vi.fn() } as unknown as PostToImgWorker]
+
+    await expect.poll(() => queueStore.img.has(0)).toBe(true)
+    consoleError.mockRestore()
     await result.unmount()
   })
 })

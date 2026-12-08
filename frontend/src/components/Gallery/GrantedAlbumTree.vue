@@ -89,6 +89,9 @@ watch(currentPath, () => {
 })
 
 const albumData = (album: AlbumInfo): EnrichedUnifiedData => {
+  // Drill-in rows come from the level's own snapshot only. Entry-tile cover
+  // resolution (grantorCover) is unique to the roots header: calling it here
+  // would let a direct drill-in open start a second sharer-scoped prefetch.
   const index = dataStore.assetIdMapData.get(album.albumId)
   const data = index === undefined ? undefined : dataStore.data.get(index)
   return data ?? albumTileFallback(album)
