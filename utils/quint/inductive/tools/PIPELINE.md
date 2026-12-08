@@ -50,17 +50,37 @@ started (the existing servers are never touched).
 ### Transition-batch coverage
 
 The `transitionFilter` matches `${stepNo}->${transitionNo}` (Apalache
-`FilteredTransitionExecutor`). The reduced Round-2 model's `stepCompletion`
-has 366 transitions; a batch `a:b` selects `1->a .. 1->b` and `0->.*`
-covers the initializing transition. The four batches `0:99`, `100:199`,
-`200:299`, `300:365` partition the space. The executor only *picks* the
-enabled ones: the four batches picked 58/48/52/40 = 198 transitions; the
-rest are disabled at the states the bounded search reaches (notably the
-hardcoded `p4`/`p5` branches at `PATHS=3` and the non-current phase
-branches). A batch that selects only disabled transitions reports a
-vacuous HOLD — check the server log's `picking a transition out of N
-transition(s)` line (N=0/N=1 means nothing was exercised) before banking
-a batch.
+`FilteredTransitionExecutor`). The reduced model's `stepCompletion` has
+**366 transitions** (every rung server log carries `> Found 366
+transitions`); a batch `a:b` selects `1->a .. 1->b` and `0->.*` covers the
+initializing transition. The four batches `0:99`, `100:199`, `200:299`,
+`300:365` partition the index space `0..365`, so the union covers every
+transition regardless of what each index denotes.
+
+The index -> branch map is `tools/transition-map.tsv` (regenerate with
+`tools/transition-map.py`; see the docstring for the patched-jar step).
+The index is the position of a `Next$` declaration in Apalache's
+`TransitionFinderPass` output, sorted by internal expression id. **It is not
+the source order of the `any { ... }` branches** — e.g. source branch 0
+(`ExternalModify("p1")`) is transition 67, and source branch 5
+(`ExternalDelete("p1")`) is transition 0. Do not describe a batch as a
+source-order group.
+
+The executor only _picks_ the enabled transitions: the four batches picked
+58/48/52/40 = 198. The remaining 168 are exactly the branches whose guard is
+constant-false at `PATHS = {p1,p2,p3}` — every branch carrying a literal
+`"p4"`/`"p5"` path argument (42/52/48/26 per batch). This was checked
+against the rung server logs: for each batch, the set of
+`Transition #N is disabled` lines equals the map's constant-false set
+exactly (zero missing, zero extra). A batch that selects only disabled
+transitions reports a vacuous HOLD — check the server log's
+`picking a transition out of N transition(s)` line (N=0/N=1 means nothing
+was exercised) before banking a batch.
+
+The allocator action `WorkerApplySuccess` (the SCOPE-17' guard site,
+`inductive-core.qnt`) is transitions **144** (phase 0, batch `100:199`),
+**253** (phase 1, batch `200:299`) and **316** (phase 2, batch
+`300:365`) — one per phase, each in a verified batch.
 
 ## Verdict taxonomy (binding; first match wins)
 

@@ -56,6 +56,11 @@ fulltest: _install-quint
 b5-equality: _install-quint
     quint test "{{ source_directory() }}/inductive/tools/b5-set-equality.qnt"
 
+# Transition-index map vs the rung server logs (needs the lane logs present).
+[group('quint')]
+transition-map-check:
+    python3 "{{ source_directory() }}/inductive/tools/transition-map-check.py"
+
 # Advisory (nightly): the partitioned inductive-invariant check for the
 # inductive lane (see utils/quint/inductive/tools/partitioned-typeok.sh
 # and the plan record). Not a merge gate.
