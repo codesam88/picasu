@@ -427,7 +427,7 @@ async fn save_file(
 #[allow(clippy::cast_possible_wrap)]
 fn set_last_modified_time(path: &Path, last_modified_ms: u64) -> Result<(), AppError> {
     let mtime = filetime::FileTime::from_unix_time((last_modified_ms / 1000) as i64, 0);
-    filetime::set_file_mtime(path, mtime)
+    std::fs::set_times(path, std::fs::FileTimes::new().set_modified(mtime.into()))
         .or_raise(|| (ErrorKind::IO, "Failed to set file modification time"))?;
     Ok(())
 }
