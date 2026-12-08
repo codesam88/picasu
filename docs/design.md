@@ -126,30 +126,15 @@ and drill-in conventions.
 - `/my-albums` runs the prefetch roots mode (`include_personal=true` plus a
   `root_album:true` selector): own roots and real whole-root grantor roots
   only. A sharer with album-scoped grants gets one server-emitted `get-albums`
-  virtual grantor entry instead, rendered as a native tile in the grid's
-  scroll flow, and opening it runs a sharer-scoped prefetch (`sharer=<id>`,
-  `include_personal=true`, no `root_album` selector) that admits live-granted
-  albums owned by that sharer. Admission relaxes only the root condition: the
-  row must be a non-trashed album, owned by the named sharer, covered by a
-  live user share, and still match the rest of the query (type, trash,
-  search). The drill-in derives its folder tree client-side from those granted
-  rows; every level renders with the standard album grid, using the same
-  square tile chrome and size as real root albums. Intermediate folder tiles
-  navigate one level deeper within the sharer scope, granted album tiles link
-  to `/album/<id>`, and the repeatable route path makes each level
-  deep-linkable. The drill-in renders its trail in the toolbar title area (no
-  page title, no in-content breadcrumb row), and it shares the
-  `My Albums / <sharer> / …` trail with a granted album view reached from it.
-  Album views generally render their resolved trail in place of the page title
-  (the title link is only the empty-trail fallback), so an own root shows
-  `My Albums / <username>` in place of the title rather than repeating the
-  root label beside it. Granted album segments link to `/album/<id>`,
-  ungranted intermediates to their drill-in level, and long trails collapse
-  their middle while pinning the two leading crumbs. A whole-root grant marks
-  its real root only and suppresses the virtual entry, so its albums are
-  reached by navigating that tile rather than flattened into the roots grid.
-  The timeline path keeps `allow_user_shared` false and never reaches either
-  mode.
+  virtual grantor entry instead, and opening it runs a sharer-scoped prefetch
+  (`sharer=<id>`, `include_personal=true`, no `root_album` selector) that
+  admits only non-trashed albums owned by that sharer and covered by a live
+  user share, with the rest of the query still enforced. A whole-root grant
+  marks its real root only and suppresses the virtual entry. The timeline
+  keeps `allow_user_shared` false and never reaches either mode. Entry and
+  drill-in presentation follow [`uix-conventions.md`](uix-conventions.md); the
+  admission predicates and their tests are in
+  [`authz-model.md`](authz-model.md).
 - The configured upload default is stored as a tagged root-relative string:
   `global/<rel>` or `personal/<segment>/<rel>`, with a trailing slash
   (`global/`, `personal/<segment>/`) selecting the root itself. Legacy

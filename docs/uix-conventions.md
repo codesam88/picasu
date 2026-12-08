@@ -22,7 +22,8 @@ the rules are implemented and tests pin the exact behavior.
   title-only, without sections or strips.
 - Drill-through is uniform regardless of how many albums a grantor shares.
 - Entries are server-emitted and access-derived through the same API, auth,
-  and response shapes as albums.
+  and response shapes as albums. The row carries no cover; the tile resolves
+  its cover client-side from the topmost granted album.
 
 ## Drill-in
 
