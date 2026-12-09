@@ -239,6 +239,14 @@ Why safe: Matches the real queue item exactly (tasks/queue/intake.rs:63-76: Opti
 
 Lifting: None: the encoding is exact for the checked properties.
 
+### SCOPE-17: Asset-id domain (representation bound)
+
+Bound: Asset ids are unobservable handles, modelled in three forms: the backend's generate_random_hash (~2^64 space, never exhausts), the pipeline model's unbounded nextAssetId counter, and the core's finite total map over IDS = 0..PATHS.size()+1 (4 slots at the reduced instance; Apalache's total-map encoding requires setOfMaps over constant finite key sets). The finite form's allocation reads the smallest absent slot and is guarded on a free slot existing, so the overflow value (nextFreeId = PATHS.size()+2) is never written.
+
+Why safe: Ids are unobservable handles: the backend uses generate_random_hash (~2^64 space, never exhausts), the pipeline model an unbounded counter, the core a finite scan. The differential compares paths, not id values, and whitelists id-value differences (SCOPE-17 quotient notes in differential.py). Ghost records (stale path claims without a row) accumulate in the backend exactly as in the model — retract_overwritten_mapping bails on record.path != path (asset_store.rs:637) and the sweep iterates ASSET_BY_PATH only (album_index.rs:585), so rowless ghosts are invisible to cleanup in BOTH. The one non-faithful class is domain exhaustion: no backend analog exists (hash space cannot be exhausted), which is why allocation is guarded rather than modeled. Ghost accumulation is backend-faithful and stays unmodeled-exhaustion-free only because the guard prevents the finite domain from filling.
+
+Lifting: Canonical-bounds re-runs lift PATHS; the guard scales (nextFreeId <= PATHS.size()+1). If the backend ever gains a bounded id space, this scope must be revisited.
+
 ## Requirements
 
 Implementation obligations derived from committed goals: each entry carries the contract, a concise implementation summary, its gate tests, and known limits.

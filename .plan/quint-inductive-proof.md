@@ -28,7 +28,7 @@ resolutions; the details live in the parked record and RUNLOG.
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | F2 floor (album aggregates below 0)              | **RESOLVED** `5e2d44bf`                                                                                                                                                                                                                                                                                                         | clamp committed, gates passed — §6                                                                                                                                                           |
 | F3 delta-source (stale-payload read on re-index) | **RESOLVED** `9f170381`                                                                                                                                                                                                                                                                                                         | backend-faithful delta; universe cap proven correct, widening cancelled — §6                                                                                                                 |
-| F1 allocator escape (id outside IDS)             | **RECLASSIFIED → model-SCOPE artifact** (lockstep audit 2026-12-04): ghosts are backend-faithful (`retract_overwritten_mapping` bails on `record.path != path` like the model's `displacedBy`; flush inserts overwrite rows without reconciling old owners; sweep iterates ASSET_BY_PATH only, so rowless ghosts are invisible) | SCOPE-17 must state: the quotient assumes unbounded backend ids; the finite IDS exhausts on ghost accumulation. Document the boundary or bound ghost accumulation to keep the quotient sound |
+| F1 allocator escape (id outside IDS)             | **RECLASSIFIED → model-SCOPE artifact** (lockstep audit 2026-12-04): ghosts are backend-faithful (`retract_overwritten_mapping` bails on `record.path != path` like the model's `displacedBy`; flush inserts overwrite rows without reconciling old owners; sweep iterates ASSET_BY_PATH only, so rowless ghosts are invisible) | SCOPE-17 states the boundary (unbounded backend ids vs the finite IDS exhausts on ghost accumulation) and is wired into the catalog (2026-12-09: schema enum, `@scope` on the allocation actions, traceability, doc) |
 | solver puzzle (filtered-violation labels)        | **RESOLVED as H-A** — mislabeling on multi-break states; the id-5 escape is real                                                                                                                                                                                                                                                | fork issue #2 + discriminator trace — §6                                                                                                                                                     |
 
 | resource                                    | status                                                                                                       |
@@ -272,6 +272,16 @@ machine-grounded: the 366-transition map and its batch partition are in
 `tools/transition-map.tsv`, validated against the rung logs), and the
 proof is at the reduced instance under the recorded ASS/SCOPE assumptions
 (plan §1-§2).
+
+### SCOPE-17 wired into the catalog (2026-12-09)
+
+`555a59ba` added SCOPE-17 and the allocation guard to the core but left the
+catalog half-wired, so `just quint check` failed on a clean tree (schema enum,
+uncited scope, stale traceability, stale doc). Fixed: SCOPE-17 added to the
+schema enum; `@scope SCOPE-17` on the two allocation actions in `merged.qnt`
+and in the core; the scope bound reworded to cover all three id forms
+(backend hash / pipeline counter / core finite scan); traceability and
+`docs/eventual-consistency.md` regenerated. `just quint check` is green.
 
 ### B4 landed (2026-12-06, commit f85d88f4)
 

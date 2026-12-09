@@ -1011,6 +1011,7 @@ module pipeline_merged {
   // Worker* = the intake worker (tasks/queue/worker.rs) applying an IntakeItem; the index work is workflow::process_file; IntakeKind handling in tasks/queue/intake.rs.
   // @assumes ASS-4
   // @scope SCOPE-4
+  // @scope SCOPE-17
   action WorkerApplySuccess: bool = {
     nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "scan", mtime: 0, len: 0 }))
     // Re-index re-resolves the row by path (flush_tree.rs::existing_id) and,
@@ -2190,6 +2191,7 @@ module pipeline_merged {
   // @assumes ASS-4
   // @assumes ASS-5
   // @scope SCOPE-4
+  // @scope SCOPE-17
   // UploadIndexed maps to tasks/queue/worker.rs intake application running workflow::process_file (index path).
   action UploadIndexed(p: str): bool = {
     nondet it = oneOf(if (intake.exists(i => i.path == p)) intake.filter(i => i.path == p) else Set({ path: p, generation: 0, kind: "watcher", mtime: 0, len: 0 }))

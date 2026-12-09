@@ -403,6 +403,15 @@
       "refs": [
         "merged.qnt:ABSENT"
       ]
+    },
+    {
+      "id": "SCOPE-17",
+      "kind": "SCOPE",
+      "title": "Asset-id domain (representation bound)",
+      "refs": [
+        "merged.qnt:UploadIndexed",
+        "merged.qnt:WorkerApplySuccess"
+      ]
     }
   ]
 }
