@@ -217,11 +217,11 @@ The orchestrator writes `cell-metrics.json` in each cell while the server is
 still alive. `vm_hwm_mb` is the peak resident set from `/proc/<pid>/status` in
 MiB (1024-based). The `*_mb` resource columns are decimal MB (`/1e6`):
 `temp_db_mb`, `index_v5_mb` and `cache_db_mb` are apparent file sizes
-(`st_size`) of `temp_db.redb`, `index_v5.redb` and `cache_db.redb`;
-`compressed_mb` is the apparent size of every file under
-`data/object/compressed` (thumbnails/compressed storage; originals are not
-under that path). `vm_hwm_mb` is MiB, the rest are MB. Cells recorded before a
-metric existed report `n/a`.
+(`st_size`) of `temp_db.redb`, `index_v5.redb` and `cache_db.redb`; `thumb_mb`
+and `preview_mb` are the apparent size of every file under `data/object/thumb`
+and `data/object/preview` respectively (thumbnail and preview storage tiers;
+originals are not under those paths). `vm_hwm_mb` is MiB, the rest are MB.
+Cells recorded before a metric existed report `n/a`.
 
 The battery parses the same tables in process: `build_row` runs the
 extractor's functions over `server.log`, so the stage samples in `report.tsv`

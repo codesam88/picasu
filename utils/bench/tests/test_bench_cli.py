@@ -179,9 +179,12 @@ class CellMetricsTest(unittest.TestCase):
         payload = b"x" * 2_048_000
         (out / "data" / "db" / "index_v5.redb").write_bytes(payload)
         (out / "data" / "db" / "cache_db.redb").write_bytes(payload)
-        compressed = out / "data" / "object" / "compressed"
-        compressed.mkdir(parents=True)
-        (compressed / "a.jpg").write_bytes(payload)
+        thumb = out / "data" / "object" / "thumb"
+        thumb.mkdir(parents=True)
+        (thumb / "a.jpg").write_bytes(payload)
+        preview = out / "data" / "object" / "preview"
+        preview.mkdir(parents=True)
+        (preview / "b.jpg").write_bytes(payload)
         (out / "launcher-info.json").write_text(json.dumps({"pid": os.getpid()}))
 
         run_cell.record_cell_metrics(SimpleNamespace(out=out))
@@ -191,5 +194,9 @@ class CellMetricsTest(unittest.TestCase):
         self.assertEqual(document["index_v5_mb"], 2.0)
         self.assertEqual(document["cache_db_bytes"], len(payload))
         self.assertEqual(document["cache_db_mb"], 2.0)
-        self.assertEqual(document["compressed_bytes"], len(payload))
-        self.assertEqual(document["compressed_mb"], 2.0)
+        self.assertEqual(document["thumb_bytes"], len(payload))
+        self.assertEqual(document["thumb_mb"], 2.0)
+        self.assertEqual(document["preview_bytes"], len(payload))
+        self.assertEqual(document["preview_mb"], 2.0)
+        self.assertNotIn("compressed_bytes", document)
+        self.assertNotIn("compressed_mb", document)
