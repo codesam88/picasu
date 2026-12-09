@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 type: feature
 priority: medium
 area: backend
@@ -29,3 +29,8 @@ infer authentication from the contract.
    green.
 3. Re-run the pilot's auth wiring against the new spec to confirm inference
    works (scratch only).
+
+## Closure (2026-12-09)
+
+Done: `backend/openapi.json` declares the four schemes (`album_id`,
+`bearer_token`, `cookie_jwt`, `share_id`) and references them per operation.

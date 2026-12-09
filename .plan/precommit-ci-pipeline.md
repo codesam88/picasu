@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 type: chore
 priority: high
 area: devops
@@ -233,3 +233,11 @@ Per step: the recipe(s) or workflow(s) it touches, run for real
 (`just precommit` on a scratch change for step 2, `just check` / affected
 sub-recipe for steps 1/3/4, `just plan-lint` + `plan-format --check` for the
 file itself). Final: `just plan-lint` passes; diff shows only intended files.
+
+## Closure (2026-12-09)
+
+Landed on `main` under evolved names: branch precommit is the fast baseline,
+CI runs the full gate, and the audit job gates only on dependency changes. The
+`gates-check` recipe is `gates-test`/`gates-docs`, and `just test` does not
+include `fuzz-check`. The plan's `gates-check`/MSRV wording is stale; the
+pipeline goals are met.
