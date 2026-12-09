@@ -19,7 +19,7 @@ import scenarios  # noqa: E402
 
 NA = battery.NA
 ACCESSES = metrics.ACCESSES
-GAUGES = ("vm_hwm_mb", "temp_db_mb", "index_v5_mb", "cache_db_mb", "compressed_mb")
+GAUGES = ("vm_hwm_mb", "temp_db_mb", "index_v5_mb", "cache_db_mb", "thumb_mb", "preview_mb")
 
 
 def _rows(value):
@@ -92,9 +92,7 @@ def _accesses(rows, cell, background):
         ):
             continue
         family = row.get("family")
-        if family == "latency" or (
-            family == "upload" and row.get("subject") == "submit"
-        ):
+        if family == "latency" or (family == "upload" and row.get("subject") == "submit"):
             try:
                 total += int(row.get("n_samples"))
             except TypeError, ValueError:
@@ -132,9 +130,7 @@ def _suspect_reasons(metadata, cell):
     total = validity.get("probe_rounds_total")
     if isinstance(total, (int, float)) and not isinstance(total, bool) and total > 0:
         if invalid / total > INVALID_WARNING_RATE:
-            reasons.append(
-                f"{int(invalid)}/{int(total)} guard rejections exceed the 10% budget"
-            )
+            reasons.append(f"{int(invalid)}/{int(total)} guard rejections exceed the 10% budget")
     else:
         reasons.append(f"{int(invalid)} guard rejection(s) without a recorded round count")
     return reasons
@@ -359,8 +355,7 @@ def render(baseline_rows, metadata, env_records):
         "- **foreground**: the access being timed (read, edit, thumbnail, scroll, upload, storm).",
         "- **profile**: the execution cell that produces the foreground samples; "
         "storm profiles also name the kind and client count.",
-        "- **peak VMM**: process memory high-water mark, shown in MB like the "
-        "store sizes.",
+        "- **peak VMM**: process memory high-water mark, shown in MB like the store sizes.",
         "",
     ]
 
@@ -446,6 +441,7 @@ def render(baseline_rows, metadata, env_records):
         "indexing-contention cost.",
         "",
     ]
+
     def variant_rank(variant):
         if variant == "":
             return (0, 0)
@@ -533,7 +529,6 @@ def render(baseline_rows, metadata, env_records):
         )
         lines.append("")
 
-
     lines += [
         "## Scan time",
         "",
@@ -551,7 +546,7 @@ def render(baseline_rows, metadata, env_records):
         wall_row = _lookup(rows, cell, "wall", "scan", "scan", "p50") if cell else None
         try:
             wall = float(wall_row["value"]) if wall_row else None
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             wall = None
         return wall if wall and wall > 0 else None
 
@@ -607,7 +602,8 @@ def render(baseline_rows, metadata, env_records):
     ]
     memory_columns = (
         ("vm_hwm_mb", "peak VMM", 1048576.0 / 1e6),
-        ("compressed_mb", "compressed", 1.0),
+        ("thumb_mb", "thumb", 1.0),
+        ("preview_mb", "preview", 1.0),
         ("index_v5_mb", "index DB", 1.0),
         ("temp_db_mb", "temp", 1.0),
         ("cache_db_mb", "cache", 1.0),
@@ -625,7 +621,7 @@ def render(baseline_rows, metadata, env_records):
             return NA
         try:
             return f"{float(value) * scale:.1f}"
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return NA
 
     # Rows in one fixed profile order across every metric table, so a diff

@@ -44,7 +44,8 @@ METRICS_COLUMNS = (
     "temp_db_mb",
     "index_v5_mb",
     "cache_db_mb",
-    "compressed_mb",
+    "thumb_mb",
+    "preview_mb",
 )
 
 
@@ -348,6 +349,8 @@ _STORM_SUMMARY_RE = re.compile(
     r"failed=(\d+) wall=([\d.]+)s(?: kind=(\S+))?",
     re.M,
 )
+
+
 def fetch_rounds(events: Events) -> list:
     """Probe rounds that sampled fetches; a round without samples has no mean."""
     return [
@@ -512,11 +515,7 @@ def _storm_from_event(event: dict) -> dict:
 def _apply_events(row: dict, events: Events, log: str) -> None:
     """Fill the measurement fields of ``row`` from the typed event stream."""
     _invalid_rounds = invalid_probe_rounds(events)
-    rounds = [
-        event
-        for event in fetch_rounds(events)
-        if event.get("round") not in _invalid_rounds
-    ]
+    rounds = [event for event in fetch_rounds(events) if event.get("round") not in _invalid_rounds]
     if rounds:
         row["probe_rows"] = max(int(event["rows"]) for event in rounds)
         row["probe_rounds"] = len(rounds)
@@ -529,9 +528,7 @@ def _apply_events(row: dict, events: Events, log: str) -> None:
         row["scan_thumb_worst"] = max(thumb)
         row["probe_round_thumb"] = thumb
     probe_rounds = [
-        event
-        for event in events.probe_rounds or []
-        if event.get("round") not in _invalid_rounds
+        event for event in events.probe_rounds or [] if event.get("round") not in _invalid_rounds
     ]
     if probe_rounds:
         row.setdefault("probe_rows", max(int(event.get("rows", 0) or 0) for event in probe_rounds))
@@ -734,9 +731,7 @@ def _collect_raw_samples(row: dict, events) -> None:
     if getattr(events, "probe_rounds", None):
         invalid_rounds = invalid_probe_rounds(events)
         probe_rounds = [
-            event
-            for event in events.probe_rounds
-            if event.get("round") not in invalid_rounds
+            event for event in events.probe_rounds if event.get("round") not in invalid_rounds
         ]
         for access, field in (
             ("prefetch", "prefetch_ms"),

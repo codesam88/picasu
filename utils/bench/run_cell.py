@@ -77,8 +77,8 @@ CELL_METRICS_FILE = "cell-metrics.json"
 TEMP_DB_RELATIVE = Path("data") / "db" / "temp_db.redb"
 INDEX_DB_RELATIVE = Path("data") / "db" / "index_v5.redb"
 CACHE_DB_RELATIVE = Path("data") / "db" / "cache_db.redb"
-COMPRESSED_DIR_RELATIVE = Path("data") / "object" / "compressed"
-
+THUMB_DIR_RELATIVE = Path("data") / "object" / "thumb"
+PREVIEW_DIR_RELATIVE = Path("data") / "object" / "preview"
 EXIT_CONFIG = 1
 
 EXIT_LAUNCHER_NOT_READY = 10
@@ -283,17 +283,22 @@ def record_cell_metrics(cfg: config.CellConfig) -> None:
         metrics[f"{stem}_bytes"] = size
         metrics[f"{stem}_mb"] = round(size / 1e6, 1)
 
-    compressed = cfg.out / COMPRESSED_DIR_RELATIVE
-    if compressed.is_dir():
+    for relative, stem in (
+        (THUMB_DIR_RELATIVE, "thumb"),
+        (PREVIEW_DIR_RELATIVE, "preview"),
+    ):
+        directory = cfg.out / relative
+        if not directory.is_dir():
+            continue
         total = 0
-        for entry in compressed.rglob("*"):
+        for entry in directory.rglob("*"):
             if entry.is_file():
                 try:
                     total += entry.stat().st_size
                 except OSError:
                     continue
-        metrics["compressed_bytes"] = total
-        metrics["compressed_mb"] = round(total / 1e6, 1)
+        metrics[f"{stem}_bytes"] = total
+        metrics[f"{stem}_mb"] = round(total / 1e6, 1)
     try:
         (cfg.out / CELL_METRICS_FILE).write_text(json.dumps(metrics, indent=2) + "\n")
     except OSError as err:
