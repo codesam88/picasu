@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 type: meta
 priority: high
 area: meta
@@ -113,3 +113,10 @@ slugs unchanged; prior release-checklist content mapped to existing tickets
 UI-polish tracking lives in `ui-refinement.md` (the old release board's B2);
 release promises (file sync, metadata, sidecar writes) are complete per that
 board's history.
+
+## Closure (2026-12-09)
+
+The board's own deliverables (survey + ticket mapping) are complete;
+FEAT1-FEAT6 and CLEAN1-CLEAN5 are done. FEAT7 remains and self-tracks in its
+four plans (`authz-check`, `authz-props`, `flow-model-conformance`,
+`error-handling-and-activity-log`).

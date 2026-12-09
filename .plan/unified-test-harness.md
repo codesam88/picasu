@@ -272,3 +272,9 @@ to Rust makes it available to both test systems and enables perf testing.
 ## Progress
 
 _Notes appended below, newest first._
+
+- 2026-12-09: folded from `album-delta-concurrency` (now done). The concurrent
+  harness (`concurrent_op_sequences_converge`) exists but its mix covers only
+  writer-flush + dir-album moves; extend it with assign/transitor requests and
+  sweeps, and add a randomized reset-during-load fuzz (only the deterministic
+  finding-7 test exists). This is the concrete form of "What's Missing" #3.
