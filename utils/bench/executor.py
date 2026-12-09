@@ -163,7 +163,7 @@ def _issue_request(cfg, client, access: str, rows: list, timestamp) -> tuple:
             )
         elif access == "thumb":
             hash_value, token = random.choice(rows)
-            code, _body, elapsed = client.get(wl._compressed_path(hash_value), bearer=token)
+            code, _body, elapsed = client.get(wl._thumb_path(hash_value), bearer=token)
         else:
             raise wl.WorkloadError(f"unknown request foreground: {access}")
     except wl.WorkloadError:
