@@ -1,3 +1,12 @@
+> **RETRACTION (2026-12-09).** The defect described in this file is
+> **withdrawn**: a systematic re-investigation found no Apalache
+> soundness bug. Membership over fold-built sets is sound (exhaustive
+> ladder + controls); the reproduced "spurious" verdicts are fold-value
+> or model gaps, and `FoldSetOverFoldSet` exercises a non-commutative
+> fold whose arbitrary order is documented
+> (`docs/src/apalache/principles/folds.md:43-57,72-73`). Keep this file
+> for provenance only. See `UPDATE-retraction-2026-12-09.md`.
+
 # UPDATE 2026-12-05: minimal reproducer — spurious violation on fold-built set membership (H-C confirmed)
 
 The mislabeling hypothesis (H-A) is superseded. New evidence pins the

@@ -1,3 +1,12 @@
+> **RETRACTION (2026-12-09).** The defect described in this file is
+> **withdrawn**: a systematic re-investigation found no Apalache
+> soundness bug. Membership over fold-built sets is sound (exhaustive
+> ladder + controls); the reproduced "spurious" verdicts are fold-value
+> or model gaps, and `FoldSetOverFoldSet` exercises a non-commutative
+> fold whose arbitrary order is documented
+> (`docs/src/apalache/principles/folds.md:43-57,72-73`). Keep this file
+> for provenance only. See `UPDATE-retraction-2026-12-09.md`.
+
 # UPDATE 2026-12-06: formula-level evidence — the compiled formula is faithful, the violating state satisfies it
 
 The fold-skolem reproducer (UPDATE-fold-skolem-reproducer.md) is now
