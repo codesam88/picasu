@@ -1,0 +1,27 @@
+{
+  "name": "picasu-oas-to-markdown",
+  "version": "0.1.0",
+  "description": "Vendored OpenAPI 3.x to Markdown renderer (upstream: kiribako/oas-to-markdown). Used by just docs-openapi.",
+  "type": "module",
+  "bin": {
+    "oas2md": "./bin/oas2md.js"
+  },
+  "main": "./src/index.js",
+  "exports": "./src/index.js",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT",
+  "author": "kiribako",
+  "homepage": "https://github.com/kiribako/oas-to-markdown#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kiribako/oas-to-markdown.git"
+  },
+  "vendor": {
+    "upstream": "https://github.com/kiribako/oas-to-markdown",
+    "upstreamVersion": "0.1.0",
+    "upstreamLicense": "MIT",
+    "note": "Vendored copy, no git history. Deviation: JSON input only (the upstream YAML branch and its `yaml` dependency are removed); response status codes are linked to their RFC definitions in the renderer."
+  }
+}
