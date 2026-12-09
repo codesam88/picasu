@@ -379,7 +379,7 @@ mod integration_tests {
         object::{ObjectSchema, ObjectType},
     };
     use arrayvec::ArrayString;
-    use redb::{Database, ReadableDatabase, TableDefinition};
+    use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 
     const TYPED_TABLE: TableDefinition<&str, AbstractData> = TableDefinition::new("data");
 

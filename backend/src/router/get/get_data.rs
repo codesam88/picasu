@@ -11,6 +11,7 @@ use crate::storage::cache::{SnapshotReadError, TREE_SNAPSHOT};
 use crate::storage::db::{
     ASSET_BY_ID, METADATA_TABLE, TREE, open_metadata_table, open_tree_snapshot_table,
 };
+use redb::ReadableTable;
 
 use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::router::auth::GuardSnapshot;

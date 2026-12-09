@@ -10,6 +10,7 @@ use crate::router::{AppResult, GuardResult};
 use crate::storage::db::{METADATA_TABLE, TREE};
 use crate::storage::files::share_mintable_to;
 use log::info;
+use redb::ReadableTable;
 use rocket::get;
 use rocket::serde::json::Json;
 use serde::{Deserialize, Serialize};

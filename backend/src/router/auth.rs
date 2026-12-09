@@ -8,6 +8,7 @@ use crate::openapi_components::Unauthorized;
 use crate::router::{AppResult, GuardError, GuardResult};
 use chrono::Utc;
 use jsonwebtoken::{EncodingKey, Header, encode};
+use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
