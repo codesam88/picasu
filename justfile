@@ -252,6 +252,17 @@ env-var-check:
     node --test {{justfile_directory()}}/scripts/env-var-lint.test.mjs
     node {{justfile_directory()}}/scripts/env-var-lint.mjs {{justfile_directory()}}
 
+# Lint a commit message file (or HEAD when no arg)
+[group('utils')]
+commit-check file="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "{{file}}" ]; then
+        scripts/lint-commit-msg.sh "{{file}}"
+    else
+        git log -1 --pretty=%B | scripts/lint-commit-msg.sh -
+    fi
+
 # ensure all test/check rules are called from CI and global rules
 [group('utils')]
 gates-test:
@@ -362,6 +373,7 @@ setup-sccache:
 [group('deps')]
 setup-dev: install-dev setup-sccache
     git config core.hooksPath .githooks
+    git config commit.template .gitmessage
     @echo "✓ Pre-commit hook enabled — ready to develop"
 
 # Build frontend then backend (dev build)

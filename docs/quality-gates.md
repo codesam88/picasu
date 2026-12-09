@@ -43,29 +43,29 @@ graph LR
 
 | Orphan                  | Orphan                |
 | ----------------------- | --------------------- |
-| `backend-build`         | `docs-openapi`        |
-| `backend-build-release` | `docs-serve`          |
-| `backend-format`        | `format`              |
-| `bench::battery`        | `frontend-format`     |
-| `bench::clean`          | `fuzz::clean`         |
-| `bench::compare`        | `fuzz::diff`          |
-| `bench::extract`        | `fuzz::roles`         |
-| `bench::format`         | `fuzz::run`           |
-| `bench::lint`           | `gates-docs`          |
-| `bench::prepare`        | `install-dev`         |
-| `bench::run`            | `quint::doc-check`    |
-| `bench::seed-images`    | `quint::docs`         |
-| `bench::server`         | `quint::format`       |
-| `bench::status`         | `quint::fulltest`     |
-| `bench::test`           | `quint::selftest`     |
-| `branches-prune`        | `quint::test`         |
-| `build`                 | `run`                 |
-| `build-release`         | `setup-dev`           |
-| `check-tools`           | `setup-sccache`       |
-| `clean`                 | `test-release`        |
+| `backend-build`         | `docs-mdbook`         |
+| `backend-build-release` | `docs-openapi`        |
+| `backend-format`        | `docs-serve`          |
+| `bench::battery`        | `format`              |
+| `bench::clean`          | `frontend-format`     |
+| `bench::compare`        | `fuzz::clean`         |
+| `bench::extract`        | `fuzz::diff`          |
+| `bench::format`         | `fuzz::roles`         |
+| `bench::lint`           | `fuzz::run`           |
+| `bench::prepare`        | `gates-docs`          |
+| `bench::run`            | `install-dev`         |
+| `bench::seed-images`    | `quint::doc-check`    |
+| `bench::server`         | `quint::docs`         |
+| `bench::status`         | `quint::format`       |
+| `bench::test`           | `quint::fulltest`     |
+| `branches-prune`        | `quint::selftest`     |
+| `build`                 | `quint::test`         |
+| `build-release`         | `run`                 |
+| `check-tools`           | `setup-dev`           |
+| `clean`                 | `setup-sccache`       |
+| `commit-check`          | `test-release`        |
 | `distclean`             | `utils-format`        |
 | `docs-format`           | `zizmor-check-online` |
-| `docs-mdbook`           |                       |
 
 ## Rules by group
 
@@ -130,6 +130,7 @@ graph TD
 
 ```mermaid
 graph TD
+  commit-check
   dylint-check
   env-var-check
   fuzz-check
@@ -153,11 +154,12 @@ graph TD
   openapi-regen --> openapi-check
   openapi-regen --> openapi-gen
   utils-check --> zizmor-check
-  openapi-breakcheck ~~~ dylint-check & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & utils-format & utils-test & zizmor-check-online
+  openapi-breakcheck ~~~ commit-check & dylint-check & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & utils-format & utils-test & zizmor-check-online
 ```
 
 | Rule (justfile)          | Description                                                                       | CI Workflow           | Trigger             |
 | ------------------------ | --------------------------------------------------------------------------------- | --------------------- | ------------------- |
+| `commit-check`           | Lint a commit message file (or HEAD when no arg)                                  | ❌️                    | -                   |
 | `dylint-check`           | run dylint auth lints (advisory)                                                  | ci                    | PR, main            |
 | `env-var-check`          | check PICASU_* env vars match docs/config.md                                      | ci                    | PR, main            |
 | `fuzz-check`             | Deprecated: CI invokes this name; use `just fuzz check`.                          | ci, fuzz-advisory     | PR, main, scheduled |

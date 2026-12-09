@@ -1,0 +1,13 @@
+
+# project .gitmessage convention:
+#
+# type(scope): subject/summary
+#
+# type: feat (feature), fix (bug), docs, refactor, perf, test, chore, build, ci.
+#       Project-specific extras: plan, frontend, backend, bench, quint,..
+# scope: optional lowercase noun, e.g. (auth), (hooks), (deps).
+#
+# subject: imperative, start lowercase, no trailing period, max 72 chars.
+#
+# Body explains what changed and why (max 72 chars per line).
+# No detailed prose or examples. See AGENTS.md for more.
