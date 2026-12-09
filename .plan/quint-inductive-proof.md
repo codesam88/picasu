@@ -7,6 +7,16 @@ area: testing
 
 # Inductive proof of the convergence claim (clean direction)
 
+> **CORRECTION (2026-12-09): the "fold-skolem / spurious SAT" checker
+> defect is withdrawn.** A systematic re-investigation (apalache fork
+> `.plan/apafoldset-membership.md`) found no Apalache soundness bug:
+> membership over fold-built sets is sound; the reproduced verdicts are
+> fold-value/model gaps or documented non-commutative-fold behaviour
+> (`docs/src/apalache/principles/folds.md:43-57`); the F1 "spurious SAT"
+> was an invariant-semantics mis-read. The Round2b/Round3/Round4 greens
+> on the current map-built entry stand. See
+> `utils/quint/inductive/tools/findings.md` for the full correction.
+
 Forked 2026-12-01 from `quint/inductive-proof` @ `050f0d29` (squashed
 exploration record; that branch adds only its pointer commits on top
 and is not touched further). This plan is the current working spec.

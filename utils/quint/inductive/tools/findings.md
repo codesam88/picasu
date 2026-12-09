@@ -1,3 +1,45 @@
+# CORRECTION (2026-12-09): the "spurious SAT / fold-skolem" defect is WITHDRAWN
+
+The entries below that describe a checker soundness defect (the
+"fold-skolem" spurious violations, the F1 "spurious SAT", fork issue #2)
+are **withdrawn**. A systematic re-investigation found no Apalache
+soundness bug; every reproduced verdict is consistent with its own spec.
+Keep the historical entries for provenance, but do not act on them.
+
+Evidence (all reproducible; details in the apalache fork worktree
+`.plan/apafoldset-membership.md`):
+
+- **Membership over fold-built record sets is sound.** An exhaustive
+  ladder (shallow fold -> 3-level nest -> campaign-sized 4860-shape
+  domain; fold-free and negative controls) never produced a satisfying
+  state reported violated, even with the bloated symbolic `has` present
+  (up to 64 SmtExprElemPtr members for a 7-element set).
+- **The campaign verdicts were fold-VALUE / model gaps, not membership.**
+  - The `fold-narrow` reproducer's album fold drops its accumulator
+    (`Set(true,false).fold(accS,(accB,hs) => ...)`), so the built domain
+    has one itemSize; the verdict matches the spec as written.
+  - The pinned pre-widening entry accumulates correctly; its violation is
+    genuine (album itemCount = -1, predates the F2 clamp).
+  - The corrected F4-widened/identity-fixed/accumulating scratch gives a
+    genuine violation: album itemSize = 7 outside 0..6 (a true 4-member
+    aggregate). The B5 widening to 0..2*(PATHS+1) fixes exactly this.
+- **`FoldSetOverFoldSet` is documented behaviour.** Its operator ignores
+  its accumulator, so it is a non-commutative fold;
+  `docs/src/apalache/principles/folds.md:43-57,72-73` states the
+  iteration order is arbitrary and the result unique only for
+  associative+commutative operators.
+- **The F1 probe "spurious SAT" was an invariant-semantics mis-read.**
+  Re-run on the fork build: the counterexample has `f1PreShape = FALSE`
+  (album present, one media record per path), so `--invariant f1PreShape`
+  violated is CORRECT. The probe comment's "negation trick" was applied
+  with the un-negated predicate.
+
+What remains genuine (model/tooling, NOT Apalache soundness): the F2
+floor clamp, F3 delta-source, F5 trash gate, the album itemSize universe
+bound (B5's 0..2*(PATHS+1)), and the reduced-instance `ForceModify("p4"/
+"p5")` simulator hazard. The Round2b/Round3/Round4 inductive greens on
+the current (map-built) entry stand.
+
 # Post-clamp witness findings (F2 floor closed; F3 ceiling gap) — committed record
 
 The lane logs live under `$HOME/.cache/apalache-lane` (durable) and
