@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 type: feature
 priority: medium
 area: backend
@@ -14,36 +14,56 @@ pattern — a per-tool module with a harmonized verb set — that the rest of th
 repo does not follow yet, and the generated-artifact and CI wiring grew
 gate-by-gate without a policy.
 
-Current state (2026-11-15, verified):
+Current state (2026-12-09, verified):
 
-- Recipe structure: root justfile carries ~70 flat recipes. Only `bench` and
-  `quint` are submodules (`mod`). The utils crates (`snapfab`,
-  `paste`/paste-shim, `openapi-sanity`) are wired through flat
-  `utils-format`/`utils-check`/`utils-test` enumerations — every new utils
-  crate edits three lists (and the quint restructure had to touch all three).
+- Recipe structure: root justfile carries ~65 recipes. Three submodules:
+  `bench`, `quint`, `fuzz` (`mod` at justfile:146,153,158). The utils crates
+  (`snapfab`, `paste`/paste-shim, `openapi-sanity`; `quint-annotate` ships as
+  package `quint`) are wired through flat `utils-format`/`utils-check`/
+  `utils-test` enumerations — every new utils crate edits three lists.
 - Verb taxonomy: backend/frontend/docs use `format`/`check`/`test`; utils
   crates have no lint/format split (clippy+fmt in one `utils-check`); the
-  quint module already harmonizes
-  `lint`/`format`/`check`/`test`/`fulltest`/`selftest`/`docs`.
-- Generated artifacts, each committed with its own staleness check and manual
-  regen command: `backend/openapi.json` (openapi-json-match),
-  `docs/quality-gates.md` (gates-check/gates-docs),
-  `docs/eventual-consistency.md` (doc-check/docs), `docs/auth-matrix.md` +
-  `backend/auth-matrix.json` (auth-matrix-check),
-  `utils/quint/pipeline/traceability.json` (specs-check staleness message).
-  The traceability staleness gate was the most frequently hit friction of the
-  2026-11-13..15 arc (four+ interruptions).
+  quint module harmonizes `lint`/`format`/`check`/`test`/`fulltest`/
+  `selftest`/`docs`/`doc-check`; the fuzz module has `check`/`matrix`/
+  `roles`/`run`/`diff`/`clean`.
+- Generated artifacts, all committed: `backend/openapi.json`,
+  `backend/auth-matrix.json`, `docs/auth-matrix.md`,
+  `docs/openapi-reference.md`, `docs/quality-gates.md`,
+  `docs/eventual-consistency.md`, `utils/quint/pipeline/traceability.json`.
+  Drift is caught by CI's `openapi-regen` + `docs-regen` + `git diff
+  --exit-code`; there is no per-artifact named gate (`openapi-json-match`,
+  `gates-check`, `auth-matrix-check` do not exist — the recipes are
+  `openapi-routes-match` and `gates-test`). `traceability.json` is checked
+  locally by `specs-check` (in `quint::check`), not by CI.
 - precommit: on main = full `check` + `test`; on branches = targeted checks
-  per changed path (backend/utils/quint/docs/frontend branches), with no
-  generated-artifact auto-regen anywhere.
-- CI: PR lanes run backend-check/utils-check/openapi-check/env-var-check/
-  gates-check, fuzz-check, frontend/docs checks, dylint-check (advisory). No
-  quint model runs, no fulltest deep lane, no fuzz-matrix in CI — model proofs
-  and fuzzing are local-only today.
+  per changed path. Both regenerate on the existing path gate; generated files
+  are reported for a separate commit, not staged (see Settled policy).
+- CI: PR lanes run backend-check/utils-check/openapi-regen/env-var-check/
+  gates-test, fuzz-check, fuzz-matrix, frontend/docs checks, and a
+  zero-tolerance dylint job. No quint model runs in CI.
 - Checker-layer RoI items from the 2026-11-15 review fold in here: shared
   `.qnt` declaration parser (operations-check mirrors specs-check), schema
-  id-enum de-churn (hand enums in catalog.schema.json required an edit per new
-  G/REQ id three times), coverage matrix as a generated report.
+  id-enum de-churn, coverage matrix as a generated report.
+
+## Settled policy (2026-12-09)
+
+Generated artifacts stay committed. `main` is kept current by the CI
+regen+diff gate; precommit regenerates and reports drift but never fails on
+it, and never stages generated files, so the wiring and its generated output
+are committed separately.
+
+- Generated set for this work: `backend/openapi.json`,
+  `backend/auth-matrix.json`, `docs/auth-matrix.md`,
+  `docs/openapi-reference.md`, `docs/quality-gates.md`.
+- Precommit runs the existing `openapi-regen`/`docs-regen` on the existing
+  path gate (now also on main), stages everything except the generated set,
+  and prints any generated file still dirty, with the separate-commit hint.
+  Exit 0; regen/tool errors still fail.
+- CI keeps `openapi-regen` + `docs-regen` + `git diff --exit-code` as the only
+  failing gate.
+- Quint-owned artifacts (`docs/eventual-consistency.md`,
+  `utils/quint/pipeline/traceability.json`) are out of scope here; a separate
+  branch owns them.
 
 ## Goal
 
@@ -81,13 +101,15 @@ One recipe taxonomy, applied uniformly:
 1. Survey: full recipe/caller inventory (quality-gates.mjs output),
    generated-artifact list with owners, CI lane map (PR vs main vs nightly),
    precommit branch coverage.
-2. Design: module pattern spec for utils tools, verb taxonomy, generated-
-   artifact policy (commit-vs-generate per artifact), gate/CI lane map.
-   Sign-off on: gen auto-regen at precommit vs PR; proof/fuzz lanes.
+2. Design: module pattern spec for utils tools, verb taxonomy, gate/CI lane
+   map. Generated-artifact policy is settled (see Settled policy). Sign-off
+   on: proof/fuzz lanes.
 3. Implement module justfiles for the utils tools; root aggregates compose
    modules; remove the flat enumerations.
-4. Generated-artifact policy pass: precommit/PR auto-regen where decided;
-   staleness gates replaced or kept deliberately (with rationale).
+4. [done 2026-12-09] Generated-artifact policy: precommit regenerates on main
+   and branches, stages everything except the generated set, and reports dirty
+   generated files without failing; CI regen+diff is the only failing gate.
+   See Settled policy.
 5. Checker-layer items: shared .qnt declaration parser, schema enum de-churn,
    coverage matrix as generated report.
 6. CI: move PR lanes to `check` + targeted tests; add nightly lane (fulltest,
@@ -99,15 +121,15 @@ One recipe taxonomy, applied uniformly:
 
 - `gen` vs `generate` as the verb name (quint module currently has
   `docs`/`doc-check` — rename to `gen`/`gen-check` for uniformity?).
-- Is `traceability.json` still worth committing once auto-regen exists, or
-  does it become check-time-only state?
 - Does the nightly proof lane run `quint verify` (model checking) on a
   schedule, or only fulltest sampling? (Verify is exhaustive and slow; the
   current models are sampled-only by policy.)
-- Does fuzzing move into a submodule justfile or remain script-driven under
-  utils/schemathesis?
 - dylint-check: advisory CI-only today — keep, or fold into a lint lane behind
   a toolchain check?
+
+Resolved: fuzzing is already a `mod` submodule (`utils/fuzz`); the
+`utils/schemathesis` path in older notes is stale. `traceability.json` is
+owned by the separate quint branch and is out of scope here.
 
 Reference: utils/quint/justfile (the module pattern), utils/bench/justfile,
 .plan/quint-annotation-crate.md (gate layering), AGENTS.md (workflow).
