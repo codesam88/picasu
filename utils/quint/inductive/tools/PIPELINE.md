@@ -166,7 +166,7 @@ re-run against a live fixture since the split.
 ## Decoding a counterexample
 
 ```sh
-python3 tools/decode-itf.py <trace.itf.json> <CONJUNCT-NAME>
+python3 tools/decode-itf.py <trace.itf.json> <CONJUNCT-NAME> [--itemsize=LO..HI]
 ```
 
 Evaluates every Round-2 conjunct for states 0 and 1, prints a HOLDS /
@@ -177,6 +177,15 @@ both ITF spellings: `mod::sub::name` (traces produced by `quint verify`)
 and `mod_sub_name` (traces from a direct `apalache check` on the compiled
 TLA+). A row reads `ERROR` when a variable is missing or a check raises —
 treat ERROR as "not decoded", never as a hold.
+
+The album `itemSize` domain cannot be recovered from a trace. The decoder
+defaults to the current model's closure `0..(PATHS+1)*max(SMALL)` and
+prints the domain in force above the table; pass `--itemsize=LO..HI` for
+a trace produced by any other spec (pre-widening, fold-built,
+narrow-universe). A silent default is what produced the retracted
+"spurious violation" readings (2026-12-09): a trace from a spec whose
+album fold dropped its accumulator was decoded against the corrected
+range and read as satisfied.
 
 ## Self-test
 

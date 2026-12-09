@@ -6,7 +6,7 @@ Round-2 invariant by name for state 0 and state 1, and prints a
 per-conjunct HOLDS/VIOLATED table.
 
 Usage:
-    decode-itf.py <trace.itf.json> <CONJUNCT-NAME>
+    decode-itf.py <trace.itf.json> <CONJUNCT-NAME> [--itemsize=LO..HI]
 
 <CONJUNCT-NAME> names the rung's target conjunct (a single conjunct or a
 group such as Domains / KeyCoherent / Round2). The full table is always
@@ -17,6 +17,12 @@ total-map encoding, with the metadata table split into the album slot
 (`albumPayload`) and the media slots (`mediaPayload`). Constants are read from
 that file and from inductive-core.qnt where practical; a hard-coded fallback
 carries a comment citing the source.
+
+The album `itemSize` domain is NOT recoverable from a trace. It defaults to the
+current model's closure `0..(PATHS+1)*max(SMALL)`; a trace produced by any
+other spec (pre-widening, fold-built, narrow-universe) MUST pass
+`--itemsize=LO..HI`, or the Domains rows are evaluated against the wrong
+domain. The domain in force is printed above the table.
 
 Exit status: 0 on a clean decode, 2 on usage/load error.
 """
@@ -92,18 +98,25 @@ def _load_constants():
 PATHS, HASHES, SMALL, G, ROOTS, ABSENT, IDS = _load_constants()
 
 
-def _itemsize_values():
-    """Reproduce inductive-proof.qnt ITEMSIZE_VALUES: 0..(PATHS.size()+1)*2.
+def _itemsize_values(paths, small):
+    """The current model's album itemSize closure: 0..(PATHS+1)*max(SMALL).
 
-    The album can hold up to PATHS.size()+1 members (media ids 1..PATHS+1),
-    each fileSize in SMALL (0..2), so the aggregate itemSize ranges over
-    0..2*(PATHS.size()+1). The earlier 0..2*PATHS form under-bounded it and
-    made Round2b non-inductive (B5 rung, 2026-12-06).
+    The album can hold up to PATHS+1 members (media ids 1..PATHS+1), each
+    fileSize in SMALL, so the aggregate itemSize ranges over
+    0..(PATHS+1)*max(SMALL). This is a DEFAULT for traces from the current
+    model only: the decoder cannot see the spec that produced a trace, so
+    `--itemsize` must be passed for any other spec. The earlier fixed
+    0..2*(PATHS+1) form under-bounded it and made Round2b non-inductive
+    (B5 rung, 2026-12-06); a hard-coded range that silently outlived the
+    spec it was copied from produced the retracted "spurious violation"
+    readings (2026-12-09).
     """
-    return set(range(0, (len(PATHS) + 1) * 2 + 1))
+    return set(range(0, (len(paths) + 1) * max(small) + 1))
 
 
-ITEMSIZE_VALUES = _itemsize_values()
+PATHS, HASHES, SMALL, G, ROOTS, ABSENT, IDS = _load_constants()
+ITEMSIZE_VALUES = _itemsize_values(PATHS, SMALL)
+ITEMSIZE_EXPLICIT = False
 
 
 def is_int(v):
@@ -630,6 +643,10 @@ def print_table(trace_path, states, target_rows):
     print("ITF trace: %s" % trace_path)
     print("states decoded: %d" % len([s for s in states[:2] if s is not None]))
     print("vc column: VERIFIED source-order map (see PIPELINE.md Step 0)")
+    where = ("as supplied via --itemsize" if ITEMSIZE_EXPLICIT
+             else "DEFAULT for the current model; pass --itemsize=LO..HI if the "
+                  "trace was produced by a different spec")
+    print("album itemSize domain: %s  [%s]" % (sorted(ITEMSIZE_VALUES), where))
     print()
     print("%-3s %-52s %-10s %-10s %-7s %s" % (
         "vc", "conjunct", "state0", "state1", "target", "detail"))
@@ -658,8 +675,30 @@ def print_table(trace_path, states, target_rows):
 
 
 def main(argv):
+    global ITEMSIZE_VALUES, ITEMSIZE_EXPLICIT
+    positional = []
+    for arg in argv[1:]:
+        if arg.startswith("--itemsize="):
+            spec = arg.split("=", 1)[1]
+            m = re.fullmatch(r"(-?\d+)\.\.(-?\d+)", spec)
+            if not m:
+                print("decode-itf: bad --itemsize %r (want LO..HI)" % spec,
+                      file=sys.stderr)
+                return 2
+            lo, hi = int(m.group(1)), int(m.group(2))
+            if lo > hi:
+                print("decode-itf: bad --itemsize %r (LO > HI)" % spec,
+                      file=sys.stderr)
+                return 2
+            ITEMSIZE_VALUES = set(range(lo, hi + 1))
+            ITEMSIZE_EXPLICIT = True
+        else:
+            positional.append(arg)
+    argv = [argv[0]] + positional
+
     if len(argv) != 3:
-        print("usage: decode-itf.py <trace.itf.json> <CONJUNCT-NAME>", file=sys.stderr)
+        print("usage: decode-itf.py <trace.itf.json> <CONJUNCT-NAME> "
+              "[--itemsize=LO..HI]", file=sys.stderr)
         print("known conjuncts:\n  " + "\n  ".join(ROW_ORDER), file=sys.stderr)
         print("groups: " + ", ".join(sorted(TARGET_ALIASES)), file=sys.stderr)
         return 2

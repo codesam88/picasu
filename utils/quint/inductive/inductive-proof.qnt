@@ -18,8 +18,8 @@ module inductive_proof {
   // rejects a range whose bound is a fold expression.
   // Closure of adding SMALL, PATHS.size() times, from {0}: {0 .. 2*PATHS.size()}
   // (SMALL = 0..2). Written as the range, not the fold: Apalache's inductive
-  // rewriter needs the value domain expandable, and a fold-built set compiles
-  // to ApaFoldSet, whose membership the checker decides unsoundly (fork #2).
+  // rewriter needs the value domain expandable, and the map-built form
+  // compiles to an expandable UNION of comprehensions.
   pure val ITEMSIZE_VALUES: Set[int] =
     0.to((PATHS.size() + 1) * 2)
 

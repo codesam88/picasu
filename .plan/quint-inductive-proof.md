@@ -176,8 +176,8 @@ copied here).
 | F1                     | allocator escape: pre-shape reachable (discriminator-confirmed)                                                                                                                                                                                                                                                                                                                                                                        | **RESOLVED** — SCOPE-17' guard `555a59ba`: allocation refused at the boundary; state(19) HOLDs post-guard (2026-12-05), the F1 witness no longer reproduces | closure proven; none                                                                                                                                                                                |
 | F4                     | universe bounds lag the guarded model: IdBudget ≤ 4 while 5 in-domain records are reachable via legal steps (ghost re-index into the spare slot); album itemCount ≤ 3 while 4 members are legal. Fixed: IdBudget ≤ 5, album itemCount 0..PATHS+1 (typecheck clean). BUT the widened album universe (+25% METARECORDS) makes state(0) t200-299 infeasible at 40 GB at 100/50/25 transitions (three OOMs, 2026-12-05)                    | **OPEN — resource-blocked**                                                                                                                                 | Option B: factor the album branch into structured conjuncts (itemCount ≤ member count, itemSize ≤ Σ member sizes) as Round-2 ladder work; hand-evidence for the t200-299 album cells in the interim |
 | puzzle                 | violation verdicts under invariantFilter fire on states that satisfy the labeled conjunct — 5 instances now, all decomposing as: real break of a DIFFERENT conjunct (mp-domain/IdBudget), reported under the state(20) label                                                                                                                                                                                                           | **RESOLVED as H-A (2026-12-04)**: the filtered check misaligns check/label on multi-break states — the id-5 escape is REAL, its reports were mislabeled     | fork issue #2 update with the discriminator trace; label-reliability caveat for all filtered violation verdicts                                                                                     |
-| puzzle-2               | mp-domain violations with fully in-universe decoded states — CONFIRMED as solver-level constraint loss (H-C) on fold-built set membership: the state(0) post-F5 rung violated with a state1 one step after init whose every mp row is inside the narrow METARECORDS (field-wise verified) and DOMAIN exactly 0..4; the printed InvariantViolation formula carries skolem constants (ic_/isz_) for the fold-built set's element witness | **CONFIRMED H-C** — cleanest reproducer: minimal spec, narrow universe, one-step state, hand-checkable 5-row state                                          | fork issue #2 update with this trace + .tla printout; suspected defect site: Keramelizer/rewriter skolemization of fold-constructed set membership                                                  |
-| **defect-gate status** | the fold-skolem defect (fork issue #2) gates _trusted violation labels_ only — NOT the ladder: holds are banked, decode-first attributes violations, analytic evidence covers multi-break states. The fix is picked up when a cell genuinely needs a trusted label                                                                                                                                                                     | issue #2 + reproducer; fix-stream item                                                                                                                      |
+| puzzle-2               | mp-domain violations with fully in-universe decoded states — read at the time as solver-level constraint loss (H-C) on fold-built set membership: the state(0) post-F5 rung violated with a state1 one step after init whose every mp row is inside the narrow METARECORDS (field-wise verified) and DOMAIN exactly 0..4; the printed InvariantViolation formula carries skolem constants (ic_/isz_) for the fold-built set's element witness | **WITHDRAWN (2026-12-09)** — no Apalache soundness bug; the narrow scratch's album fold drops its accumulator, so its verdict is genuine (banner above; `tools/findings.md`)                                          | none                                                  |
+| **defect-gate status** | **WITHDRAWN (2026-12-09)** — there is no fold-skolem defect (banner above). Nothing was ever gated on it: holds are banked and decode-first attributes violations.                                                                                                                                                                     | none                                                                                                                                                                                                                                                                                    |
 
 Review rule (2026-12-03): findings F3+F1 are reviewed together with
 the post-clamp verdict inventory before any model change — the
@@ -280,9 +280,11 @@ GoalPresenceAbsent) are each inductive over all four transition batches
 (state(0), t0-99/t100-199/t200-299/t300-365); `Round4 implies
 CompletionInvariant` HOLDs (`--init initI --step Skip`, folded-invariant
 shape); the saturated-comparison witness passes. Model corrections F2/F3/
-F4/F5, SCOPE-17', B4 (kind-split maps) and B5 (fold-free value domains +
-corrected album itemSize universe) are in; the fold-skolem checker defect
-(fork issue #2) is bypassed by B5's ApaFoldSet-free encoding. Caveats:
+F4/F5, SCOPE-17', B4 (kind-split maps) and B5 (map-built value domains +
+the corrected album itemSize universe `0..2*(PATHS+1)`) are in. The earlier
+"fold-skolem / spurious SAT" checker defect is WITHDRAWN (banner above;
+`tools/findings.md`): no Apalache soundness bug was found, and B5 is not a
+checker workaround — its content is the corrected itemSize universe. Caveats:
 coverage rests on the codified bounded-search/filter methodology (now
 machine-grounded: the 366-transition map and its batch partition are in
 `tools/transition-map.tsv`, validated against the rung logs), and the
@@ -313,51 +315,47 @@ merged.qnt's UploadIndexed album delta wholesale, destroying the F3
 else-branch (unrowed new member adds it.len). Restored to the 3-way
 form; differential 2000/2000 identical.
 
-B4 payoff rung (state(0) initiation, t200-299): produces a verdict in
+B4 payoff rung (state(0) initiation, t200-299): produced a verdict in
 ~8 min. Attribution caveat: the same cell/config also produced a
 violation pre-split (2026-12-05T19:54, head e4de0d65), so B4 is NOT
 established as what made this cell feasible; the earlier OOMs were at
-head 555a59ba. The verdict is a spurious VIOLATION: the counterexample
-state satisfies every Round2b conjunct (decoded field-wise; the one
-earlier flag was a decode-itf hardcode missing the F4 widening, fixed).
-The fold-skolem defect fires on the split encoding too — the split
-changes key domains and the media membership domain (125->55 shapes),
-but ALBUM_METARECORDS is the same fold (~71 shapes, essentially
-unchanged) and the violation is on the album domain, so fold-set-size
-independence is NOT established; only that map/key-domain splitting is
-not a workaround (see fork issue #2 UPDATE-formula-evidence.md).
-Remaining trigger: the membership test against a fold-built (ApaFoldSet)
-value domain under the inductive check.
+head 555a59ba. It was read at the time as a spurious violation; that
+reading is **withdrawn (2026-12-09)** — see the banner below.
 
-Formula-level gate PASSED (2026-12-06): the split encoding's exact
-checked VC-0 was extracted from `04_OutInlinePass.tla`
-(`witnesses/w-b4-split-vc0-fragment.tla`) and hand-evaluated on the
-counterexample state (`witnesses/w-b4-split-vc0.itf.json`) — faithful
-(ic 0..4, isz {0..6}) and satisfied. So the split encoding is faithful
-and the defect is confirmed for both encodings.
+> **WITHDRAWN (2026-12-09):** the "spurious violation" reading above is
+> withdrawn. The album fold in the narrow split scratch drops its
+> accumulator, so its built album domain carries a single `itemSize`
+> (evaluating `spec/fold-narrow-inductive-proof.qnt` gives
+> `ALBUM_METARECORDS` itemSizes = {3}); the counterexample's album row was
+> outside it, so the verdict is genuine. The "field-wise satisfied" result
+> came from `decode-itf.py`'s hard-coded domain, and the formula fragment
+> (`w-b4-split-vc0-fragment.tla`: accumulating, ic 0..3) does not match
+> the run's own `InvariantViolation` printout (non-accumulating, ic 0..4).
+> See `tools/findings.md` and the apalache fork retraction.
 
 ### B5 landed (2026-12-06, commit 7ec44c3d)
 
 The seven finite value-domain sets were rebuilt with `.map`/`.flatten`
-over ranges instead of `.fold` (a fold-built set compiles to
-`ApaFoldSet`, the defect's trigger; the map-built form compiles to an
-expandable UNION of comprehensions). Sets element-wise equal (3780/54/
+over ranges instead of `.fold`. (The original rationale — that a
+fold-built set's `ApaFoldSet` membership was decided unsoundly — is
+**withdrawn**; see the banner at the top. The map-built form is kept as
+the cleaner encoding: it compiles to an expandable UNION of
+comprehensions instead of `ApaFoldSet`.) Sets element-wise equal (3780/54/
 55/7/600; equality test + negative control). Products are chains of
 single-step defs — the parser rejects ~6 nested `.map(lambda =>)`.
 
-B5 EXPOSED A GENUINE NON-INDUCTIVENESS the fold-skolem defect had been
-masking: the album itemSize universe was `0..2*PATHS`, but the album can
-hold up to `PATHS+1` members (media ids 1..PATHS+1; duplicate-path
-uploads are backend-faithful), each `fileSize <= 2`, so itemSize reaches
-`2*(PATHS+1) = 8`. Corrected ITEMSIZE_VALUES to `0..2*(PATHS+1)` and
-decode-itf's range. Rung state(0)/t200-299 now HOLDs (initiation,
-consecution, implication; ~55 min; was a genuine counterexample before
-the fix). Witness: `witnesses/w-b5-genuine-isz8.itf.json`.
+B5 EXPOSED A GENUINE NON-INDUCTIVENESS: the album itemSize universe was
+`0..2*PATHS`, but the album can hold up to `PATHS+1` members (media ids
+1..PATHS+1; duplicate-path uploads are backend-faithful), each
+`fileSize <= 2`, so itemSize reaches `2*(PATHS+1) = 8`. Corrected
+ITEMSIZE_VALUES to `0..2*(PATHS+1)` and decode-itf's range. Rung
+state(0)/t200-299 now HOLDs (initiation, consecution, implication; ~55
+min; was a genuine counterexample before the fix). Witness:
+`witnesses/w-b5-genuine-isz8.itf.json`.
 
-Significance: the checker defect was not merely noise — its spurious
-verdicts pre-empted the search and hid a real invariant gap. B5 is the
-encoding-level workaround (no `ApaFoldSet` in checked formulas); the
-fork fix-stream remains the proper remedy.
+Significance: the itemSize universe gap is a genuine model finding, and
+B5 is its fix (plus the cleaner map-built encoding). There is no checker
+defect to work around and no fork fix-stream.
 
 Standing rules: `checker.timeout-smt` stays 0; Z3 thread reduction
 is one bounded experiment if an affordable rung OOMs;
