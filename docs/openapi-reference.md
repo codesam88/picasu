@@ -4249,11 +4249,11 @@ Type: string — enum: `"skip"`, `"rename"`
 
 ### PrefetchReturn
 
-| Property           | Type                                       | Required | Description |     |
-| ------------------ | ------------------------------------------ | -------- | ----------- | --- |
-| `prefetch`         | [Prefetch](#prefetch)                      | yes      |             |     |
-| `resolvedShareOpt` | one of: [ResolvedShare](#resolvedshare) \\ | null     | no          |     |
-| `token`            | string                                     | yes      |             |     |
+| Property           | Type                                            | Required | Description |
+| ------------------ | ----------------------------------------------- | -------- | ----------- |
+| `prefetch`         | [Prefetch](#prefetch)                           | yes      |             |
+| `resolvedShareOpt` | one of: [ResolvedShare](#resolvedshare) \| null | no       |             |
+| `token`            | string                                          | yes      |             |
 
 ### RegisterRequest
 
@@ -4374,11 +4374,11 @@ The identity half of a self profile: read-only attributes owned by the
 
 Anonymous enrollment state for boot routing.
 
-| Property         | Type                                   | Required | Description |     |
-| ---------------- | -------------------------------------- | -------- | ----------- | --- |
-| `captcha`        | one of: [CaptchaInfo](#captchainfo) \\ | null     | no          |     |
-| `enrolled`       | boolean                                | yes      |             |     |
-| `enrollmentOpen` | boolean                                | yes      |             |     |
+| Property         | Type                                        | Required | Description |
+| ---------------- | ------------------------------------------- | -------- | ----------- |
+| `captcha`        | one of: [CaptchaInfo](#captchainfo) \| null | no       |             |
+| `enrolled`       | boolean                                     | yes      |             |
+| `enrollmentOpen` | boolean                                     | yes      |             |
 
 ### SetAlbumCover
 
@@ -4525,7 +4525,7 @@ Type: string — enum: `"read"`
 
 What a user share covers. `Album` carries the stable dir-album id, never a
 
-Type: one of: object \| object
+Type: one of: object | object
 
 ### UserSummary
 

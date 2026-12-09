@@ -18,7 +18,8 @@ export function fileSlug(method, pathStr) {
   const cleaned = String(pathStr)
     .replace(/[{}]/g, "")
     .replace(/[^a-zA-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-+/, "")
+    .replace(/-+$/, "")
     .toLowerCase();
   return `${method.toLowerCase()}${cleaned ? "-" + cleaned : "-root"}`;
 }
@@ -28,6 +29,7 @@ export function tableCell(value) {
   if (value === undefined || value === null) return "";
   return String(value)
     .replace(/\r?\n+/g, " ")
+    .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
     .trim();
 }
@@ -152,7 +154,7 @@ export function schemaTypeLabel(doc, schema, { link = true, depth = 0 } = {}) {
         .slice(0, 4)
         .map((s) => schemaTypeLabel(doc, s, { link, depth: depth + 1 }));
       const more = schema[key].length > 4 ? " …" : "";
-      return `${label}: ${parts.join(" \\| ")}${more}`;
+      return `${label}: ${parts.join(" | ")}${more}`;
     }
   }
 
