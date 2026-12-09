@@ -62,7 +62,7 @@ The goal is an exact, auditable mapping between:
        ▼                             ▼
 ┌───────────────────────┐   ┌────────────────────────┐
 │ backend/openapi.json  │   │ docs/openapi-reference │
-│ (checked-in spec)     │   │ (widdershins markdown) │
+│ (checked-in spec)     │   │ (oas-to-markdown)     │
 └──────────┬────────────┘   └────────────────────────┘
            │
            ▼
@@ -130,8 +130,10 @@ The goal is an exact, auditable mapping between:
    probes, pretty-printed with sorted keys.
 
 4. **`just docs-openapi`** — converts the committed `openapi.json` into
-   `docs/openapi-reference.md` with `widdershins` (no spec generation, no
-   network). It is invoked by `just openapi-regen` and `just docs-regen`.
+   `docs/openapi-reference.md` with `oas-to-markdown` (the `oas2md` CLI; no
+   spec generation, no network); the renderer links each response status code
+   to its RFC definition. It is invoked by `just openapi-regen` and
+   `just docs-regen`.
 
 5. **`just openapi-check`** — the API contract gate (see [The contract
    gate](#the-contract-gate)). It is part of `just check` and is invoked by
@@ -586,10 +588,10 @@ refactor that empties a check fails a named test instead of quietly passing:
   stay silent. Each fixture is pulled in with `include_str!`, so a deleted
   fixture breaks the build instead of skipping its test.
 
-The markdown reference is now vendored and drift-checked: `widdershins`
-4.0.1 is a frontend devDependency (pinned in `frontend/package.json` and
-`frontend/package-lock.json`), and `docs-openapi` runs through `npx
---no-install`, so generation needs no network. `docs-openapi` is part of
+The markdown reference is vendored and drift-checked: `oas-to-markdown` (the
+`oas2md` CLI) is a frontend devDependency (pinned in `frontend/package.json`
+and `frontend/package-lock.json`), and `docs-openapi` runs the locally
+installed binary, so generation needs no network. `docs-openapi` is part of
 `just openapi-regen` and `just docs-regen`, and the pre-commit helper
 regenerates `docs/openapi-reference.md` with the other regenerated outputs.
 CI's `git diff --exit-code` gate therefore covers the reference doc like every
@@ -617,7 +619,7 @@ likewise uncaught. Both were diagnostics, never failures.
 | [`backend/src/openapi.rs`](../backend/src/openapi.rs)                  | `#[utoipauto]`      | The `#[utoipauto(paths = ...)]` configuration and the `ApiDoc` struct                      |
 | `backend/openapi.json`                                                 | `ApiDoc::openapi()` | Public OpenAPI 3.1 spec (committed, drift-checked)                                         |
 | `.spectral.yaml`                                                       | Spectral            | Document-lint ruleset: stock `spectral:oas` plus baseline overrides                        |
-| `docs/openapi-reference.md`                                            | widdershins         | Human-readable API reference                                                               |
+| `docs/openapi-reference.md`                                            | oas-to-markdown     | Human-readable API reference                                                               |
 | [`backend/src/openapi_public.rs`](../../backend/src/openapi_public.rs) | —                   | Public-spec filter and the backend-owned exclusion policy                                  |
 | [`backend/src/openapi_parity.rs`](../../backend/src/openapi_parity.rs) | —                   | The `--check-openapi` route-set gate and its asymmetric rule                               |
 | [`backend/src/spec_path.rs`](../../backend/src/spec_path.rs)           | —                   | The Rocket-to-`OpenAPI` path translation, in one place                                     |
