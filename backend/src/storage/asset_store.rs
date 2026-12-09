@@ -5,6 +5,7 @@ use crate::model::asset::AssetKind;
 use crate::model::asset::AssetRecord;
 use crate::storage::asset_path::{AssetLocation, AssetRoot};
 use crate::storage::db::{ASSET_BY_ID, ASSET_BY_PATH, DUPE_INDEX, TREE};
+use redb::ReadableTable;
 
 // ── Asset by path ────────────────────────────────────────────────────────────
 

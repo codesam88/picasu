@@ -5,6 +5,7 @@ use crate::model::response::DataBaseTimestampReturn;
 use crate::storage::cache::MyCow;
 use anyhow::{Context, Result};
 use arrayvec::ArrayString;
+use redb::ReadableTable;
 
 pub fn index_to_asset_id(tree_snapshot: &MyCow, index: usize) -> Result<ArrayString<64>> {
     // `len()` is fallible (redb read failure propagates as an error rather

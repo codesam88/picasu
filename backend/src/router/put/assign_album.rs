@@ -9,6 +9,7 @@ use crate::router::auth::GuardUser;
 use crate::router::{AppResult, GuardResult};
 
 use arrayvec::ArrayString;
+use redb::ReadableTable;
 use rocket::serde::{Deserialize, Serialize, json::Json};
 use std::fs;
 use std::path::Path;

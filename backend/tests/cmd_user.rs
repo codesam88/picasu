@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use redb::ReadableDatabase as _;
+use redb::ReadableTable;
 
 /// `picasu-cmd` binary under test. Cargo exposes the absolute path to
 /// integration tests under the verbatim target name (verified: dashes are

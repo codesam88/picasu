@@ -1,4 +1,5 @@
 // src/router/delete/mod.rs
+use redb::ReadableTable;
 use rocket::Route;
 
 pub fn generate_delete_routes() -> Vec<Route> {

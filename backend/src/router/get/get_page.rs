@@ -2,6 +2,7 @@ use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::model::metadata_record::MetadataRecord;
 use crate::router::AppResult;
 use crate::storage::db::{METADATA_TABLE, TREE};
+use redb::ReadableTable;
 #[cfg(not(feature = "embed-frontend"))]
 use rocket::fs::NamedFile;
 use rocket::http::Status;
