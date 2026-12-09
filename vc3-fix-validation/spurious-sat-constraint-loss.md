@@ -1,3 +1,10 @@
+> **RETRACTED (2026-12-09).** The constraint-loss / spurious-SAT claim in
+> this file is withdrawn: a systematic re-investigation found no Apalache
+> soundness bug. Every reproduced verdict is a fold-value or model gap
+> (the fold-built album domain carries a single `itemSize`), and
+> `FoldSetOverFoldSet` exercises a documented arbitrary-order fold. See
+> `UPDATE-retraction-2026-12-09.md`; kept for provenance only.
+
 # Spurious `state invariant N violated` verdicts with satisfying counterexamples (constraint-loss pattern)
 
 **UPDATE 2026-12-05:** superseded twice — first by the mislabeling finding
