@@ -12,7 +12,7 @@ Systematic review of every FS/API function against the two derivative tiers
 path, pin ordering (sidecar → derivatives → DB), crash-heal behavior, and spec
 coverage (REQ/OP). Update `pipeline/operations.json` last, once all settled.
 
-Related minor item: `.plan/video-thumbnail-persistence.md` (backlog/low) —
+Related minor item: `.plan/video-thumbnail-timestamp-api.md` (backlog) —
 custom video poster frame is not FS-primary; proposal is sidecar timestamp.
 
 ## Step 1: inventory (done, from code audit — all preliminary, unconfirmed)
@@ -21,7 +21,7 @@ custom video poster frame is not FS-primary; proposal is sidecar timestamp.
   flush. Healable via reindex-from-sidecar (preliminary).
 - Regenerate (`PUT /put/regenerate-thumbnail-with-frame`, no OP): both tiers
   from uploaded blob, no sidecar anchor, no heal by reindex (frame not
-  stored). See video-thumbnail-persistence.md (preliminary).
+  stored). See video-thumbnail-timestamp-api.md (preliminary).
 - Delete (`OP-3`): FS (original + sidecar + all derivatives, dupe-guarded) →
   single-txn row remove. Healable-ish; dupe-guard races across concurrent
   deletes → orphan leak (preliminary).
@@ -54,7 +54,7 @@ custom video poster frame is not FS-primary; proposal is sidecar timestamp.
 3. (OPEN) No resubmit path for stuck `pending` video rows (transcode
    failed/crashed). Confirm whether scan/backstop covers it.
 4. (PRELIM) Regenerate endpoint semantics (see
-   video-thumbnail-persistence.md). Decide: document retry-heal vs
+   video-thumbnail-timestamp-api.md). Decide: document retry-heal vs
    sidecar-anchored redesign.
 5. (PRELIM) Album-tree move relies on tree-rename atomicity, no per-file
    verification; partial rename → ghost window until rescan. Confirm FS

@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: done
 type: chore
 priority: low
 area: repo
@@ -53,3 +53,9 @@ gitignore + rotation policy for a problem nextest already solves.
 
 - Changing what the suites assert; log rotation/retention policy beyond a
   gitignored directory.
+
+## Closure (2026-12-09)
+
+Done: `frontend/playwright.config.ts` carries `json` and `html` reporters
+writing under `TEST_DIR` (`.testruns/`, gitignored), so a failing or timed-out
+run leaves its evidence behind.

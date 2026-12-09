@@ -1,5 +1,5 @@
 ---
-status: idea
+status: done
 type: feature
 priority: medium
 area: frontend
@@ -36,3 +36,11 @@ scale).
 3. Specs and docs (scope: Playwright `admin-user-management` scenario,
    `docs/auth.md`, openapi regen if status codes change). Leaves out: email or
    token flows.
+
+## Closure (2026-12-09)
+
+Superseded by `user-admin-panel` (done) and `settings-api-v2` (done), which
+delivered the panel and settled the role-change rules. The one novel proposal
+here — refuse self-demotion outright — was decided against: adminship transfer
+is allowed (self-demotion with another admin present), pinned by
+`users_admin.rs::self_demotion_with_other_admin_present_is_200`.
