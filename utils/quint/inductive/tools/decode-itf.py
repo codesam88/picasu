@@ -7,6 +7,7 @@ per-conjunct HOLDS/VIOLATED table.
 
 Usage:
     decode-itf.py <trace.itf.json> <CONJUNCT-NAME> [--itemsize=LO..HI]
+                  [--model=<entry.qnt> [--core=<core.qnt>]]
 
 <CONJUNCT-NAME> names the rung's target conjunct (a single conjunct or a
 group such as Domains / KeyCoherent / Round2). The full table is always
@@ -34,6 +35,24 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODEL = HERE.parent / "inductive-proof.qnt"
 CORE = HERE.parent / "inductive-core.qnt"
+
+
+def _pick_arg(argv, flag):
+    """Return the value of `--flag=VALUE` in argv, or None."""
+    for a in argv:
+        if a.startswith(flag + "="):
+            return a.split("=", 1)[1]
+    return None
+
+
+# The trace's spec is not recoverable from the trace; pin it explicitly when
+# decoding a run from another instance (e.g. a PATHS=4 generalisation run).
+_model_arg = _pick_arg(sys.argv, "--model")
+_core_arg = _pick_arg(sys.argv, "--core")
+if _model_arg:
+    MODEL = Path(_model_arg)
+if _core_arg:
+    CORE = Path(_core_arg)
 
 # ---------------------------------------------------------------------------
 # Narrow-universe constants, read from the model where practical.
@@ -692,6 +711,8 @@ def main(argv):
                 return 2
             ITEMSIZE_VALUES = set(range(lo, hi + 1))
             ITEMSIZE_EXPLICIT = True
+        elif arg.startswith("--model=") or arg.startswith("--core="):
+            pass  # consumed at import time
         else:
             positional.append(arg)
     argv = [argv[0]] + positional

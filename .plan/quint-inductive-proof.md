@@ -137,6 +137,16 @@ If B passes, A is safe to write ("validated at 3 and 4, and the conjuncts are
 local, so…"). Take C if the caveat should be removed rather than justified;
 D only if G1 must be a machine-checked general theorem.
 
+**B result (2026-12-09).** Round4 re-run at PATHS=4 (tracked entry
+`inductive-proof-p4.qnt`, one-line change; still 366 transitions, same branch
+structure): the album-mutating slice `237:252` HOLDs (13 picked), the
+allocator transition `144` HOLDs, and the full `0:99` batch HOLDs (78
+picked). The full album-heavy `200:299` batch exceeded 3 h at 40 GB (client
+timeout) — infeasible, not a failure. So both size-sensitive spots (the album
+aggregate and the allocator) and the environment batch are size-robust; the
+album-heavy batch is a cost limit. Rungs in `tools/runs.tsv`
+(`p4-round4-vc0-*`).
+
 **Independent follow-ups** (not gated on that decision):
 
 - A2 — ASS-7: the backstop's cadence and user-enabling are untested.

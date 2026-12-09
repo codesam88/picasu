@@ -224,3 +224,25 @@ Java array limit at the 40 GB envelope); the patch writes only the `.tla`.
 A direct CLI run also needs `-Xss64m` (Snowcat stack-overflows on the
 366-deep disjunction at the default stack); the lane server runs it on a
 ZIO thread and does not need this.
+
+## Second-instance check of Round4 (2026-12-09)
+
+Direction B from the plan: re-run the proof invariant at a second instance to
+test size-robustness. Entry `inductive-proof-p4.qnt` (PATHS = p1..p4; a
+one-line change from the reduced entry, which typechecks unchanged at 4).
+Still 366 transitions (the branch structure is fixed p1..p5), so the batch
+ranges carry over.
+
+| rung | batch | verdict | picked |
+| --- | --- | --- | --- |
+| `p4-round4-vc0-t0-9` | 0:9 (smoke) | HOLD | 8 |
+| `p4-round4-vc0-t237-252` | album-mutating slice | HOLD | 13 |
+| `p4-round4-vc0-t144-144` | allocator (`WorkerApplySuccess`) | HOLD | 1 |
+| `p4-round4-vc0-t0-99` | full batch | HOLD | 78 |
+| `p4-round4-vc0-t200-299` | full album-heavy batch | ERROR (client timeout, >3 h at 40 GB) | — |
+
+The two size-sensitive spots — the album aggregate (the only global state) and
+the allocator — hold at PATHS=4, and the environment batch holds. The
+album-heavy batch is a cost limit, not a failure. Ledger rows
+`p4-round4-vc0-*`; the decoder takes `--model=inductive-proof-p4.qnt` for
+these traces (its `itemSize` domain is then `0..10`).
