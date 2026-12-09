@@ -53,7 +53,7 @@ Environment contract (on top of the launcher's):
   WARMUP          post-scan warmup runs per access (default 1)
   RUNS_DURING     per-round measured runs per access during a scan (default 3)
   SCAN_REPEATS    scan repetitions per cell (default 3)
-  FETCHES         random compressed fetches per during-scan round (default 10)
+  FETCHES         random thumb-tier fetches per during-scan round (default 10)
   PROBE_LIMIT     max probe-list rows (default: IMAGES)
   PROBE_PAGE      get-data rows per request when paging the snapshot
                   (default 1000): the probe-list build pages until
@@ -267,8 +267,8 @@ def _body_json(body: bytes):
         return None
 
 
-def _compressed_path(hash_value: str) -> str:
-    return f"/object/compressed/{hash_value[:2]}/{hash_value}.jpg"
+def _thumb_path(hash_value: str) -> str:
+    return f"/object/thumb/{hash_value[:2]}/{hash_value}.jpg"
 
 
 # --- image set ---------------------------------------------------------------
@@ -540,7 +540,7 @@ def random_fetch_round(
     state: str,
     lines: list,
 ) -> list:
-    """Time the thumbnail (compressed) GETs for one probe round.
+    """Time the thumbnail (thumb tier) GETs for one probe round.
 
     Returns the per-request elapsed times in seconds so the caller can
     fold them into the round's probe_round event.
@@ -552,7 +552,7 @@ def random_fetch_round(
     for line in picks:
         hash_value, token = line.split("\t", 1)
         try:
-            _code, _body, elapsed = client.get(_compressed_path(hash_value), bearer=token)
+            _code, _body, elapsed = client.get(_thumb_path(hash_value), bearer=token)
         except WorkloadError:
             elapsed = 0.0
         times.append(float(elapsed))
@@ -1275,11 +1275,11 @@ def warmup_scan(
         hash_value, row_token = row, None
     use_token = row_token or token
     if timestamp is not None and use_token is not None and hash_value:
-        endpoints.append("compressed")
+        endpoints.append("thumb")
         try:
-            client.get(_compressed_path(hash_value), bearer=use_token)
+            client.get(_thumb_path(hash_value), bearer=use_token)
         except Exception as err:  # noqa: BLE001 - warmup must not kill the scan
-            failures.append(f"compressed: {err}")
+            failures.append(f"thumb: {err}")
 
     if timestamp is not None and token is not None:
         endpoints.append("scroll")

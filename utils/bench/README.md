@@ -442,7 +442,7 @@ WORKLOAD=idle-storm-thumb-16n just bench run cell --out /tmp/c-r4
 
 `scan-storm-*` runs N clients on one access until the scan terminal state,
 with `min(STORM_CLIENTS × STORM_OPS, 256)` as a minimum; `read` is a prefetch
-POST, `thumb` a compressed-thumbnail GET, `edit` an edit-rating PUT on a
+POST, `thumb` a thumb-tier thumbnail GET, `edit` an edit-rating PUT on a
 distinct asset. The reported statistics pool the per-op `storm_sample` events.
 The cell fails if the storm covers less than `STORM_MIN_COVERAGE_PCT` of the
 scan wall or falls short of the minimum op count. Coverage is computed from

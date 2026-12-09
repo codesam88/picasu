@@ -716,7 +716,7 @@ class WarmupScanTest(unittest.TestCase):
         )
         self.assertTrue(result["valid"])
         self.assertIn("prefetch", result["endpoints"])
-        self.assertIn("compressed", result["endpoints"])
+        self.assertIn("thumb", result["endpoints"])
         self.assertIn("scroll", result["endpoints"])
         self.assertEqual(self.scroll_calls["n"], 1)
         import extract_bench as eb
@@ -774,7 +774,7 @@ class WarmupScanTest(unittest.TestCase):
         result = self.workload.warmup_scan(cfg, self._client(), self.out, 1, rows)
         self.assertTrue(result["valid"])
         self.assertEqual(calls["n"], 0)
-        self.assertIn("compressed", result["endpoints"])
+        self.assertIn("thumb", result["endpoints"])
 
     def test_warmup_updates_caller_cache(self):
         (self.out / "status-last.json").write_text(
