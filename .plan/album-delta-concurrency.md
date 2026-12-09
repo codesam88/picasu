@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 type: bug
 priority: high
 area: backend
@@ -211,3 +211,13 @@ cheapest first:
    worth it if the coverage tooling (`utils/quint/coverage`) can map the new
    model's properties to gate tests without new machinery; otherwise stay with
    1+2.
+
+## Closure (2026-12-09)
+
+The deadlock/race fixes (A/1/7), the runtime lock-order checker, and the
+concurrent harness are landed, and the remaining review findings are resolved
+or mitigated in the tree (delete read-txn scope, writer ops pure-redb, the
+`InteractiveAlbum` ack, the album-existence check before the member write).
+The leftover test-harness work moved to `unified-test-harness.md` (concurrent
+mix, reset fuzz) and the CI-cost item to `build-test-performance.md`; the
+quint resource-hold model stays on the quint feature branch.

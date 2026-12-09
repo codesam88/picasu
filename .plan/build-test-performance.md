@@ -310,3 +310,7 @@ metadata in-process and never spawns it.
   release-mode job's own split); candidate 8 is partly addressed (the worker
   count follows nproc, the poll interval shrank); candidate 9 (Biome) is
   assessed above and not adopted for CI time.
+- 2026-12-09: folded from `album-delta-concurrency` (now done): keep the new
+  concurrency proptests in the standard suite at default cases and add a
+  nightly lane with raised `PROPTEST_CASES`; deadlock tests need bounded
+  waits, not long timeouts, so they stay cheap when green.
