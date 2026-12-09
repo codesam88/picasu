@@ -274,7 +274,7 @@ pub async fn compressed_file(
 #[utoipa::path(
         tag = "serving",
         params(
-            ("file_path" = PathBuf, Path, description = "Path of the original below imagePath; the last segment is <id>.<ext>"),
+            ("file_path" = PathBuf, Path, description = "Path of the original below imagePath; the last segment is `<id>.<ext>`"),
         ),
         security(("album_id" = [], "share_id" = []), ("cookie_jwt" = []), ("bearer_token" = [])),
         extensions(("x-picasu-auth" = json!({

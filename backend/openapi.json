@@ -3862,7 +3862,7 @@
         "operationId": "imported_file",
         "parameters": [
           {
-            "description": "Path of the original below imagePath; the last segment is <id>.<ext>",
+            "description": "Path of the original below imagePath; the last segment is `<id>.<ext>`",
             "in": "path",
             "name": "file_path",
             "required": true,
