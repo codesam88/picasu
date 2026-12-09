@@ -124,7 +124,7 @@ exhibited at 3.
 | direction | what it buys | cost / risk |
 | --- | --- | --- |
 | **B. second instance** — re-run Round4 at PATHS=4 (canonical 5 likely infeasible) | direct evidence the induction is size-robust; exercises the album aggregate (the only global state) at a larger member count | ~half a day of solver time, if a feasible instance exists |
-| **A. small-model argument** — formalise SCOPE-2's `why_safe`: every conjunct quantifies over 1–2 paths and every action names ≤2, so a violation projects onto ≤3 | turns the reduced instance into a principled reduction instead of a caveat | ~2–5 days' writing; must handle the count-dependent album conjuncts explicitly |
+| **A. small-model argument** — formalise SCOPE-2's `why_safe`: every conjunct quantifies over 1–2 paths and every action names ≤2, so a violation projects onto ≤3 | turns the reduced instance into a principled reduction instead of a caveat | drafted: `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` (role completeness + per-path locality + self-maintaining counts; the count-dependence limit is stated) |
 | **C. set-of-records re-encoding** — replace the total maps with `Set[Record]` + field-wise domains (the intake pattern); removes the enumerated value domains | eliminates the caveat rather than justifying it | the parked plan's option A (~3–5 weeks); probe lookup-by-path under the assignment analysis first |
 | **D. deductive proof** (Dafny/Why3/TLAPS/Isabelle) of `Inv(s) /\ s->t => Inv(t)` | a general, unbounded result | weeks–months; a full re-encoding |
 | **E. assume–guarantee** (parked plan B) | verified local claims for sweep / crash / intake | days per component; not G1 by itself |
@@ -146,6 +146,12 @@ timeout) — infeasible, not a failure. So both size-sensitive spots (the album
 aggregate and the allocator) and the environment batch are size-robust; the
 album-heavy batch is a cost limit. Rungs in `tools/runs.tsv`
 (`p4-round4-vc0-*`).
+
+**A drafted (2026-12-09):** `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` —
+role completeness at 3 paths, per-path locality of the conjuncts, and the
+count/sum conjuncts as self-maintaining; it states the limit (the counts are
+instance-dependent, which is why B carries the weight) and that a
+machine-checked general claim still needs C or D.
 
 **Independent follow-ups** (not gated on that decision):
 
