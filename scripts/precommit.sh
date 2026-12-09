@@ -64,7 +64,7 @@ if echo "$staged" | grep -qE "$regen_paths"; then
         [[ -n "$line" ]] || continue
         f="${line:3}"
         case "$f" in *" -> "*) f="${f##* -> }" ;; esac
-        if in_scope_md "$f"; then
+        if in_scope_md "$f" && [ -e "$f" ]; then
             git add -- "$f"
         fi
     done < <(git status --porcelain)
