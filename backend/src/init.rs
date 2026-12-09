@@ -323,7 +323,8 @@ pub fn initialize() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::{self, FileTimes};
+    use filetime::{FileTime, set_file_mtime};
+    use std::fs;
     use std::time::{Duration, SystemTime};
     use tempfile::TempDir;
 
@@ -359,7 +360,7 @@ mod tests {
         let old = dir.path().join(&name);
         fs::write(&old, b"x").expect("write");
         let past = SystemTime::now() - Duration::from_hours(2);
-        fs::set_times(&old, FileTimes::new().set_modified(past)).expect("set mtime");
+        set_file_mtime(&old, FileTime::from_system_time(past)).expect("set mtime");
         let n = sweep_temp_files(&[dir.path().to_path_buf()]);
         assert_eq!(n, 1);
         assert!(!old.exists());
