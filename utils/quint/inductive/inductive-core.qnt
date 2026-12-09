@@ -40,10 +40,12 @@ module pipeline_merged {
   // (generations: PATHS -> 0..GEN_LIMIT). The bound lives in the core so
   // satSucc is total; the proof entry's `G` must hold the same value (the
   // audit pins the two).
+  // @scope SCOPE-18
   pure val GEN_LIMIT = 7
 
   // Epoch-token successor: monotone and saturating at GEN_LIMIT, so a bump
   // never leaves the finite generation domain.
+  // @scope SCOPE-18
   pure def satSucc(g: int): int = if (g < GEN_LIMIT) g + 1 else g
 
   type FileState = {

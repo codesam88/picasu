@@ -962,6 +962,7 @@ module pipeline_merged {
   // ---------- Intake submits ----------
 
   // @assumes ASS-6
+  // @scope SCOPE-18
   action SubmitScan(p: str): bool = all {
     p.in(PATHS),
     files.get(p).present,
@@ -1854,6 +1855,7 @@ module pipeline_merged {
 
   // @operation OP-4
   // @scope SCOPE-10
+  // @scope SCOPE-18
   // MoveLeaseAcquire maps to assign_album.rs move window opening lease_paths(source, dest).
   action MoveLeaseAcquire(p: str, q: str): bool = all {
     p.in(PATHS),

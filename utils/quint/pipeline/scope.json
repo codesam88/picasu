@@ -16,7 +16,7 @@
    "title": "Finite bounds",
    "bound": "Five paths, three content hashes, three small mtime/len values (PATHS, HASHES, SMALL in utils/quint/pipeline/merged.qnt).",
    "why_safe": "The properties checked (identity match, no lost intake, no permanent staleness) are per-path and pairwise; bounds are sized to exhibit every guard outcome (match, mismatch, superseded, stale, missing) and to hold one two-asset subtree move plus a second sweep root.",
-   "lifting": "Bound-escalation runs at larger sizes (not yet modeled).",
+   "lifting": "Bound-escalation runs at larger sizes (not yet modeled). The inductive convergence proof tightens this bound to PATHS = 3, HASHES = 0..1, SMALL = 0..2 (utils/quint/inductive/inductive-proof.qnt); that instance is the proof's, distinct from entry-reduced (SMALL 0..1) and entry-reduced-paths (HASHES 0..2).",
    "provisional": false
   },
   {
@@ -113,6 +113,13 @@
    "bound": "Asset ids are unobservable handles, modelled in three forms: the backend's generate_random_hash (~2^64 space, never exhausts), the pipeline model's unbounded nextAssetId counter, and the core's finite total map over IDS = 0..PATHS.size()+1 (4 slots at the reduced instance; Apalache's total-map encoding requires setOfMaps over constant finite key sets). The finite form's allocation reads the smallest absent slot and is guarded on a free slot existing, so the overflow value (nextFreeId = PATHS.size()+2) is never written.",
    "why_safe": "Ids are unobservable handles: the backend uses generate_random_hash (~2^64 space, never exhausts), the pipeline model an unbounded counter, the core a finite scan. The differential compares paths, not id values, and whitelists id-value differences (SCOPE-17 quotient notes in differential.py). Ghost records (stale path claims without a row) accumulate in the backend exactly as in the model \u2014 retract_overwritten_mapping bails on record.path != path (asset_store.rs:637) and the sweep iterates ASSET_BY_PATH only (album_index.rs:585), so rowless ghosts are invisible to cleanup in BOTH. The one non-faithful class is domain exhaustion: no backend analog exists (hash space cannot be exhausted), which is why allocation is guarded rather than modeled. Ghost accumulation is backend-faithful and stays unmodeled-exhaustion-free only because the guard prevents the finite domain from filling.",
    "lifting": "Canonical-bounds re-runs lift PATHS; the guard scales (nextFreeId <= PATHS.size()+1). If the backend ever gains a bounded id space, this scope must be revisited."
+  },
+  {
+   "id": "SCOPE-18",
+   "title": "Generation-token saturation (representation bound)",
+   "bound": "Generation tokens are unbounded in the backend (tasks/path_epoch.rs GENERATIONS is a u64 counter) and in the pipeline model (merged.qnt's generations map); the core caps them at GEN_LIMIT = 7 with a saturating successor (satSucc), because Apalache's total-map encoding requires a finite domain. The cap lives in the core; the proof entry's G must hold the same value (the audit pins the two).",
+   "why_safe": "Saturation aliases tokens: past GEN_LIMIT logical bumps the token stays at GEN_LIMIT, so an item submitted after the cap carries the same token as an earlier item and the intake Set collapses them (saturatedComparisonWitness: eight submits leave seven items). The aliasing is benign because the worker compares by equality (it.generation == generations.get(it.path)): a saturated item reads fresh and is applied as extra work that the backstop re-derives, never a fresh item reading older.",
+   "lifting": "Canonical-bounds re-runs lift GEN_LIMIT with the instance; if the backend ever bounds generations (u64 exhaustion is not a practical concern), this scope must be revisited."
   }
  ]
 }

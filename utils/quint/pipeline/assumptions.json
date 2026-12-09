@@ -34,8 +34,8 @@
       "id": "ASS-6",
       "title": "quiescence (safety invariants asserted at settled state)",
       "owner": "n/a (methodology)",
-      "status": "open",
-      "status_note": "Safety invariants are asserted at settled states; scheduling fairness is delegated to ASS-7."
+      "status": "partial",
+      "status_note": "Operating premise rather than an implementable obligation: the claim is asserted at settled states, and whether quiescence is reached is a fairness question delegated to ASS-7. The trigger mechanisms exist and are gate-tested (REQ-6, REQ-14); the cadence and the user-enabling step are not, and the safety model cannot show fairness."
     },
     {
       "id": "ASS-7",

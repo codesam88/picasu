@@ -23,7 +23,7 @@ the modeled-scope line comes from `utils/quint/pipeline/scope.json`.
 - Proof: 70 scenario runs in merged.qnt; `just quint test` executes the entries and the runs they import; simulator traces are advisory.
 - Goals: 2 committed, 1 queued, 1 dropped.
 - Requirements: 15 verified, 2 open (REQ-1, REQ-8).
-- Assumptions: 3 held, 1 unverified, 1 open, 1 partial.
+- Assumptions: 3 held, 1 unverified, 2 partial.
 - Events: 21 established, 2 proposed.
 - Current modeled scope: Five paths in two roots, three content hashes, and small mtime/len values; intake lanes are collapsed onto one set; each worker step is atomic; direct API writes that bypass the intake (ApiRemove, ApiMove, ApiAssignDirMove, AppSidecarEdit, RotateImage, ExternalRenameDir) are synchronous, while ApiUpload stores the file and fire-and-forget enqueues intake; crashes occur between completed durable writes, the request phase is crash-free, and the drain admits one budgeted fault per attempt that reboots into the request phase; directory paths are flat fixed pairs. Not modeled: watcher delivery, general liveness, partial durable writes, and hierarchical directory paths. Sweep is split into enumerate + per-candidate re-check/apply, with batches accumulating across roots; move lease window is visible.
 
@@ -103,11 +103,11 @@ Owner: hash stage plus snapshotMatches.
 
 Status note: Imposed and tested; finite model bounds allow collisions the real hash function must not produce.
 
-### ASS-6: quiescence (safety invariants asserted at settled state) (status: open)
+### ASS-6: quiescence (safety invariants asserted at settled state) (status: partial)
 
 Owner: n/a (methodology).
 
-Status note: Safety invariants are asserted at settled states; scheduling fairness is delegated to ASS-7.
+Status note: Operating premise rather than an implementable obligation: the claim is asserted at settled states, and whether quiescence is reached is a fairness question delegated to ASS-7. The trigger mechanisms exist and are gate-tested (REQ-6, REQ-14); the cadence and the user-enabling step are not, and the safety model cannot show fairness.
 
 ### ASS-7: user enables backstop scans at regular intervals (status: partial)
 
@@ -135,7 +135,7 @@ Bound: Five paths, three content hashes, three small mtime/len values (PATHS, HA
 
 Why safe: The properties checked (identity match, no lost intake, no permanent staleness) are per-path and pairwise; bounds are sized to exhibit every guard outcome (match, mismatch, superseded, stale, missing) and to hold one two-asset subtree move plus a second sweep root.
 
-Lifting: Bound-escalation runs at larger sizes (not yet modeled).
+Lifting: Bound-escalation runs at larger sizes (not yet modeled). The inductive convergence proof tightens this bound to PATHS = 3, HASHES = 0..1, SMALL = 0..2 (utils/quint/inductive/inductive-proof.qnt); that instance is the proof's, distinct from entry-reduced (SMALL 0..1) and entry-reduced-paths (HASHES 0..2).
 
 ### SCOPE-3: Collapsed intake lanes
 
@@ -246,6 +246,14 @@ Bound: Asset ids are unobservable handles, modelled in three forms: the backend'
 Why safe: Ids are unobservable handles: the backend uses generate_random_hash (~2^64 space, never exhausts), the pipeline model an unbounded counter, the core a finite scan. The differential compares paths, not id values, and whitelists id-value differences (SCOPE-17 quotient notes in differential.py). Ghost records (stale path claims without a row) accumulate in the backend exactly as in the model — retract_overwritten_mapping bails on record.path != path (asset_store.rs:637) and the sweep iterates ASSET_BY_PATH only (album_index.rs:585), so rowless ghosts are invisible to cleanup in BOTH. The one non-faithful class is domain exhaustion: no backend analog exists (hash space cannot be exhausted), which is why allocation is guarded rather than modeled. Ghost accumulation is backend-faithful and stays unmodeled-exhaustion-free only because the guard prevents the finite domain from filling.
 
 Lifting: Canonical-bounds re-runs lift PATHS; the guard scales (nextFreeId <= PATHS.size()+1). If the backend ever gains a bounded id space, this scope must be revisited.
+
+### SCOPE-18: Generation-token saturation (representation bound)
+
+Bound: Generation tokens are unbounded in the backend (tasks/path_epoch.rs GENERATIONS is a u64 counter) and in the pipeline model (merged.qnt's generations map); the core caps them at GEN_LIMIT = 7 with a saturating successor (satSucc), because Apalache's total-map encoding requires a finite domain. The cap lives in the core; the proof entry's G must hold the same value (the audit pins the two).
+
+Why safe: Saturation aliases tokens: past GEN_LIMIT logical bumps the token stays at GEN_LIMIT, so an item submitted after the cap carries the same token as an earlier item and the intake Set collapses them (saturatedComparisonWitness: eight submits leave seven items). The aliasing is benign because the worker compares by equality (it.generation == generations.get(it.path)): a saturated item reads fresh and is applied as extra work that the backstop re-derives, never a fresh item reading older.
+
+Lifting: Canonical-bounds re-runs lift GEN_LIMIT with the instance; if the backend ever bounds generations (u64 exhaustion is not a practical concern), this scope must be revisited.
 
 ## Requirements
 

@@ -412,6 +412,15 @@
         "merged.qnt:UploadIndexed",
         "merged.qnt:WorkerApplySuccess"
       ]
+    },
+    {
+      "id": "SCOPE-18",
+      "kind": "SCOPE",
+      "title": "Generation-token saturation (representation bound)",
+      "refs": [
+        "merged.qnt:MoveLeaseAcquire",
+        "merged.qnt:SubmitScan"
+      ]
     }
   ]
 }

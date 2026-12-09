@@ -64,9 +64,10 @@ with the budgeted fault (`faults < 1`, reboot to phase 0), phase-2
 tracked `CompleteScan` per root. The proof is a **safety invariant**,
 not a liveness proof; no fairness premise is asserted.
 
-Assumptions: ASS-3 (held), ASS-6 (open, no gate test), ASS-7
+Assumptions (the model's full `@assumes` set): ASS-1 (held), ASS-3 (held),
+ASS-4 (unverified), ASS-5 (held), ASS-6 (open, no gate test), ASS-7
 (partial); SCOPE-2, SCOPE-6, SCOPE-13, SCOPE-17 (smallest-free-id
-quotient), SCOPE-18 (generation-token soundness). Reconcile with
+quotient), SCOPE-18 (generation-token saturation). Reconcile with
 `assumptions.json` when quoting (A5).
 
 Non-claims: liveness/fairness; G2 bounded convergence; atomicity; the
@@ -201,6 +202,11 @@ Dated track record (kept; witness traces committed in
   post (clamp working). `w-postclamp-*.itf.json`.
 
 ## 7. Forward protocol (ordered; each step gates the next)
+
+> Superseded: the reduced-instance proof is complete (see CURRENT
+> POSITION). Steps 1–4 are retained as the historical protocol; the F4
+> "resource-blocked" row and the §5/§6 resource notes describe the
+> pre-completion state.
 
 Step 0 — mapping. DONE (two independent proofs: inlined-dump order +
 4/4 fixture mirrors; table in `tools/PIPELINE.md`). The transition-map
