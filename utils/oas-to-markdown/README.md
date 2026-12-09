@@ -1,12 +1,9 @@
 # oas-to-markdown
 
-> **Vendored copy.** This directory is a vendored copy of
+> **Vendored copy** of
 > [kiribako/oas-to-markdown](https://github.com/kiribako/oas-to-markdown)
-> v0.1.0 (MIT), used by `just docs-openapi`. It is a plain copy — no git
-> history and no GitHub fork. Deviation from upstream: **JSON input only**
-> (the YAML branch and its `yaml` dependency are removed), and response status
-> codes are linked to their RFC definitions in the renderer. See `LICENSE` for
-> the upstream terms.
+> v0.1.0 (MIT); local changes are listed in [CHANGELOG.md](CHANGELOG.md).
+> Upstream terms are in [LICENSE](LICENSE).
 
 > Turn OpenAPI 3.0/3.1 specs into clean Markdown docs — and `llms.txt` for AI
 > agents. A maintained alternative to widdershins.
