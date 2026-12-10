@@ -180,7 +180,7 @@ fn watcher_disabled_and_album_index_targeting() {
         );
     }
 
-    AppConfig::init().expect("test config init must succeed");
+    AppConfig::init(picasu::CliOverrides::default()).expect("test config init must succeed");
 
     // The first admin is enrolled through the bootstrap window (empty
     // store + flag); production defaults to closed.

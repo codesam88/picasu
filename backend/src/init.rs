@@ -1,4 +1,4 @@
-use crate::model::config::AppConfig;
+use crate::model::config::{AppConfig, CliOverrides};
 use crate::storage::files::get_data_path;
 use env_logger::{Builder, Env, WriteStyle};
 use log::kv::Key;
@@ -306,9 +306,9 @@ pub fn initialize_file() {
 /// # Errors
 /// Returns an error when the configuration is unusable (degenerate
 /// login-throttle schedules); the caller must refuse to start.
-pub fn initialize() -> anyhow::Result<()> {
+pub fn initialize(overrides: CliOverrides) -> anyhow::Result<()> {
     // Config must be initialized first to ensure 'config.toml' exists for subsequent subsystems.
-    AppConfig::init()?;
+    AppConfig::init(overrides)?;
 
     // Ensure storage folders exist before trying to download FFmpeg into them
     initialize_folder();

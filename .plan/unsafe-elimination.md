@@ -36,10 +36,11 @@ has safe equivalents: `process::test_kill_process`, `process::kill_process`,
        features `process` + `thread`; remove the `#[allow(unsafe_code)]`
        attributes; drop the direct `libc` dependency. Verify
        `just backend-check` and the affected backend tests.
-2. [ ] `set_var` removal: thread CLI overrides through `run` → `initialize` →
+2. [x] `set_var` removal: thread CLI overrides through `run` → `initialize` →
        `AppConfig::init` → `apply_env_overrides_with`; use the flag for
        observer stats; preserve flag > env > config precedence; cover with
-       tests.
+       tests. (`backend/tests/*.rs` still carry their own `set_var` calls —
+       separate follow-up.)
 3. [ ] deny parity: add `#![deny(unsafe_code)]` to `main.rs` and the bins;
        verify no unsafe remains outside the dylint entry points.
 4. [ ] Final validation: `just backend-check` + `just backend-test` green;
