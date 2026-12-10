@@ -239,7 +239,7 @@ ranges carry over.
 | `p4-round4-vc0-t237-252` | album-mutating slice | HOLD | 13 |
 | `p4-round4-vc0-t144-144` | allocator (`WorkerApplySuccess`) | HOLD | 1 |
 | `p4-round4-vc0-t0-99` | full batch | HOLD | 78 |
-| `p4-round4-vc0-t200-299` | full album-heavy batch | ERROR (client timeout, >3 h at 40 GB) | — |
+| `p4-round4-vc0-t200-299` | full album-heavy batch | HOLD (73 picked, ~2.8 h at 40 GB; an earlier attempt's client timeout was ~3 min short) | — |
 
 The two size-sensitive spots — the album aggregate (the only global state) and
 the allocator — hold at PATHS=4, and the environment batch holds. The
