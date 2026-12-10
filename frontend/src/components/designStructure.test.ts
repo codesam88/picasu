@@ -22,7 +22,7 @@ function templateOf(file: string): string {
 
 function scriptOf(file: string): string {
   const src = readFileSync(file, 'utf8')
-  const m = /<script[^>]*>([\s\S]*)<\/script>/.exec(src)
+  const m = /<script\b[^>]*>([\s\S]*)<\/script\b[^>]*>/gi.exec(src)
   return m?.[1] ?? ''
 }
 
