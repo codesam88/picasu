@@ -127,7 +127,7 @@ pub(crate) fn rate_limits_disabled() -> bool {
         2 => return false,
         _ => {}
     }
-    rate_limits_disabled_from(std::env::var(RATE_LIMITS_ENV_VAR).ok().as_deref())
+    rate_limits_disabled_from(crate::env_override::lookup(RATE_LIMITS_ENV_VAR).as_deref())
 }
 
 /// Pure mapping behind [`rate_limits_disabled`]: unit-testable without
@@ -1417,7 +1417,7 @@ mod tests {
         // Timing threshold only holds at production effort: under the
         // test-only iteration default/override the round is deliberately
         // cheap, so only correctness is asserted there.
-        if std::env::var("PICASU_WEAK_PWHASH").ok().as_deref() != Some("1") {
+        if crate::env_override::lookup("PICASU_WEAK_PWHASH").as_deref() != Some("1") {
             assert!(
                 start.elapsed().as_millis() > 50,
                 "dummy verify must cost an argon2 round"

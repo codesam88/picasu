@@ -69,8 +69,7 @@ pub fn resolve_user_store(
 /// `PICASU_DATA_HOME` variable and the server's `config.toml`.
 #[must_use]
 pub fn locate_user_store(explicit: Option<&Path>) -> Option<UserStoreLocation> {
-    let env_data_home = std::env::var("PICASU_DATA_HOME")
-        .ok()
+    let env_data_home = crate::env_override::lookup("PICASU_DATA_HOME")
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);

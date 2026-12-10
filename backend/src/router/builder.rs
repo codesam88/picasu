@@ -53,12 +53,12 @@ pub fn build_rocket() -> rocket::Rocket<rocket::Build> {
 /// Build Rocket instance with injected configuration.
 #[must_use]
 pub fn build_rocket_with_config(mut app_config: AppConfig) -> rocket::Rocket<rocket::Build> {
-    if let Ok(port_str) = std::env::var("PICASU_PORT")
+    if let Some(port_str) = crate::env_override::lookup("PICASU_PORT")
         && let Ok(port) = port_str.parse::<u16>()
     {
         app_config.port = port;
     }
-    if let Ok(addr) = std::env::var("PICASU_ADDRESS") {
+    if let Some(addr) = crate::env_override::lookup("PICASU_ADDRESS") {
         app_config.address = addr;
     }
 

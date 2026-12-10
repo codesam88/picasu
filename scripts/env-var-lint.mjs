@@ -11,7 +11,9 @@
 //   3. `env_var: Some("...")` config-field entries — the override table
 //      fed to apply_env_overrides_with, which calls env::var per name;
 //   4. resolve_root / resolve_root_path("...") helpers — they read the
-//      name internally via env::var.
+//      name internally via env::var;
+//   5. env_override::lookup("..."), optionally qualified (crate::, picasu::)
+//      — the hermetic override seam, which falls back to env::var.
 // Unknown conduits surface as documented-but-unread failures, which is
 // the safe direction: extend this list (with a test) when one appears.
 //
@@ -121,10 +123,13 @@ function lineOf(text, index) {
 
 const readLiterals = new Set() // PICASU_* literals in a read conduit
 const constDefs = new Map() // const/static NAME -> string value
-const bareIdents = new Map() // identifier passed to env::var -> [sites]
-const unverifiable = [] // constructed env::var arguments -> FAIL
+const bareIdents = new Map() // identifier passed to a read conduit -> [sites]
+const unverifiable = [] // constructed arguments to a read conduit -> FAIL
 
-const ENV_CALL_RE = /\b(?:std::)?env::var(?:_os)?\s*\(/g
+// env::var/env::var_os and the env_override::lookup seam (with any path
+// qualification) share the same argument classifier below.
+const ENV_CALL_RE =
+  /\b(?:(?:std::)?env::var(?:_os)?|(?:[A-Za-z_]\w*::)*env_override::lookup)\s*\(/g
 const CONST_DEF_RE = /\b(?:const|static)\s+([A-Za-z_]\w*)\s*:[^=\n]*=\s*"([^"]*)"/g
 const FIELD_RE = /\benv_var\s*:\s*(?:Some\(\s*)?"([^"]*)"/g
 const ROOT_RE = /\bresolve_root(?:_path)?\s*\(\s*"([^"]*)"/g
@@ -139,9 +144,10 @@ for (const file of walk(backendSrc)) {
   const text = stripComments(raw)
   const shown = relative(root, file)
 
-  // Conduit 1: env::var/literal, and classification of every dynamic form.
+  // Conduits 1 and 5: env::var/lookup literals and every dynamic form.
   ENV_CALL_RE.lastIndex = 0
   for (let m = ENV_CALL_RE.exec(text); m !== null; m = ENV_CALL_RE.exec(text)) {
+    const callee = m[0].replace(/\s*\($/, '')
     const open = m.index + m[0].length - 1
     let depth = 0
     let close = -1
@@ -153,7 +159,7 @@ for (const file of walk(backendSrc)) {
       }
     }
     if (close === -1) {
-      unverifiable.push(`${shown}:${lineOf(text, m.index)}: unterminated env::var argument`)
+      unverifiable.push(`${shown}:${lineOf(text, m.index)}: unterminated ${callee} argument`)
       continue
     }
     const arg = text.slice(open + 1, close).trim()
@@ -170,7 +176,7 @@ for (const file of walk(backendSrc)) {
       bareIdents.set(ident[1], sites)
       continue
     }
-    unverifiable.push(`${line}: env::var(${arg.slice(0, 60)})`)
+    unverifiable.push(`${line}: ${callee}(${arg.slice(0, 60)})`)
   }
 
   // Conduits 3 and 4: config-field entries and the resolve_root helpers.
@@ -182,7 +188,7 @@ for (const file of walk(backendSrc)) {
   }
 }
 
-// Conduit 2: const/static literal whose name reaches an env::var call.
+// Conduit 2: const/static literal whose name reaches an env read call.
 const dynamicNotes = []
 for (const [name, sites] of bareIdents) {
   const value = constDefs.get(name)
@@ -241,7 +247,7 @@ if (staleReadme.length) {
 }
 if (unverifiable.length) {
   failed = true
-  console.error('env-var-check: FAIL — unverifiable dynamic env::var argument (use a string literal or a const):')
+  console.error('env-var-check: FAIL — unverifiable dynamic env read argument (use a string literal or a const):')
   for (const s of unverifiable) console.error(`  - ${s}`)
 }
 

@@ -147,8 +147,7 @@ fn init_logger() {
 /// PBKDF2 effort needs no setup here — the library reads
 /// `PICASU_WEAK_PWHASH` when it hashes.
 fn apply_password_policy() {
-    let from_env = std::env::var("PICASU_TRIVIAL_PASSWORDS")
-        .ok()
+    let from_env = picasu::env_override::lookup("PICASU_TRIVIAL_PASSWORDS")
         .and_then(|value| value.trim().parse::<bool>().ok());
     let enabled = from_env
         .or(picasu::configured_trivial_passwords())

@@ -26,7 +26,7 @@ enum RootSource {
 /// creates the directory) and [`resolve_root_path`] (which does not), so the
 /// precedence cannot drift between them.
 fn resolve_root_source(env_var: &str, os_dir: impl FnOnce(&ProjectDirs) -> PathBuf) -> RootSource {
-    if let Ok(p) = std::env::var(env_var) {
+    if let Some(p) = crate::env_override::lookup(env_var) {
         return RootSource::Env(PathBuf::from(p));
     }
 

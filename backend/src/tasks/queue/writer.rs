@@ -114,7 +114,7 @@ const CASCADE_CAPACITY: usize = 1024;
 /// Unset keeps the compiled default.
 fn cascade_capacity() -> usize {
     static OVERRIDE: LazyLock<Option<usize>> = LazyLock::new(|| {
-        let raw = std::env::var("PICASU_CASCADE_CAPACITY").ok()?;
+        let raw = crate::env_override::lookup("PICASU_CASCADE_CAPACITY")?;
         match raw.parse::<usize>() {
             Ok(value) if value > 0 => {
                 log::warn!("PICASU_CASCADE_CAPACITY={value} overrides the cascade bound");

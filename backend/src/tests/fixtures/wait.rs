@@ -10,8 +10,7 @@ use super::auth::auth_cookie;
 /// at call time so tuning does not require a rebuild (consistent with the
 /// `PICASU_WEAK_PWHASH` runtime-env precedent).
 pub fn index_timeout_ms() -> u64 {
-    std::env::var("PICASU_TEST_INDEX_TIMEOUT_MS")
-        .ok()
+    crate::env_override::lookup("PICASU_TEST_INDEX_TIMEOUT_MS")
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(90_000)
 }

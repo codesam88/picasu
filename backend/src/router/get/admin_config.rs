@@ -131,7 +131,7 @@ fn field_value(config: &crate::model::config::AppConfig, name: &str) -> serde_js
 /// `AppConfig::apply_env_overrides_with`: an env var that is missing, empty,
 /// whitespace-only, or unparseable for a typed field counts as `file`.
 fn source_for(field_name: &str, env_var: &str) -> &'static str {
-    let Ok(raw) = std::env::var(env_var) else {
+    let Some(raw) = crate::env_override::lookup(env_var) else {
         return "file";
     };
     let trimmed = raw.trim();

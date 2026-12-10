@@ -922,11 +922,13 @@ mod tests {
     /// is a re-exec of this test binary running a single test with
     /// `PICASU_STORE_TEST_CHILD` set, and takes the child branch here.
     fn child_mode() -> Option<String> {
-        std::env::var("PICASU_STORE_TEST_CHILD").ok()
+        crate::env_override::lookup("PICASU_STORE_TEST_CHILD")
     }
 
     fn child_path() -> PathBuf {
-        PathBuf::from(std::env::var("PICASU_STORE_TEST_PATH").expect("child store path"))
+        PathBuf::from(
+            crate::env_override::lookup("PICASU_STORE_TEST_PATH").expect("child store path"),
+        )
     }
 
     #[test]
@@ -978,8 +980,9 @@ mod tests {
         const THIS_TEST: &str = "auth::user_store::tests::kill_during_write_leaves_parsable_store";
         if child_mode().as_deref() == Some(MODE) {
             let path = child_path();
-            let ready =
-                PathBuf::from(std::env::var("PICASU_STORE_TEST_READY").expect("child ready path"));
+            let ready = PathBuf::from(
+                crate::env_override::lookup("PICASU_STORE_TEST_READY").expect("child ready path"),
+            );
             provision(&path, "pre-user", &test_password("pre-user"), true, None).expect("seed");
             // Park inside an uncommitted write transaction holding partial
             // rows: the parent SIGKILLs us here, and the engine must drop

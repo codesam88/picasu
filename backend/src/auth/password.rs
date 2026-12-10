@@ -132,7 +132,7 @@ pub(crate) fn dummy_hash() -> &'static str {
 /// True when the weak-cost override is active (env reads `1`).
 #[must_use]
 pub fn weak_pwhash_enabled() -> bool {
-    std::env::var(WEAK_PWHASH_ENV_VAR).ok().as_deref() == Some("1")
+    crate::env_override::lookup(WEAK_PWHASH_ENV_VAR).as_deref() == Some("1")
 }
 
 /// Build the argon2id hasher at production or trivial cost depending on
