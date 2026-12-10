@@ -17,11 +17,13 @@ graph LR
   check --> openapi-check
   check --> quint::check
   check --> quint::lint
+  check --> scripts-lint
   check --> utils-check
   check --> zizmor-check
   openapi-check --> openapi-breakcheck
   openapi-check --> openapi-lint
   openapi-check --> openapi-sanity
+  scripts-lint --> install
   utils-check --> zizmor-check
   zizmor-check --> install
   openapi-breakcheck --> install
@@ -143,6 +145,7 @@ graph TD
   openapi-regen
   openapi-routes-release
   openapi-sanity
+  scripts-lint
   utils-check
   utils-format
   utils-test
@@ -154,7 +157,7 @@ graph TD
   openapi-regen --> openapi-check
   openapi-regen --> openapi-gen
   utils-check --> zizmor-check
-  openapi-breakcheck ~~~ commit-check & dylint-check & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & utils-format & utils-test & zizmor-check-online
+  openapi-breakcheck ~~~ commit-check & dylint-check & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & scripts-lint & utils-format & utils-test & zizmor-check-online
 ```
 
 | Rule (justfile)          | Description                                                                       | CI Workflow           | Trigger             |
@@ -172,6 +175,7 @@ graph TD
 | `openapi-regen`          | Regenerate OpenAPI spec, docs, and run checks                                     | ci                    | PR, main            |
 | `openapi-routes-release` | Run the already-built release binary's route-set gate against the committed spec. | release               | tags                |
 | `openapi-sanity`         | check OpenAPI annotation conventions                                              | (openapi-check)       | PR, main            |
+| `scripts-lint`           | Lint shell scripts with shellcheck (utils/, scripts/, .githooks/)                 | ci                    | PR, main            |
 | `utils-check`            | utils fmt + clippy (all targets)                                                  | ci                    | PR, main            |
 | `utils-format`           | cargo fmt on utils/ crates                                                        | ❌️                    | -                   |
 | `utils-test`             | cargo test utils/ + Schemathesis derivations                                      | ci                    | PR, main            |
@@ -220,13 +224,13 @@ graph TD
   install-dev ~~~ check-tools & install
 ```
 
-| Rule (justfile) | Description                                                       | CI Workflow                                                                                 | Trigger                   |
-| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------- |
-| `check-tools`   | verify installed tool versions                                    | ❌️                                                                                          | -                         |
-| `install`       | dispatcher loops scripts/deps/*.sh                                | audit, ci, docs-check, fuzz-advisory, release, zizmor, (openapi-breakcheck), (zizmor-check) | PR, main, tags, scheduled |
-| `install-dev`   | install managed dev tools                                         | ❌️                                                                                          | -                         |
-| `setup-dev`     | install dev tools + precommit hook                                | ❌️                                                                                          | -                         |
-| `setup-sccache` | Generate gitignored .cargo/sccache.toml when sccache is installed | ❌️                                                                                          | -                         |
+| Rule (justfile) | Description                                                       | CI Workflow                                                                                                 | Trigger                   |
+| --------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `check-tools`   | verify installed tool versions                                    | ❌️                                                                                                          | -                         |
+| `install`       | dispatcher loops scripts/deps/*.sh                                | audit, ci, docs-check, fuzz-advisory, release, zizmor, (openapi-breakcheck), (scripts-lint), (zizmor-check) | PR, main, tags, scheduled |
+| `install-dev`   | install managed dev tools                                         | ❌️                                                                                                          | -                         |
+| `setup-dev`     | install dev tools + precommit hook                                | ❌️                                                                                                          | -                         |
+| `setup-sccache` | Generate gitignored .cargo/sccache.toml when sccache is installed | ❌️                                                                                                          | -                         |
 
 ### Global
 
