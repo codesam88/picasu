@@ -1,4 +1,6 @@
-#![deny(unsafe_code)]
+#![warn(clippy::all)]
+#![warn(clippy::pedantic)]
+
 #[macro_use]
 extern crate rocket;
 use redb::{ReadableTable, ReadableTableMetadata};

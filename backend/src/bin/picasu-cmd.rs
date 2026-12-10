@@ -6,7 +6,8 @@
 //! redb database and is purged on `user del` (see the ordering note on
 //! [`cmd_del`]).
 
-#![deny(unsafe_code)]
+#![warn(clippy::all)]
+#![warn(clippy::pedantic)]
 
 use std::io::{BufRead, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};

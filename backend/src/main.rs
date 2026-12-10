@@ -1,4 +1,5 @@
-#![deny(unsafe_code)]
+#![warn(clippy::all)]
+#![warn(clippy::pedantic)]
 
 use std::path::PathBuf;
 

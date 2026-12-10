@@ -27,5 +27,13 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
+[workspace.lints.rust]
+# Deny unsafe by default. A crate that genuinely needs it carves out a narrow,
+# reasoned exception with `#[expect(unsafe_code, reason = "...")]`; `deny`
+# rather than `forbid` keeps that escape hatch available.
+unsafe_code = "deny"
+
 [workspace.lints.clippy]
+# unwrap_used is warn so IDEs surface call sites; precommit/CI escalate via
+# -D warnings over --all-targets, which gates test code too.
 unwrap_used = { level = "warn", priority = 0 }
