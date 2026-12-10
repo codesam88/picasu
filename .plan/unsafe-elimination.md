@@ -41,7 +41,7 @@ has safe equivalents: `process::test_kill_process`, `process::kill_process`,
        observer stats; preserve flag > env > config precedence; cover with
        tests. (`backend/tests/*.rs` still carry their own `set_var` calls —
        separate follow-up.)
-3. [ ] deny parity: add `#![deny(unsafe_code)]` to `main.rs` and the bins;
+3. [x] deny parity: add `#![deny(unsafe_code)]` to `main.rs` and the bins;
        verify no unsafe remains outside the dylint entry points.
 4. [ ] Final validation: `just backend-check` + `just backend-test` green;
        confirm no `unsafe_code` sites remain.

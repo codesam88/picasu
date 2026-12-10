@@ -6,6 +6,8 @@
 //! redb database and is purged on `user del` (see the ordering note on
 //! [`cmd_del`]).
 
+#![deny(unsafe_code)]
+
 use std::io::{BufRead, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
