@@ -43,8 +43,15 @@ has safe equivalents: `process::test_kill_process`, `process::kill_process`,
        separate follow-up.)
 3. [x] deny parity: add `#![deny(unsafe_code)]` to `main.rs` and the bins;
        verify no unsafe remains outside the dylint entry points.
-4. [ ] Final validation: `just backend-check` + `just backend-test` green;
-       confirm no `unsafe_code` sites remain.
+4. [x] Final validation: `just backend-check` + `just backend-test` green
+       (1203 passed); shipped crates have no `unsafe_code`, and the only
+       `#[unsafe(...)]` left in the workspace is the dylint `no_mangle` ABI.
+5. [ ] Test-crate unsafe (follow-up, needs its own design):
+       `backend/tests/*.rs` still use
+       `unsafe { std::env::set_var/remove_var }` (10 blocks across 5 files)
+       for hermetic config/path setup. Removing it needs a hermetic override
+       seam that also covers `get_config_path` / `resolve_root` / the
+       first-launch env reads, not just `apply_env_overrides_with`.
 
 ## Out of scope
 
