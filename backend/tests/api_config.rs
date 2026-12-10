@@ -60,33 +60,31 @@ auth_key = "jwt-key-from-toml"
         )
         .expect("write precedence config.toml");
 
-        unsafe {
-            std::env::set_var(
-                "PICASU_CONFIG_HOME",
-                cfg_dir.to_str().expect("config home path is UTF-8"),
-            );
-            std::env::set_var(
-                "PICASU_DATA_HOME",
-                dat_dir.to_str().expect("data home path is UTF-8"),
-            );
-            std::env::set_var(
-                "PICASU_IMAGE_HOME",
-                dat_dir
-                    .join("images")
-                    .to_str()
-                    .expect("image home path is UTF-8"),
-            );
+        picasu::env_override::set_override(
+            "PICASU_CONFIG_HOME",
+            cfg_dir.to_str().expect("config home path is UTF-8"),
+        );
+        picasu::env_override::set_override(
+            "PICASU_DATA_HOME",
+            dat_dir.to_str().expect("data home path is UTF-8"),
+        );
+        picasu::env_override::set_override(
+            "PICASU_IMAGE_HOME",
+            dat_dir
+                .join("images")
+                .to_str()
+                .expect("image home path is UTF-8"),
+        );
 
-            // Override config file values
-            std::env::set_var("PICASU_PORT", "7777");
-            std::env::set_var("PICASU_READ_ONLY_MODE", "false");
-            std::env::set_var("PICASU_UPLOAD_FOLDER", "env_folder");
-            std::env::set_var("PICASU_MAX_UPLOAD_SIZE", "300MiB");
+        // Override config file values
+        picasu::env_override::set_override("PICASU_PORT", "7777");
+        picasu::env_override::set_override("PICASU_READ_ONLY_MODE", "false");
+        picasu::env_override::set_override("PICASU_UPLOAD_FOLDER", "env_folder");
+        picasu::env_override::set_override("PICASU_MAX_UPLOAD_SIZE", "300MiB");
 
-            // Set values not in config file
-            std::env::set_var("PICASU_ADDRESS", "10.0.0.55");
-            std::env::set_var("PICASU_AUTH_KEY", "jwt-key-from-env");
-        }
+        // Set values not in config file
+        picasu::env_override::set_override("PICASU_ADDRESS", "10.0.0.55");
+        picasu::env_override::set_override("PICASU_AUTH_KEY", "jwt-key-from-env");
 
         // ── Load config ───────────────────────────────────────────────
         std::fs::create_dir_all(dat_dir.join("db")).expect("create db dir under data home");
@@ -246,17 +244,7 @@ fn api_config_precedence() {
     }
 
     // ── Cleanup ───────────────────────────────────────────────────────
-    unsafe {
-        std::env::remove_var("PICASU_CONFIG_HOME");
-        std::env::remove_var("PICASU_DATA_HOME");
-        std::env::remove_var("PICASU_IMAGE_HOME");
-        std::env::remove_var("PICASU_PORT");
-        std::env::remove_var("PICASU_ADDRESS");
-        std::env::remove_var("PICASU_READ_ONLY_MODE");
-        std::env::remove_var("PICASU_UPLOAD_FOLDER");
-        std::env::remove_var("PICASU_MAX_UPLOAD_SIZE");
-        std::env::remove_var("PICASU_AUTH_KEY");
-    }
+    picasu::env_override::clear_overrides();
 }
 
 /// Bootstrap the admin through the one-shot window (open only while the

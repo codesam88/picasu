@@ -24,10 +24,8 @@ image_home = "{}"
     )
     .expect("write config");
 
-    unsafe {
-        std::env::set_var("PICASU_CONFIG_HOME", cfg_dir.to_str().expect("utf8"));
-        std::env::set_var("PICASU_DATA_HOME", dat_dir.to_str().expect("utf8"));
-    }
+    picasu::env_override::set_override("PICASU_CONFIG_HOME", cfg_dir.to_str().expect("utf8"));
+    picasu::env_override::set_override("PICASU_DATA_HOME", dat_dir.to_str().expect("utf8"));
 
     AppConfig::init(picasu::CliOverrides::default()).expect("init must succeed");
     let cfg = APP_CONFIG.get().expect("cfg").read().expect("lock");
@@ -38,8 +36,5 @@ image_home = "{}"
     let raw = std::fs::read_to_string(cfg_dir.join("config.toml")).expect("read");
     assert!(raw.contains("users_home"), "backfilled into file: {raw}");
 
-    unsafe {
-        std::env::remove_var("PICASU_CONFIG_HOME");
-        std::env::remove_var("PICASU_DATA_HOME");
-    }
+    picasu::env_override::clear_overrides();
 }
