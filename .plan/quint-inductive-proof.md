@@ -59,6 +59,19 @@ consistent.
 - **Gates green.** `just quint check` (15 scopes), `just quint test` 70/70,
   audit 42/42, typecheck ×3, differential 2000/2000, plan-lint.
 
+**Scope of the claim (2026-12-10).** What is proven is **quiescent
+consistency** — a safety property: *if* the pipeline is settled and a scan
+has completed, every path has one correct row, no ghosts, nothing queued.
+The "eventual" half is **liveness** and is not modelled: fairness is delegated
+to the two scan triggers (ASS-6 quiescence, ASS-7 backstop), and G2 (bounded
+convergence) is a test. The proof is also instance-bounded (PATHS=3,
+spot-checked at 4) and is about `inductive-core.qnt`, not the backend.
+
+**Decision (2026-12-10): baseline path.** Land the proven model as the
+reference/baseline: finish the PATHS=4 coverage, write the baseline runbook,
+and record the claim with its qualifiers. Liveness and the general instance
+are separate scoping decisions, not part of this lane.
+
 ## 3. Roadmap: what was done
 
 **Model corrections** (each differential-gated): F2 floor clamp, F3 delta
@@ -163,7 +176,60 @@ machine-checked general claim still needs C or D.
 **Housekeeping:** this plan's status; the upstream notification draft; the
 retraction's fold-built `has` bloat (performance, non-soundness).
 
-## 6. Open / unsettled (pointers)
+## 6. Baseline delivery (map)
+
+The deliverable is a **proven reference model of quiescent convergence**, the
+tooling to re-verify it, and the documentation of its scope and premises. It
+lands on the main branch as the regression baseline for the pipeline model.
+
+### 6.1 Key assets
+
+| asset | what it is | role |
+| --- | --- | --- |
+| `utils/quint/inductive/inductive-core.qnt` | the pipeline model, total-map encoding | model under proof |
+| `utils/quint/inductive/inductive-proof.qnt` | reduced-instance entry (PATHS=3) | proof entry |
+| `utils/quint/inductive/inductive-proof-p4.qnt` | PATHS=4 entry (direction B) | second instance |
+| Round1–Round4 in the entry | the invariant and the goal implication | the proven claim |
+| `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` | the instance justification | background |
+| `utils/quint/inductive/tools/run-rung.sh`, `runs.tsv` | rung protocol + ledger | operation |
+| `utils/quint/inductive/tools/decode-itf.py` | trace decoder (`--itemsize`, `--model`) | operation |
+| `utils/quint/inductive/tools/transition-map.*` | coverage map, regenerator, checker | operation |
+| `utils/quint/inductive/tools/PIPELINE.md` | protocol + verdict taxonomy | operation |
+| `utils/quint/inductive/tools/audit.py`, `b5-set-equality.qnt` | model gates | operation |
+| `utils/quint/inductive/tools/witnesses/` | counterexamples and genuine traces | evidence |
+| `utils/quint/inductive/tools/findings.md` | findings record | learnings |
+| `utils/quint/pipeline/{assumptions,scope,goals,requirements,operations}.json` | premise catalogs | assumptions |
+| `docs/eventual-consistency.md` | generated pipeline doc | background |
+
+### 6.2 Documentation shape — three kinds; the plan is not documentation
+
+- **Operation** — the runbook: how to run the proof (runner, batches, env,
+  expected runtimes, gates), what a model change must re-check, how to read
+  the ledger and the decoder. Primary: `tools/PIPELINE.md` plus a new
+  `utils/quint/inductive/BASELINE.md`.
+- **Background** — the model, the invariant, the proof chain, the small-model
+  argument, and the premise catalogs. Primary:
+  `SMALL-MODEL-ARGUMENT.md`, `docs/eventual-consistency.md`, the catalogs.
+- **Learnings** — the findings and withdrawals: F1–F5, B4/B5, the fold-skolem
+  withdrawal and the decoder lesson, the instance/cost limits. Primary:
+  `tools/findings.md` and the fork bundle.
+
+`.plan/` stays a scratchpad (the lane's WIP record), not user-facing
+documentation.
+
+### 6.3 Assumptions that land with it
+
+The claim is conditional on ASS-1/3/4/5/6/7 and SCOPE-2/6/13/17/18. The
+catalogs land as the machine-readable premises; the runbook states the claim
+with its qualifiers (quiescent, instance-bounded, model-not-backend).
+
+### 6.4 Merge
+
+Merge gate: `just quint check` + `just quint test` (70 runs) + audit 42/42 +
+the differential. The proof rungs are evidence, not a merge gate (hours per
+full set); the runbook names which rungs to re-run when the model changes.
+
+## 7. Open / unsettled (pointers)
 
 - §5's decision — the only item with real blast radius.
 - ASS-7 cadence; ASS-4 disjointness.
@@ -171,7 +237,7 @@ retraction's fold-built `has` bloat (performance, non-soundness).
 - `.plan/upstream/quint-proof-direction-notification.md` — draft, unsent.
 - Apalache fold-built `has` bloat — perf/canonicalisation, not soundness.
 
-## 7. Layout, gates, shared state
+## 8. Layout, gates, shared state
 
 `utils/quint/inductive/`: `inductive-core.qnt`, `inductive-proof.qnt`,
 `tools/` (`run-rung.sh`, `runs.tsv`, `decode-itf.py`, `PIPELINE.md`,
@@ -182,7 +248,7 @@ lane is shared across worktrees. Upstream reproducers live on
 `quint/upstream-repro`; foreign repos are read-only, findings go to our fork.
 Merge gate: `just quint check/test` + the 70-run suite.
 
-## 8. Test points
+## 9. Test points
 
 Initiation PASS + consecution PASS (genuine-holds lines in the server log)
 per round; then implication PASS; then the saturation witness. A timeout,
