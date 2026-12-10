@@ -20,16 +20,11 @@ users_home = ""
     )
     .expect("write config");
 
-    unsafe {
-        std::env::set_var("PICASU_CONFIG_HOME", cfg_dir.to_str().expect("utf8"));
-        std::env::set_var("PICASU_DATA_HOME", dat_dir.to_str().expect("utf8"));
-    }
+    picasu::env_override::set_override("PICASU_CONFIG_HOME", cfg_dir.to_str().expect("utf8"));
+    picasu::env_override::set_override("PICASU_DATA_HOME", dat_dir.to_str().expect("utf8"));
 
     let res = AppConfig::init(picasu::CliOverrides::default());
     assert!(res.is_err(), "explicit empty users_home must abort boot");
 
-    unsafe {
-        std::env::remove_var("PICASU_CONFIG_HOME");
-        std::env::remove_var("PICASU_DATA_HOME");
-    }
+    picasu::env_override::clear_overrides();
 }

@@ -13,20 +13,18 @@ fn api_first_launch_resolves_paths() {
     let img_dir = dir.path().join("my_images");
     std::fs::create_dir_all(&cfg_dir).expect("create PICASU_CONFIG_HOME dir");
 
-    unsafe {
-        std::env::set_var(
-            "PICASU_CONFIG_HOME",
-            cfg_dir.to_str().expect("config home path is UTF-8"),
-        );
-        std::env::set_var(
-            "PICASU_DATA_HOME",
-            dat_dir.to_str().expect("data home path is UTF-8"),
-        );
-        std::env::set_var(
-            "PICASU_IMAGE_HOME",
-            img_dir.to_str().expect("image home path is UTF-8"),
-        );
-    }
+    picasu::env_override::set_override(
+        "PICASU_CONFIG_HOME",
+        cfg_dir.to_str().expect("config home path is UTF-8"),
+    );
+    picasu::env_override::set_override(
+        "PICASU_DATA_HOME",
+        dat_dir.to_str().expect("data home path is UTF-8"),
+    );
+    picasu::env_override::set_override(
+        "PICASU_IMAGE_HOME",
+        img_dir.to_str().expect("image home path is UTF-8"),
+    );
 
     // No config.toml exists — first launch should create it
     assert!(!cfg_dir.join("config.toml").exists());
@@ -55,9 +53,5 @@ fn api_first_launch_resolves_paths() {
     assert_eq!(cfg.port, 5673, "default port");
     assert_eq!(cfg.upload_folder, "uploads", "default upload_folder");
 
-    unsafe {
-        std::env::remove_var("PICASU_CONFIG_HOME");
-        std::env::remove_var("PICASU_DATA_HOME");
-        std::env::remove_var("PICASU_IMAGE_HOME");
-    }
+    picasu::env_override::clear_overrides();
 }

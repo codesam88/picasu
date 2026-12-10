@@ -165,20 +165,18 @@ fn watcher_disabled_and_album_index_targeting() {
     )
     .expect("write watcher-disabled config.toml");
 
-    unsafe {
-        std::env::set_var(
-            "PICASU_CONFIG_HOME",
-            cfg_dir.to_str().expect("config home path is UTF-8"),
-        );
-        std::env::set_var(
-            "PICASU_DATA_HOME",
-            data_dir.to_str().expect("data home path is UTF-8"),
-        );
-        std::env::set_var(
-            "PICASU_IMAGE_HOME",
-            image_home.to_str().expect("image home path is UTF-8"),
-        );
-    }
+    picasu::env_override::set_override(
+        "PICASU_CONFIG_HOME",
+        cfg_dir.to_str().expect("config home path is UTF-8"),
+    );
+    picasu::env_override::set_override(
+        "PICASU_DATA_HOME",
+        data_dir.to_str().expect("data home path is UTF-8"),
+    );
+    picasu::env_override::set_override(
+        "PICASU_IMAGE_HOME",
+        image_home.to_str().expect("image home path is UTF-8"),
+    );
 
     AppConfig::init(picasu::CliOverrides::default()).expect("test config init must succeed");
 
@@ -331,9 +329,5 @@ fn watcher_disabled_and_album_index_targeting() {
     );
 
     // ── Cleanup ───────────────────────────────────────────────────────────
-    unsafe {
-        std::env::remove_var("PICASU_CONFIG_HOME");
-        std::env::remove_var("PICASU_DATA_HOME");
-        std::env::remove_var("PICASU_IMAGE_HOME");
-    }
+    picasu::env_override::clear_overrides();
 }
