@@ -62,11 +62,11 @@ transition-map-check:
     python3 "{{ source_directory() }}/inductive/tools/transition-map-check.py"
 
 # Advisory (nightly): the partitioned inductive-invariant check for the
-# inductive lane (see utils/quint/inductive/tools/partitioned-typeok.sh
-# and the plan record). Not a merge gate.
+# inductive lane. partitioned-typeok.sh is a thin loop over run-rung.sh;
+# each rung appends one verdict row to tools/runs.tsv. Not a merge gate.
 [group('quint')]
 inductive-partitioned: _install-quint
-    bash "{{ source_directory() }}/inductive/tools/partitioned-typeok.sh" TypeOK 8832
+    bash "{{ source_directory() }}/inductive/tools/partitioned-typeok.sh" TypeOK
 
 # Regenerate docs/eventual-consistency.md from the catalogs.
 [group('quint')]

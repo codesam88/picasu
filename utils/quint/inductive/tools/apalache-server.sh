@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
 # Apalache checker-server lifecycle for the inductive lane.
 # Preflight-checked start, exact-PID bookkeeping via the socket table,
-# disk tmpdir enforcement (never /tmp: it may be tmpfs), and a run
-# wrapper. The Apalache distribution is the one quint auto-installs;
-# override with APALACHE_JAR if needed.
+# disk tmpdir enforcement (never /tmp: it may be tmpfs), monitoring and
+# free-port selection. Checks are driven by run-rung.sh, which records
+# their verdicts in runs.tsv. The Apalache distribution is the one quint
+# auto-installs; override with APALACHE_JAR if needed.
 #
 # Usage:
 #   apalache-server.sh start [port] [heap]
 #   apalache-server.sh status [port]
 #   apalache-server.sh stop [port]
 #   apalache-server.sh monitor [port] [seconds]
-#   apalache-server.sh run <name> <spec.qnt> [port] [quint verify args...]
+#   apalache-server.sh find-ports [count]
 set -u
 
 LANE_DIR=${APALACHE_LANE_DIR:-$HOME/.cache/apalache-lane}
 LOGDIR=$LANE_DIR/logs
 DISK_TMP=$LANE_DIR/tmp
-HERE=$(cd "$(dirname "$0")" && pwd)
-export HERE
 JRE_BIN="$HOME/.quint/jre/bin"
 HEAP=${HEAP:-12g}
 MIN_FREE_GB=${MIN_FREE_GB:-10}
@@ -125,28 +124,5 @@ case "$CMD" in
     fi
     echo "${found[*]}"
     ;;
-  run)
-    NAME=$1; SPEC=$2; PORT=$3; shift 3
-    jpid=$(live_pid "$PORT")
-    if [ -z "$jpid" ]; then echo "no server on $PORT — start one first"; exit 1; fi
-    export JRE_BIN PATH="$JRE_BIN:$PATH" TMPDIR="$DISK_TMP"
-    export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$DISK_TMP"
-    f="$LOGDIR/$NAME.log"
-    memf="$LOGDIR/mem-$NAME.log"
-    # Automatic execution monitor: RSS + free + phase markers every 5 s,
-    # correlated with the run; breaks when the run logs its exit line.
-    # Cheap (text processing at 0.2 Hz); always on so every run has an
-    # attributable memory curve. The loop lives in its own script file —
-    # inline bash -c quoting was fragile (runtime EOF in nested quotes).
-    # The monitor's MARKER lines also carry the checker's outcome
-    # ("The outcome is: ExecutionsTooShort|NoError|...") — the verdict
-    # classifier reads them, since the client log does not surface the
-    # outcome at default verbosity.
-    nohup "$HERE/monitor-loop.sh" "$jpid" "$PORT" "$f" "$memf" > /dev/null 2>&1 &
-    timeout ${RUN_CAP:-3600} nice -n ${NICE:-10} quint verify "$SPEC" "$@" --server-endpoint "localhost:$PORT" > "$f" 2>&1
-    rc=$?; echo "exit:$rc" >> "$f"
-    echo "RUN $NAME rc=$rc log=$f mem=$memf"
-    grep -E "NoError|No violation found|Found an issue|reached a deadlock|state invariant [0-9]+ holds" "$f" | tail -5
-    ;;
-  *) echo "usage: $0 {start|status|stop|monitor|run} ..."; exit 2 ;;
+  *) echo "usage: $0 {start|status|stop|monitor|find-ports} ..."; exit 2 ;;
 esac

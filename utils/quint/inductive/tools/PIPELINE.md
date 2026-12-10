@@ -47,6 +47,25 @@ verify` client is already running. It starts the stock 0.62.4 server at
 readiness, runs exactly one client invocation, then stops the server it
 started (the existing servers are never touched).
 
+### Drivers
+
+`tools/partitioned-typeok.sh [invariant]` is the campaign driver (the
+`just quint inductive-partitioned` recipe). It loops over the runner:
+one rung per VC in the invariant's batch table and each of the two
+transition partitions (`0:185`, `186:371`). The runner generates and
+validates each filter, classifies the verdict and appends the ledger
+row; the driver adds no verdict record of its own. It runs sequentially
+because the runner enforces one solver at a time. `apalache-server.sh`
+is lifecycle-only (`start`, `status`, `stop`, `monitor`, `find-ports`).
+
+`census-typeok.sh`, `series-typeok.sh`, `series-report.sh`,
+`proof-dashboard.py` and `protocol-selftest.sh` are superseded and
+removed. Their VC/batch grids are expressible as runner invocations,
+filter coverage is checked by `check-filter.sh` on every rung, and
+vacuous greens are rejected by the verdict taxonomy. The fixture rungs
+below remain the dynamic control: run them through the runner and read
+their verdicts from `runs.tsv`.
+
 ### Transition-batch coverage
 
 The `transitionFilter` matches `${stepNo}->${transitionNo}` (Apalache

@@ -107,7 +107,9 @@ Rung protocol: `tools/run-rung.sh` (one rung = one fresh server, generated
 config, one ledger row in `tools/runs.tsv`); `--init initCompletion --step
 stepCompletion --invariant I --inductive-invariant I --max-steps 2`;
 per-conjunct consecution via `search.invariantFilter` (the VC map is data in
-`tools/PIPELINE.md`, verified).
+`tools/PIPELINE.md`, verified). `partitioned-typeok.sh` and the fixture
+self-tests are loops over that runner; `apalache-server.sh` is
+lifecycle-only. No verdict is recorded outside the ledger.
 
 Trust rule: holds (genuine UNSAT completions) are evidence; violation
 verdicts are leads until decoded against the conjunct by name. The album
