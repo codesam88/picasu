@@ -18,8 +18,7 @@ export function fileSlug(method, pathStr) {
   const cleaned = String(pathStr)
     .replace(/[{}]/g, "")
     .replace(/[^a-zA-Z0-9]+/g, "-")
-    .replace(/^-+/, "")
-    .replace(/-+$/, "")
+    .replace(/^-|-$/g, "")
     .toLowerCase();
   return `${method.toLowerCase()}${cleaned ? "-" + cleaned : "-root"}`;
 }

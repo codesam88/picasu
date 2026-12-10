@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 — replace the polynomial slug trim
+
+`fileSlug` collapses runs of non-alphanumerics to a single `-`, so the
+leading/trailing trim uses an anchored quantifier-free `^-|-$` instead of the
+polynomial `-+$`.
+
 ## 2026-12-09 — vendor oas-to-markdown v0.1.0
 
 Vendored as a plain copy (no git history, no GitHub fork)
