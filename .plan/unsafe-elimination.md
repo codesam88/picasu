@@ -41,8 +41,10 @@ has safe equivalents: `process::test_kill_process`, `process::kill_process`,
        observer stats; preserve flag > env > config precedence; cover with
        tests. (`backend/tests/*.rs` still carry their own `set_var` calls —
        separate follow-up.)
-3. [x] deny parity: add `#![deny(unsafe_code)]` to `main.rs` and the bins;
-       verify no unsafe remains outside the dylint entry points.
+3. [x] deny parity: the shipped crates deny `unsafe_code`, now via
+       `[workspace.lints.rust] unsafe_code = "deny"` with crate opt-in
+       (`[lints] workspace = true`); verify no unsafe remains outside the
+       dylint entry points.
 4. [x] Final validation: `just backend-check` + `just backend-test` green
        (1203 passed); shipped crates have no `unsafe_code`, and the only
        `#[unsafe(...)]` left in the workspace is the dylint `no_mangle` ABI.
