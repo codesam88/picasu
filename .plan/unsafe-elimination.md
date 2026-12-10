@@ -1,0 +1,52 @@
+---
+status: in-progress
+type: chore
+priority: high
+area: backend
+---
+
+## Goal
+
+Eliminate every Rust `unsafe_code` site in the workspace, drop the direct
+`libc` dependency, and extend `#![deny(unsafe_code)]` to the binary. The four
+dylint `#[unsafe(no_mangle)]` entry points are the one inherent exception: an
+unsafe *attribute* required by the dylint ABI, not `unsafe_code`.
+
+## Inventory (verified 2026-12-10)
+
+- `main.rs:72,80,88` — 3× `unsafe { std::env::set_var(...) }` for
+  `--trivial-passwords`, `--bootstrap-admin`, `--observer-stats`.
+- `init.rs:164,173` — `pid_is_alive` uses `libc::kill(pid, 0)`.
+- `tasks/runtime.rs:79,85,89` — `lower_this_thread_priority` uses
+  `libc::syscall(SYS_gettid)` + `libc::setpriority`.
+- `auth/user_store.rs:1,1034` — module-level `allow(unsafe_code)` plus a
+  test-only `libc::kill(pid, SIGKILL)`.
+- `lib.rs:1` — `#![deny(unsafe_code)]` (lib only; bins uncovered).
+- `utils/dylint-lints/*/src/lib.rs` — `#[unsafe(no_mangle)]` (inherent).
+
+`rustix` 1.1.6 is already in the tree (via `tempfile`/`rocket`/`snapfab`) and
+has safe equivalents: `process::test_kill_process`, `process::kill_process`,
+`thread::gettid`, `process::setpriority_process`, `io::Errno::PERM`/`SRCH`,
+`Pid::from_raw`. No `libc` use exists outside `backend/src`.
+
+## Steps
+
+1. [ ] rustix swap: replace the libc calls in `init.rs`, `tasks/runtime.rs`,
+       and the `user_store` test with safe rustix APIs; add `rustix` with
+       features `process` + `thread`; remove the `#[allow(unsafe_code)]`
+       attributes; drop the direct `libc` dependency. Verify
+       `just backend-check` and the affected backend tests.
+2. [ ] `set_var` removal: thread CLI overrides through `run` → `initialize` →
+       `AppConfig::init` → `apply_env_overrides_with`; use the flag for
+       observer stats; preserve flag > env > config precedence; cover with
+       tests.
+3. [ ] deny parity: add `#![deny(unsafe_code)]` to `main.rs` and the bins;
+       verify no unsafe remains outside the dylint entry points.
+4. [ ] Final validation: `just backend-check` + `just backend-test` green;
+       confirm no `unsafe_code` sites remain.
+
+## Out of scope
+
+- The dylint `#[unsafe(no_mangle)]` attributes.
+- The `devops-cleanup` recipe taxonomy and checker-layer items.
+- Any change to `utils/quint`.
