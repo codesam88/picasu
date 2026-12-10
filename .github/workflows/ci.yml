@@ -136,6 +136,13 @@ jobs:
           just install plan
           plan --version
 
+      - name: Install shellcheck
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          just install shellcheck
+          shellcheck --version
+
       - name: Check (backend, utils, API contract, env vars)
         run: |
           just backend-check
@@ -143,6 +150,7 @@ jobs:
           just openapi-regen
           just env-var-check
           just gates-test
+          just scripts-lint
 
       - name: Check generated docs are current
         run: |

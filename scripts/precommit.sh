@@ -115,6 +115,9 @@ fi
 if echo "$staged" | grep -q '^utils/'; then
     just utils-check
 fi
+if echo "$staged" | grep -qE '^(scripts/|\.githooks/|utils/)'; then
+    just scripts-lint
+fi
 if echo "$staged" | grep -q '^utils/quint/'; then
     just quint lint
     just quint check
