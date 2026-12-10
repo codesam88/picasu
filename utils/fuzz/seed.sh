@@ -260,6 +260,8 @@ share_expired="$(create_share "$TOKEN" "$beta" "fuzz share expired" true true fa
 share_member="$(create_share "$TOKEN_MEMBER_A" "$member_a_home" "fuzz share member" true true false 0)"
 share_nested="$(create_share "$TOKEN" "$alpha_sub" "fuzz share nested" true true false 0)"
 # dead share: create while sharing enabled, then disable sharing.
+# sharing_disabled_home is assigned by the eval'd python block above.
+# shellcheck disable=SC2154
 share_dead="$(create_share "$TOKEN_SHARING_DISABLED" "$sharing_disabled_home" "fuzz share dead" true true false 0)"
 curl -s -X PUT "$BASE/put/users/sharing" -H "Cookie: jwt=$TOKEN" \
     -H 'Content-Type: application/json' \

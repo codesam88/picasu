@@ -238,6 +238,16 @@ zizmor-check-online *args="": (install "zizmor")
     ./scripts/deps-install.sh --tool zizmor --check
     ./scripts/zizmor-run.sh {{ args }} --no-progress .
 
+# Lint shell scripts with shellcheck (utils/, scripts/, .githooks/)
+[group('utils')]
+scripts-lint: (install "shellcheck")
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export PATH="$HOME/.local/bin:$PATH"
+    find utils/ scripts/ .githooks/ -type f \
+        \( -name '*.sh' -o -name 'pre-commit' -o -name 'commit-msg' \) -print0 \
+        | xargs -0 -n 1 shellcheck
+
 # Fail on breaking OpenAPI changes
 [group('utils')]
 openapi-breakcheck: (install "oasdiff")
@@ -330,7 +340,7 @@ format: backend-format utils-format frontend-format docs-format
 
 # Run all linters and static checks
 [group('global')]
-check: backend-check utils-check frontend-check docs-check openapi-check env-var-check zizmor-check branches-prune-test quint::lint quint::check
+check: backend-check utils-check frontend-check docs-check openapi-check env-var-check zizmor-check scripts-lint branches-prune-test quint::lint quint::check
 
 # run full test suite
 [group('global')]
