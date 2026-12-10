@@ -86,5 +86,5 @@ fi
 
 echo "===== box ====="
 free -g | sed -n '2,3p'
-echo "===== dashboard freshness (automation expired 2026-11-29; static since) ====="
-ls -la --time-style=long-iso $LANE/logs/proof-dashboard.svg $LANE/logs/mem-plot.png 2>/dev/null | awk '{print $6, $7, $8}'
+echo "===== memory plots (from mem-plot.sh; automation expired 2026-11-29) ====="
+ls -la --time-style=long-iso $LANE/logs/mem-plot.png 2>/dev/null | awk '{print $6, $7, $8}'
