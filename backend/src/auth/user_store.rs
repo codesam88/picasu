@@ -1,4 +1,4 @@
-#![allow(unsafe_code, clippy::missing_errors_doc, clippy::must_use_candidate)]
+#![allow(clippy::missing_errors_doc, clippy::must_use_candidate)]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -1030,13 +1030,14 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        let pid = child.id().cast_signed();
-        let rc = unsafe { libc::kill(pid, libc::SIGKILL) };
-        assert_eq!(rc, 0, "SIGKILL must succeed");
+        let pid = rustix::process::Pid::from_raw(child.id().cast_signed())
+            .expect("child pid must be valid");
+        rustix::process::kill_process(pid, rustix::process::Signal::KILL)
+            .expect("SIGKILL must succeed");
         let status = child.wait().expect("reap child");
         assert_eq!(
             status.signal(),
-            Some(libc::SIGKILL),
+            Some(rustix::process::Signal::KILL.as_raw()),
             "child must die by SIGKILL, got {status}"
         );
         // The store must be parsable at a prefix-consistent state: the

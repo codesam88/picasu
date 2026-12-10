@@ -31,7 +31,7 @@ has safe equivalents: `process::test_kill_process`, `process::kill_process`,
 
 ## Steps
 
-1. [ ] rustix swap: replace the libc calls in `init.rs`, `tasks/runtime.rs`,
+1. [x] rustix swap: replace the libc calls in `init.rs`, `tasks/runtime.rs`,
        and the `user_store` test with safe rustix APIs; add `rustix` with
        features `process` + `thread`; remove the `#[allow(unsafe_code)]`
        attributes; drop the direct `libc` dependency. Verify
