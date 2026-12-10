@@ -73,26 +73,18 @@ pub(crate) fn interactive_pool_threads(n: usize) -> usize {
 /// when it is not. Unprivileged-safe (only raising nice, never lowering),
 /// best-effort: under seccomp or on non-Linux targets this is a no-op and
 /// the pools still isolate by thread count.
-const BACKGROUND_NICE: libc::c_int = 10;
+const BACKGROUND_NICE: i32 = 10;
 
 #[cfg(target_os = "linux")]
-#[allow(unsafe_code)]
-fn lower_this_thread_priority(nice: libc::c_int) {
-    // SAFETY: gettid always succeeds for the calling thread; setpriority on
-    // the caller's own TID only ever raises niceness here (never lowers it),
-    // so the call cannot fail with EACCES for privilege reasons. A failed
-    // conversion or call (seccomp, containers) silently drops the hint.
-    let tid = unsafe { libc::syscall(libc::SYS_gettid) };
-    let Ok(tid) = libc::id_t::try_from(tid) else {
-        return;
-    };
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, tid, nice);
-    }
+fn lower_this_thread_priority(nice: i32) {
+    // Only raises niceness on the caller's own thread; errors (seccomp,
+    // containers) silently drop the hint.
+    let tid = rustix::thread::gettid();
+    let _ = rustix::process::setpriority_process(Some(tid), nice);
 }
 
 #[cfg(not(target_os = "linux"))]
-fn lower_this_thread_priority(_nice: libc::c_int) {}
+fn lower_this_thread_priority(_nice: i32) {}
 
 /// The single Tokio runtime: Rocket request handling and background
 /// orchestration share its `N` workers.

@@ -161,21 +161,19 @@ fn parse_temp_name(name: &str) -> Option<(u32, u64)> {
 
 /// Returns true when `pid` refers to a live process. `EPERM` counts as
 /// alive; `ESRCH` as dead; pids above `i32::MAX` are dead.
-#[allow(unsafe_code)]
 fn pid_is_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         let Ok(pid_i32) = i32::try_from(pid) else {
             return false;
         };
-        // SAFETY: `kill(pid, 0)` performs permission/existence checks without
-        // delivering a signal.
-        let ret = unsafe { libc::kill(pid_i32, 0) };
-        if ret == 0 {
-            return true;
+        let Some(pid) = rustix::process::Pid::from_raw(pid_i32) else {
+            return false;
+        };
+        match rustix::process::test_kill_process(pid) {
+            Ok(()) => true,
+            Err(e) => e == rustix::io::Errno::PERM,
         }
-        let err = std::io::Error::last_os_error();
-        err.raw_os_error() == Some(libc::EPERM)
     }
     #[cfg(not(unix))]
     {
