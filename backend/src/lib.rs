@@ -6,6 +6,7 @@ use std::time::Instant;
 
 pub mod auth;
 mod constant;
+pub mod env_override;
 mod error;
 mod frontend;
 mod init;
@@ -90,7 +91,7 @@ pub fn run(overrides: CliOverrides) {
     // Observer-stats opt-in: --observer-stats flag or PICASU_OBSERVER_STATS=1.
     // Read once at startup; the flag wins over any preset env value.
     let observer_stats = overrides.observer_stats
-        || std::env::var(OBSERVER_STATS_ENV_VAR).ok().as_deref() == Some("1");
+        || crate::env_override::lookup(OBSERVER_STATS_ENV_VAR).as_deref() == Some("1");
     crate::tasks::observe::set_observer_stats(observer_stats);
     if observer_stats {
         warn!(

@@ -57,6 +57,26 @@ test('direct env::var literal documented in the config.md table passes', (t) => 
   assert.equal(r.code, 0, r.out)
 })
 
+test('env_override::lookup literal documented in the table passes', (t) => {
+  const r = withFixture(t, {
+    rs: 'fn f() { let _ = env_override::lookup("PICASU_A"); }\n',
+    config: tableHeader + tableRow('PICASU_A'),
+  })
+  assert.equal(r.code, 0, r.out)
+})
+
+test('qualified env_override::lookup literals count as reads', (t) => {
+  const r = withFixture(t, {
+    rs: [
+      'fn f() { let _ = crate::env_override::lookup("PICASU_A"); }',
+      'fn g() { let _ = picasu::env_override::lookup("PICASU_B"); }',
+      '',
+    ].join('\n'),
+    config: tableHeader + tableRow('PICASU_A') + tableRow('PICASU_B'),
+  })
+  assert.equal(r.code, 0, r.out)
+})
+
 test('a mention in a message does not count as a read', (t) => {
   const r = withFixture(t, {
     rs: 'fn f() { println!("set PICASU_A in the config file"); }\n',
@@ -112,9 +132,27 @@ test('a constructed name fails as unverifiable', (t) => {
   assert.match(r.out, /unverifiable/i)
 })
 
+test('a constructed lookup name fails as unverifiable and names the callee', (t) => {
+  const r = withFixture(t, {
+    rs: 'fn f(k: &str) { let _ = env_override::lookup(&format!("PICASU_{}", k)); }\n',
+    config: tableHeader + tableRow('PICASU_A'),
+  })
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /unverifiable/i)
+  assert.match(r.out, /lookup\(/)
+})
+
 test('const definition plus env::var use counts as a read', (t) => {
   const r = withFixture(t, {
     rs: 'const PICASU_A_ENV: &str = "PICASU_A";\nfn f() { let _ = std::env::var(PICASU_A_ENV).ok(); }\n',
+    config: tableHeader + tableRow('PICASU_A'),
+  })
+  assert.equal(r.code, 0, r.out)
+})
+
+test('const definition plus lookup use counts as a read', (t) => {
+  const r = withFixture(t, {
+    rs: 'const PICASU_A_ENV: &str = "PICASU_A";\nfn f() { let _ = env_override::lookup(PICASU_A_ENV); }\n',
     config: tableHeader + tableRow('PICASU_A'),
   })
   assert.equal(r.code, 0, r.out)

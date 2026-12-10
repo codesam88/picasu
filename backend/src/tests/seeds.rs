@@ -223,9 +223,7 @@ fn parse_seed_list(value: &str) -> Result<Vec<u64>, SeedError> {
 
 /// `PICASU_RANDOM_SEEDS` as the process sees it, treating blank as unset.
 pub fn env_override() -> Option<String> {
-    std::env::var(SEED_ENV_VAR)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
+    crate::env_override::lookup(SEED_ENV_VAR).filter(|value| !value.trim().is_empty())
 }
 
 #[cfg(test)]

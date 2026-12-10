@@ -905,19 +905,19 @@ impl AppConfig {
             let data_home =
                 resolve_root("PICASU_DATA_HOME", "data", |p| p.data_dir().to_path_buf());
 
-            let image_home = match std::env::var("PICASU_IMAGE_HOME") {
-                Ok(p) => Some(PathBuf::from(p)),
-                Err(_) => Some(data_home.join("images")),
+            let image_home = match crate::env_override::lookup("PICASU_IMAGE_HOME") {
+                Some(p) => Some(PathBuf::from(p)),
+                None => Some(data_home.join("images")),
             };
 
-            let users_home = match std::env::var("PICASU_USERS_HOME") {
-                Ok(p) => Some(PathBuf::from(p)),
-                Err(_) => Some(data_home.join("users")),
+            let users_home = match crate::env_override::lookup("PICASU_USERS_HOME") {
+                Some(p) => Some(PathBuf::from(p)),
+                None => Some(data_home.join("users")),
             };
 
-            let web_root = match std::env::var("PICASU_WEB_ROOT") {
-                Ok(p) => Some(PathBuf::from(p)),
-                Err(_) => Some(data_home.join("www")),
+            let web_root = match crate::env_override::lookup("PICASU_WEB_ROOT") {
+                Some(p) => Some(PathBuf::from(p)),
+                None => Some(data_home.join("www")),
             };
 
             let config = AppConfig {
@@ -994,7 +994,7 @@ impl AppConfig {
         }
 
         Self::apply_env_overrides_with(&mut config, |name| {
-            cli_env_override(name, overrides).or_else(|| std::env::var(name).ok())
+            cli_env_override(name, overrides).or_else(|| crate::env_override::lookup(name))
         });
 
         // Backfill users_home once for existing configs that lack it, mirroring

@@ -46,12 +46,14 @@ has safe equivalents: `process::test_kill_process`, `process::kill_process`,
 4. [x] Final validation: `just backend-check` + `just backend-test` green
        (1203 passed); shipped crates have no `unsafe_code`, and the only
        `#[unsafe(...)]` left in the workspace is the dylint `no_mangle` ABI.
-5. [ ] Test-crate unsafe (follow-up, needs its own design):
-       `backend/tests/*.rs` still use
-       `unsafe { std::env::set_var/remove_var }` (10 blocks across 5 files)
-       for hermetic config/path setup. Removing it needs a hermetic override
-       seam that also covers `get_config_path` / `resolve_root` / the
-       first-launch env reads, not just `apply_env_overrides_with`.
+5. [ ] Test-crate unsafe, option A (hermetic seam):
+   - 5a. Add a process-wide `PICASU_*` override seam (`env_override::lookup`,
+     map first then real env) and route every `PICASU_*` read in `backend/src`
+     through it.
+   - 5b. Convert `backend/tests/*.rs` from `set_var`/`remove_var` to
+     `set_override`/`clear_overrides`. The seam is sound under the mandated
+     nextest runner (one process per test); plain `cargo test` shares a
+     process, which the current `set_var` already assumes against.
 
 ## Out of scope
 
