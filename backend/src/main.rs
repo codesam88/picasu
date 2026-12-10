@@ -64,33 +64,12 @@ fn main() {
         return;
     }
 
-    if cli.trivial_passwords {
-        // SAFETY: `main` is still single-threaded here — no worker or
-        // server thread has been spawned yet — so mutating the process
-        // environment is sound. The flag wins over a preset env var: it is
-        // the most explicit, closest-to-the-invocation setting.
-        unsafe {
-            std::env::set_var("PICASU_TRIVIAL_PASSWORDS", "true");
-        }
-    }
-
-    if cli.bootstrap_admin {
-        // SAFETY: see the `--trivial-passwords` bridge above — still
-        // single-threaded, and the flag is the most explicit setting.
-        unsafe {
-            std::env::set_var("PICASU_BOOTSTRAP_ADMIN", "true");
-        }
-    }
-
-    if cli.observer_stats {
-        // SAFETY: see the `--trivial-passwords` bridge above — still
-        // single-threaded, and the flag is the most explicit setting.
-        unsafe {
-            std::env::set_var("PICASU_OBSERVER_STATS", "1");
-        }
-    }
-
-    picasu::run();
+    let overrides = picasu::CliOverrides {
+        trivial_passwords: cli.trivial_passwords,
+        bootstrap_admin: cli.bootstrap_admin,
+        observer_stats: cli.observer_stats,
+    };
+    picasu::run(overrides);
 }
 
 #[cfg(test)]

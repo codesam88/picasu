@@ -30,7 +30,8 @@ fn api_first_launch_resolves_paths() {
 
     // No config.toml exists — first launch should create it
     assert!(!cfg_dir.join("config.toml").exists());
-    AppConfig::init().expect("first-launch AppConfig::init() must succeed");
+    AppConfig::init(picasu::CliOverrides::default())
+        .expect("first-launch AppConfig::init() must succeed");
     assert!(
         cfg_dir.join("config.toml").exists(),
         "config.toml should be created"

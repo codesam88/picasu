@@ -782,6 +782,29 @@ pub(crate) fn with_config<T>(f: impl FnOnce(&AppConfig) -> T) -> T {
 /// fails in one place instead of compiling silently in two.
 pub type ThrottleSchedules = [(&'static str, (u64, u32, u64, u64)); 3];
 
+/// CLI flags that override their equivalent `PICASU_*` env vars at startup.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CliOverrides {
+    pub trivial_passwords: bool,
+    pub bootstrap_admin: bool,
+    pub observer_stats: bool,
+}
+
+/// Value a set CLI flag contributes for an env-var name. Observer stats is
+/// consumed directly at startup in [`crate::run`], not through this lookup.
+fn cli_env_override(name: &str, overrides: CliOverrides) -> Option<String> {
+    let enabled = match name {
+        "PICASU_TRIVIAL_PASSWORDS" => overrides.trivial_passwords,
+        "PICASU_BOOTSTRAP_ADMIN" => overrides.bootstrap_admin,
+        _ => false,
+    };
+    if enabled {
+        Some("true".to_string())
+    } else {
+        None
+    }
+}
+
 impl AppConfig {
     pub fn get_jwt_secret_key(&self) -> Vec<u8> {
         match self.auth_key.as_ref() {
@@ -859,6 +882,9 @@ impl AppConfig {
         ]
     }
 
+    /// CLI flags in `overrides` take precedence over their equivalent
+    /// environment variables.
+    ///
     /// # Panics
     /// Panics if the global configuration is already initialized.
     /// # Errors
@@ -866,7 +892,7 @@ impl AppConfig {
     /// degenerate; the caller must fail startup instead of serving with a
     /// silently altered throttle policy.
     #[allow(clippy::too_many_lines)]
-    pub fn init() -> anyhow::Result<()> {
+    pub fn init(overrides: CliOverrides) -> anyhow::Result<()> {
         let config_path = get_config_path();
         let config_path_display = config_path.display();
 
@@ -967,7 +993,9 @@ impl AppConfig {
             warn!("Failed to save default config: {e}");
         }
 
-        Self::apply_env_overrides(&mut config);
+        Self::apply_env_overrides_with(&mut config, |name| {
+            cli_env_override(name, overrides).or_else(|| std::env::var(name).ok())
+        });
 
         // Backfill users_home once for existing configs that lack it, mirroring
         // the first-launch default for image_home. Explicit (non-empty) values
@@ -1033,10 +1061,6 @@ impl AppConfig {
         // Let the logger know where we ended up
         info!("Configuration loaded successfully.");
         Ok(())
-    }
-
-    fn apply_env_overrides(config: &mut AppConfig) {
-        Self::apply_env_overrides_with(config, |name| std::env::var(name).ok());
     }
 
     /// Env-override application with the variable lookup injected, so
@@ -1639,6 +1663,66 @@ login_user_long_max_ban_secs = 700
         assert_eq!(config.login_user_long_base_ban_secs, 23);
         assert_eq!(config.login_user_long_max_ban_secs, 232);
         assert!(config.validate_login_throttle().is_ok());
+    }
+
+    #[test]
+    fn cli_overrides_win_over_injected_env() {
+        let overrides = CliOverrides {
+            trivial_passwords: true,
+            bootstrap_admin: true,
+            ..CliOverrides::default()
+        };
+        let env = [
+            ("PICASU_TRIVIAL_PASSWORDS", "false"),
+            ("PICASU_BOOTSTRAP_ADMIN", "false"),
+        ];
+        let mut config = AppConfig {
+            trivial_passwords: false,
+            bootstrap_admin: false,
+            ..AppConfig::default()
+        };
+        AppConfig::apply_env_overrides_with(&mut config, |name| {
+            cli_env_override(name, overrides).or_else(|| {
+                env.iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| (*value).to_string())
+            })
+        });
+        assert!(config.trivial_passwords);
+        assert!(config.bootstrap_admin);
+    }
+
+    #[test]
+    fn unset_cli_overrides_fall_back_to_injected_env() {
+        let env = [
+            ("PICASU_TRIVIAL_PASSWORDS", "true"),
+            ("PICASU_BOOTSTRAP_ADMIN", "true"),
+        ];
+        let mut config = AppConfig::default();
+        AppConfig::apply_env_overrides_with(&mut config, |name| {
+            cli_env_override(name, CliOverrides::default()).or_else(|| {
+                env.iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| (*value).to_string())
+            })
+        });
+        assert!(config.trivial_passwords);
+        assert!(config.bootstrap_admin);
+    }
+
+    #[test]
+    fn cli_env_override_maps_only_set_config_flags() {
+        let overrides = CliOverrides {
+            trivial_passwords: true,
+            ..CliOverrides::default()
+        };
+        assert_eq!(
+            cli_env_override("PICASU_TRIVIAL_PASSWORDS", overrides).as_deref(),
+            Some("true")
+        );
+        assert_eq!(cli_env_override("PICASU_BOOTSTRAP_ADMIN", overrides), None);
+        assert_eq!(cli_env_override("PICASU_OBSERVER_STATS", overrides), None);
+        assert_eq!(cli_env_override("PICASU_PORT", overrides), None);
     }
 
     /// One degenerate login-throttle schedule: a label plus a builder for a

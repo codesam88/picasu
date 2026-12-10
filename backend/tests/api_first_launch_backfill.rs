@@ -29,7 +29,7 @@ image_home = "{}"
         std::env::set_var("PICASU_DATA_HOME", dat_dir.to_str().expect("utf8"));
     }
 
-    AppConfig::init().expect("init must succeed");
+    AppConfig::init(picasu::CliOverrides::default()).expect("init must succeed");
     let cfg = APP_CONFIG.get().expect("cfg").read().expect("lock");
     assert_eq!(
         cfg.users_home.as_deref(),

@@ -568,7 +568,7 @@ fn reset_counters() {
 
 /// Environment variable selecting the observer-stats opt-in. Only the
 /// literal value `1` enables it; unset, empty, or any other value keeps
-/// it disabled. Env-only.
+/// it disabled. The `--observer-stats` CLI flag enables it too.
 pub const OBSERVER_STATS_ENV_VAR: &str = "PICASU_OBSERVER_STATS";
 
 /// Env/CLI opt-in for the extra observer stats: per-scan drain table and

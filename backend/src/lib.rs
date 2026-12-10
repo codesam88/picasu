@@ -23,7 +23,7 @@ mod tasks;
 mod workflow;
 
 // Re-exports for integration tests that need to access the real init path.
-pub use model::config::{APP_CONFIG, AppConfig};
+pub use model::config::{APP_CONFIG, AppConfig, CliOverrides};
 pub use model::config::{configured_data_home, configured_trivial_passwords};
 pub use router::builder::build_rocket_with_config;
 pub use storage::files::DATA_PATH;
@@ -79,7 +79,7 @@ pub(crate) fn bootstrap_boot_gate() -> anyhow::Result<()> {
 }
 
 #[allow(clippy::missing_panics_doc)]
-pub fn run() {
+pub fn run(overrides: CliOverrides) {
     // Size the process thread budget before any other subsystem can touch
     // rayon (see CURRENT_NUM_THREADS for the ordering requirement).
     let _ = *CURRENT_NUM_THREADS;
@@ -87,19 +87,20 @@ pub fn run() {
     // Initialize logger first thing
     initialize_logger();
 
-    // Observer-stats opt-in (env-only; --observer-stats bridges here via
-    // set_var in main). Read once at startup.
-    let observer_stats = std::env::var(OBSERVER_STATS_ENV_VAR).ok().as_deref() == Some("1");
+    // Observer-stats opt-in: --observer-stats flag or PICASU_OBSERVER_STATS=1.
+    // Read once at startup; the flag wins over any preset env value.
+    let observer_stats = overrides.observer_stats
+        || std::env::var(OBSERVER_STATS_ENV_VAR).ok().as_deref() == Some("1");
     crate::tasks::observe::set_observer_stats(observer_stats);
     if observer_stats {
         warn!(
-            "observer stats enabled (PICASU_OBSERVER_STATS=1): per-scan tables and wrap lines will be logged"
+            "observer stats enabled (--observer-stats or PICASU_OBSERVER_STATS=1): per-scan tables and wrap lines will be logged"
         );
     }
 
     // Initialize core subsystems (Config, DB, FFmpeg checks).
     // Must run first so DATA_PATH is resolved from config.
-    if let Err(err) = initialize() {
+    if let Err(err) = initialize(overrides) {
         error!("{err}");
         std::process::exit(1);
     }

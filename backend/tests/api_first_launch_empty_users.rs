@@ -25,7 +25,7 @@ users_home = ""
         std::env::set_var("PICASU_DATA_HOME", dat_dir.to_str().expect("utf8"));
     }
 
-    let res = AppConfig::init();
+    let res = AppConfig::init(picasu::CliOverrides::default());
     assert!(res.is_err(), "explicit empty users_home must abort boot");
 
     unsafe {

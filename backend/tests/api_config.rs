@@ -90,7 +90,8 @@ auth_key = "jwt-key-from-toml"
 
         // ── Load config ───────────────────────────────────────────────
         std::fs::create_dir_all(dat_dir.join("db")).expect("create db dir under data home");
-        AppConfig::init().expect("first AppConfig::init() in the test binary must succeed");
+        AppConfig::init(picasu::CliOverrides::default())
+            .expect("first AppConfig::init() in the test binary must succeed");
         // Open the first-run bootstrap window for this test binary (like
         // api_watcher and the shared bootstrap harness). Without it,
         // `POST /post/users/bootstrap` would 401 on a non-empty check and
