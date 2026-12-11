@@ -19,9 +19,12 @@ on:
       - ".github/ISSUE_TEMPLATE/**"
       - ".github/copilot-instructions.md"
   workflow_dispatch:
+  workflow_call:
 
+# A called workflow sees the caller's name in github.workflow, so a literal
+# prefix keeps this group distinct from any caller's group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:

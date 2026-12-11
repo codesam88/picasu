@@ -1,0 +1,172 @@
+name: Release tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A called workflow sees the caller's name in github.workflow, so a literal
+# prefix keeps this group distinct from any caller's group.
+concurrency:
+  group: release-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Linux Binary
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check tag, Cargo, and frontend versions match
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          CARGO_VERSION=$(grep -m1 '^version = ' backend/Cargo.toml | sed -E 's/^version = "([^"]+)"/\1/')
+          FRONTEND_VERSION=$(node -p "require('./frontend/package.json').version")
+          echo "tag=$TAG cargo=$CARGO_VERSION frontend=$FRONTEND_VERSION"
+          if [ "$TAG" != "$CARGO_VERSION" ] || [ "$TAG" != "$FRONTEND_VERSION" ]; then
+            echo "::error::Version mismatch: tag=$TAG, backend/Cargo.toml=$CARGO_VERSION, frontend/package.json=$FRONTEND_VERSION"
+            exit 1
+          fi
+
+      # The tool installs below are `just` recipes.
+      - name: Read pinned tool versions
+        run: echo "JUST_VERSION=$(grep '^JUST_VERSION=' scripts/deps/versions.env | cut -d'"' -f2)" >> "$GITHUB_ENV"
+
+      - name: Install just
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just@${{ env.JUST_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # rust-toolchain.toml is the toolchain source of truth (same as CI):
+      # with the repo checked out, rustup selects the pinned channel
+      # automatically. No toolchain input here, so nothing can float.
+      - name: Install Rust target
+        run: rustup target add x86_64-unknown-linux-gnu
+
+      - name: Install Frontend Dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Build Frontend
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Build Rust Backend
+        working-directory: ./backend
+        run: cargo build --release --features "embed-frontend auto-open-browser"
+
+      # The route-set gate, run on the binary that is about to ship: every route
+      # this build mounts must be in the committed spec, and an operation the
+      # document carries that nothing mounts is drift unless it is feature-gated
+      # and the feature is off here.
+      - name: Check the shipped binary's routes against the committed spec
+        run: just openapi-routes-release
+
+      # The production-level test run: the same suite, in the optimized build
+      # that is about to ship. It runs here and only here — a release is the
+      # moment the optimized build has to earn its keep, and the pull-request
+      # path does not pay for a release-profile compile of everything.
+      - name: Install cargo-nextest
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          just install nextest
+          cargo nextest --version
+
+      # The video pipeline spawns ffprobe and ffmpeg. The pinned static build
+      # is the one the package ships, so the release-mode tests run against
+      # the ffmpeg that reaches the admin's machine.
+      - name: Install ffmpeg
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          just install ffmpeg
+          ffmpeg -version
+
+      - name: Install Playwright browsers
+        run: npx playwright install chromium
+        working-directory: ./frontend
+
+      # The scenarios generate their fixture images through snapfab, which
+      # spawns ExifTool to write the metadata.
+      - name: Install ExifTool
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          just install exiftool
+          exiftool -ver
+
+      - name: Test the release build
+        run: |
+          just backend-test-release
+          PICASU_BINARY=target/release/picasu just frontend-playwright
+
+      # Two packages:
+      #
+      # - the plain one carries the server only: ffmpeg comes from the
+      #   admin's own distribution, the version their system supports and
+      #   updates.
+      # - the bundled one adds the pinned static ffmpeg that was installed
+      #   and tested above — the same copy, not a second download from a
+      #   floating URL, which would put an untested binary in the admin's
+      #   hands.
+      - name: Prepare Release Packages
+        run: |
+          mkdir -p package/picasu-linux/bin
+
+          cp target/release/picasu package/picasu-linux/
+          chmod +x package/picasu-linux/picasu
+
+          cp "$HOME/.local/bin/ffmpeg" package/picasu-linux/bin/
+          cp "$HOME/.local/bin/ffprobe" package/picasu-linux/bin/
+          chmod +x package/picasu-linux/bin/ffmpeg
+          chmod +x package/picasu-linux/bin/ffprobe
+
+          ./package/picasu-linux/bin/ffmpeg -version | head -n 1
+
+      - name: Create Tarballs
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          cd package
+
+          VERSION="$GITHUB_REF_NAME"
+          echo "Detected version: $VERSION"
+
+          # The plain package: the server, with ffmpeg from the distribution.
+          mkdir -p plain
+          cp picasu-linux/picasu plain/
+          tar -czf "../picasu-linux-$VERSION.tar.gz" --transform 's,^plain,picasu-linux,' plain
+
+          # The bundled package: the server plus the pinned static ffmpeg.
+          tar -czf "../picasu-linux-$VERSION-bundled.tgz" picasu-linux
+
+      - name: Create checksums
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION="$GITHUB_REF_NAME"
+          sha256sum "picasu-linux-$VERSION.tar.gz" "picasu-linux-$VERSION-bundled.tgz" > sha256sums.txt
+          cat sha256sums.txt
+
+      - name: Upload Artifact
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picasu-linux-package
+          path: |
+            picasu-linux-*.tar.gz
+            picasu-linux-*-bundled.tgz
+            sha256sums.txt
