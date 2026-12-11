@@ -18,47 +18,66 @@ default:
 _install-quint:
     just -d "{{ root }}" install quint
 
-# Static self-checks: prettier over the layer + typecheck both specs.
+# Static self-checks: prettier over the layer + typecheck the model entry.
 [group('quint')]
 lint: _install-quint
-    cd "{{ root }}/frontend" && npx prettier --check --no-error-on-unmatched-pattern '../utils/quint/**/*.md' '../utils/quint/coverage/**/*.ts'
-    cd "{{ root }}/frontend" && npx tsc --noEmit -p ../utils/quint/coverage/tsconfig.json
-    quint typecheck "{{ pipeline_dir }}/eventual-consistency.qnt"
-    quint typecheck "{{ pipeline_dir }}/asset-aspects.qnt"
+    cd "{{ root }}/frontend" && npx --no-install prettier --check --no-error-on-unmatched-pattern '../utils/quint/**/*.md' '../utils/quint/coverage/**/*.ts'
+    cd "{{ root }}/frontend" && npx --no-install tsc --noEmit -p ../utils/quint/coverage/tsconfig.json
+    quint typecheck "{{ pipeline_dir }}/entry-canonical.qnt"
+    quint typecheck "{{ pipeline_dir }}/entry-reduced-paths.qnt"
+    quint typecheck "{{ pipeline_dir }}/entry-reduced.qnt"
 
 # Apply formatting.
 [group('quint')]
 format:
-    cd "{{ root }}/frontend" && npx prettier --write --no-error-on-unmatched-pattern '../utils/quint/**/*.md'
+    cd "{{ root }}/frontend" && npx --no-install prettier --write --no-error-on-unmatched-pattern '../utils/quint/**/*.md'
 
-# Fast spec gates: run on any code change (no model runs).
+# Fast spec gates: run on any code change (no model runs). The run sources
+# named here feed the doc status line; they are the files `test` executes.
 [group('quint')]
 check:
-    node "{{ source_directory() }}/coverage/bin/check.ts" all "{{ pipeline_dir }}"
+    node "{{ source_directory() }}/coverage/bin/check.ts" all "{{ pipeline_dir }}" "{{ docs_report }}" merged.qnt
 
-# Run both model entries at the standard sample count (10k per run).
+# Run the model entry at the standard sample count (10k per run).
 [group('quint')]
 test: _install-quint
-    quint test "{{ pipeline_dir }}/eventual-consistency.qnt"
-    quint test "{{ pipeline_dir }}/asset-aspects.qnt"
+    quint test "{{ pipeline_dir }}/entry-canonical.qnt"
 
 # Deep model runs, elevated sample counts (nightly; tens of minutes).
 [group('quint')]
 fulltest: _install-quint
     #!/usr/bin/env bash
     set -euo pipefail
-    quint test --max-samples 100000 "{{ pipeline_dir }}/eventual-consistency.qnt"
-    quint test --max-samples 100000 "{{ pipeline_dir }}/asset-aspects.qnt"
+    quint test --max-samples 100000 "{{ pipeline_dir }}/entry-canonical.qnt"
+
+# B5 regression: the fold-built value domains and the map-built replacements
+# in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06).
+[group('quint')]
+b5-equality: _install-quint
+    quint test "{{ source_directory() }}/inductive/tools/b5-set-equality.qnt"
+
+# Transition-index map vs the rung server logs (needs the lane logs present).
+[group('quint')]
+transition-map-check:
+    python3 "{{ source_directory() }}/inductive/tools/transition-map-check.py"
+
+# Advisory (nightly): the partitioned inductive-invariant check for the
+# inductive lane. partitioned-typeok.sh is a thin loop over run-rung.sh;
+# each rung appends one verdict row to tools/runs.tsv. Not a merge gate.
+[group('quint')]
+inductive-partitioned: _install-quint
+    bash "{{ source_directory() }}/inductive/tools/partitioned-typeok.sh" TypeOK
 
 # Regenerate docs/eventual-consistency.md from the catalogs.
 [group('quint')]
 docs:
-    node "{{ source_directory() }}/coverage/bin/check.ts" docs "{{ pipeline_dir }}" "{{ docs_report }}"
+    node "{{ source_directory() }}/coverage/bin/check.ts" docs "{{ pipeline_dir }}" "{{ docs_report }}" merged.qnt
+    plan format -w 78 "{{ docs_report }}"
 
 # Generated-doc drift gate: regenerate + diff against the committed doc.
 [group('quint')]
 doc-check:
-    node "{{ source_directory() }}/coverage/bin/check.ts" doc-check "{{ pipeline_dir }}" "{{ docs_report }}"
+    node "{{ source_directory() }}/coverage/bin/check.ts" doc-check "{{ pipeline_dir }}" "{{ docs_report }}" merged.qnt
 
 # Checker self-tests: fixtures prove the gates fail when they should.
 [group('quint')]
