@@ -59,17 +59,22 @@ classification.
 
 ## Components
 
-- `utils/quint/pipeline/<subsystem>.qnt`: the model — actors, shared state,
-  actions with enabling conditions, invariants (`NoLostUpload`-style safety
-  properties on finite bounds), and `quint test` runs asserting settled
-  states. Run `quint typecheck` and `quint test`; explore with `quint run`.
+- `utils/quint/pipeline/merged.qnt`: the model — actors, shared state, actions
+  with enabling conditions, invariants (`NoLostUpload`-style safety properties
+  on finite bounds), and `quint test` runs asserting settled states. Entry
+  points (`entry-canonical.qnt`, `entry-reduced*.qnt`) bind the instance
+  bounds. Run `quint typecheck` and `quint test`; explore with `quint run`.
+- `utils/quint/inductive/`: the inductive convergence proof over the same
+  protocol (core model, PATHS=3 and PATHS=4 entries, runbook, findings). See
+  `utils/quint/inductive/README.md` and `RUNBOOK.md`.
+- `utils/quint/scripts/`: the checker-rung lane (runner, decoder, transition
+  map, audit/differential gates, ledger, witnesses).
 - `scripts/deps/quint.sh` + `QUINT_VERSION`: pinned toolchain, installed via
   `just install quint`, no JDK required.
-- `just quint test`: typecheck (via `lint`) plus model runs over both pipeline
-  specs (`utils/quint/pipeline/eventual-consistency.qnt` and
-  `utils/quint/pipeline/asset-aspects.qnt`), wired into the `check` aggregate
-  so every precommit runs it. The operations layer (`pipeline/operations.json`
-  and backend markers) is validated by `just quint check`.
+- `just quint test`: typecheck (via `lint`) plus model runs over the canonical
+  entry, wired into the `check` aggregate so every precommit runs it. The
+  operations layer (`pipeline/operations.json` and backend markers) is
+  validated by `just quint check`.
 - Requirement registry: `utils/quint/pipeline/requirements.json` carries each
   derived obligation with owner, gate and status; the generated
   `utils/quint/pipeline/traceability.json` maps model definitions to their
