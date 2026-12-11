@@ -10,6 +10,7 @@ use arrayvec::ArrayString;
 use snapfab::{PhotoSpec, generate_batch};
 
 use crate::model::abstract_data::AbstractData;
+use crate::storage::asset_path::AssetLocation;
 use crate::storage::asset_store;
 use crate::tasks::batcher::flush_tree::{flush_tables, sweep_remove_batch};
 use crate::tests::bootstrap::{
@@ -404,5 +405,112 @@ fn edit_flags_bulk_trash_uses_single_write_txn() {
 
     std::fs::remove_dir_all(&dir_a).ok();
     std::fs::remove_dir_all(&dir_b).ok();
+    reset_backend_state();
+}
+
+#[test]
+fn move_onto_ghost_retracts_displaced_row_and_album_delta() {
+    let _guard = lock();
+    let _ = &*TEST_ENV;
+    reset_backend_state();
+    let (ghost_album, dest_dir) = create_album("ghost_dest");
+    let (source_album, source_dir) = create_album("ghost_source");
+
+    // The ghost: indexed as a destination-album member, then its file is
+    // deleted outside the delete/sweep path so the row stays behind.
+    let ghost_path = flush_member(&dest_dir, "photo.jpg", 4, ghost_album);
+    let ghost_id = member_id_at(&ghost_path);
+    let ghost_hash = hash_file(&ghost_path);
+    assert_eq!(
+        album_member_ids(ghost_album.as_str()),
+        vec![ghost_id.to_string()]
+    );
+    assert_album_aggregates_exact(ghost_album.as_str());
+    assert!(
+        crate::process::transitor::load_metadata_record(ghost_id.as_str())
+            .expect("read ghost metadata")
+            .is_some(),
+        "ghost must hold a metadata payload before the move"
+    );
+    std::fs::remove_file(&ghost_path).expect("delete ghost file without the delete path");
+
+    // The mover: a real asset in another album, moved onto the ghost's path.
+    let source_path = flush_member(&source_dir, "photo.jpg", 8, source_album);
+    let mover_id = member_id_at(&source_path);
+    let mover_hash = hash_file(&source_path);
+    let mut moved = asset_store::get_asset_by_id(mover_id.as_str())
+        .expect("read mover record")
+        .expect("mover record exists");
+    let old_location = moved.location();
+    let new_path = ghost_path.clone();
+    std::fs::rename(&source_path, &new_path).expect("move mover file onto ghost path");
+    let new_location = AssetLocation::from_absolute(&new_path).expect("dest location");
+    moved.path = new_location.rel.clone();
+    moved.root = new_location.root.clone();
+    moved.album_id = Some(ghost_album);
+    asset_store::move_asset_mapping(&old_location, &new_location, &moved)
+        .expect("move onto ghost path");
+
+    // The destination now names the mover, whose record and payload survive.
+    let moved_path_str = new_path.to_string_lossy().into_owned();
+    assert_eq!(
+        asset_store::get_asset_id_by_path(&moved_path_str).expect("read destination path"),
+        Some(mover_id),
+        "destination mapping must name the mover"
+    );
+    let stored = asset_store::get_asset_by_id(mover_id.as_str())
+        .expect("read mover record")
+        .expect("mover record exists");
+    assert_eq!(
+        stored.path, new_location.rel,
+        "mover record path must be the destination"
+    );
+    assert!(
+        crate::process::transitor::load_metadata_record(mover_id.as_str())
+            .expect("read mover metadata")
+            .is_some(),
+        "mover metadata payload must survive"
+    );
+    assert!(
+        asset_store::get_dupe_ids(mover_hash.as_str())
+            .expect("read mover dupe group")
+            .contains(&mover_id),
+        "mover dupe membership must survive"
+    );
+
+    // The displaced ghost is retracted from every table.
+    assert!(
+        asset_store::get_asset_by_id(ghost_id.as_str())
+            .expect("read ghost record")
+            .is_none(),
+        "the displaced record must leave ASSET_BY_ID"
+    );
+    assert!(
+        crate::process::transitor::load_metadata_record(ghost_id.as_str())
+            .expect("read ghost metadata")
+            .is_none(),
+        "the displaced payload must leave METADATA_TABLE"
+    );
+    assert!(
+        !asset_store::get_dupe_ids(ghost_hash.as_str())
+            .expect("read ghost dupe group")
+            .contains(&ghost_id),
+        "the displaced id must leave DUPE_INDEX"
+    );
+    assert_eq!(
+        album_member_ids(ghost_album.as_str()),
+        vec![mover_id.to_string()],
+        "the ghost member row must be retracted before the mover joins"
+    );
+    let payload = read_album_payload(ghost_album.as_str());
+    assert_eq!(
+        payload.item_count, 1,
+        "the ghost must not remain in the album aggregate"
+    );
+    assert_album_aggregates_exact(ghost_album.as_str());
+    assert_album_aggregates_exact(source_album.as_str());
+
+    std::fs::remove_dir_all(&dest_dir).ok();
+    std::fs::remove_dir_all(&source_dir).ok();
     reset_backend_state();
 }
