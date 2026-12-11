@@ -25,7 +25,7 @@ mkdir -p "$LOGDIR" "$DISK_TMP"
 
 discover_jar() {
   if [ -n "${APALACHE_JAR:-}" ]; then echo "$APALACHE_JAR"; return; fi
-  ls "$HOME"/.quint/apalache-dist-*/apalache/lib/apalache.jar 2>/dev/null | sort | tail -1
+  find "$HOME/.quint" -path '*/apalache-dist-*/apalache/lib/apalache.jar' -print 2>/dev/null | sort | tail -1
 }
 
 mem_free_gb() { free -g | sed -n 2p | awk '{print $7}'; }
@@ -63,7 +63,7 @@ case "$CMD" in
     JAR=$(discover_jar)
     export JRE_BIN PATH="$JRE_BIN:$PATH" TMPDIR="$DISK_TMP"
     export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$DISK_TMP"
-    nohup nice -n ${NICE:-10} java -Xmx$HEAP -Xms2g -XX:+UseG1GC -Djava.io.tmpdir="$DISK_TMP" \
+    nohup nice -n "${NICE:-10}" java -Xmx"$HEAP" -Xms2g -XX:+UseG1GC -Djava.io.tmpdir="$DISK_TMP" \
       -jar "$JAR" server --port="$PORT" > "$LOGDIR/server-$PORT.log" 2>&1 &
     sleep 15
     local_pid=$(live_pid "$PORT")
@@ -89,7 +89,7 @@ case "$CMD" in
     [ -n "$jpid" ] || { echo "no server on $PORT"; exit 1; }
     f="$LOGDIR/mem-$PORT.log"; : > "$f"
     last_state=""
-    for i in $(seq 1 $((dur / 5))); do
+    for _ in $(seq 1 $((dur / 5))); do
       r=$(ps -o rss= -p "$jpid" 2>/dev/null | tr -d ' ')
       # Execution-state markers: the server log's latest phase/step line,
       # so the memory curve can be attributed to phases reliably.

@@ -43,31 +43,33 @@ graph LR
 
 ## Orphans (not reachable from a global rule or CI workflow)
 
-| Orphan                  | Orphan                |
-| ----------------------- | --------------------- |
-| `backend-build`         | `docs-mdbook`         |
-| `backend-build-release` | `docs-openapi`        |
-| `backend-format`        | `docs-serve`          |
-| `bench::battery`        | `format`              |
-| `bench::clean`          | `frontend-format`     |
-| `bench::compare`        | `fuzz::clean`         |
-| `bench::extract`        | `fuzz::diff`          |
-| `bench::format`         | `fuzz::roles`         |
-| `bench::lint`           | `fuzz::run`           |
-| `bench::prepare`        | `gates-docs`          |
-| `bench::run`            | `install-dev`         |
-| `bench::seed-images`    | `quint::doc-check`    |
-| `bench::server`         | `quint::docs`         |
-| `bench::status`         | `quint::format`       |
-| `bench::test`           | `quint::fulltest`     |
-| `branches-prune`        | `quint::selftest`     |
-| `build`                 | `quint::test`         |
-| `build-release`         | `run`                 |
-| `check-tools`           | `setup-dev`           |
-| `clean`                 | `setup-sccache`       |
-| `commit-check`          | `test-release`        |
-| `distclean`             | `utils-format`        |
-| `docs-format`           | `zizmor-check-online` |
+| Orphan                  | Orphan                         |
+| ----------------------- | ------------------------------ |
+| `backend-build`         | `docs-serve`                   |
+| `backend-build-release` | `format`                       |
+| `backend-format`        | `frontend-format`              |
+| `bench::battery`        | `fuzz::clean`                  |
+| `bench::clean`          | `fuzz::diff`                   |
+| `bench::compare`        | `fuzz::roles`                  |
+| `bench::extract`        | `fuzz::run`                    |
+| `bench::format`         | `gates-docs`                   |
+| `bench::lint`           | `install-dev`                  |
+| `bench::prepare`        | `quint::b5-equality`           |
+| `bench::run`            | `quint::doc-check`             |
+| `bench::seed-images`    | `quint::docs`                  |
+| `bench::server`         | `quint::format`                |
+| `bench::status`         | `quint::fulltest`              |
+| `bench::test`           | `quint::inductive-partitioned` |
+| `branches-prune`        | `quint::selftest`              |
+| `build`                 | `quint::test`                  |
+| `build-release`         | `quint::transition-map-check`  |
+| `check-tools`           | `run`                          |
+| `clean`                 | `setup-dev`                    |
+| `commit-check`          | `setup-sccache`                |
+| `distclean`             | `test-release`                 |
+| `docs-format`           | `utils-format`                 |
+| `docs-mdbook`           | `zizmor-check-online`          |
+| `docs-openapi`          |                                |
 
 ## Rules by group
 
@@ -335,23 +337,29 @@ local `test` aggregate
 
 ```mermaid
 graph TD
+  quint__b5-equality["quint::b5-equality"]
   quint__check["quint::check"]
   quint__doc-check["quint::doc-check"]
   quint__docs["quint::docs"]
   quint__format["quint::format"]
   quint__fulltest["quint::fulltest"]
+  quint__inductive-partitioned["quint::inductive-partitioned"]
   quint__lint["quint::lint"]
   quint__selftest["quint::selftest"]
   quint__test["quint::test"]
+  quint__transition-map-check["quint::transition-map-check"]
 ```
 
-| Rule (justfile)    | Description                                                            | CI Workflow | Trigger |
-| ------------------ | ---------------------------------------------------------------------- | ----------- | ------- |
-| `quint::check`     | Fast spec gates: run on any code change (no model runs).               | ❌️          | -       |
-| `quint::doc-check` | Generated-doc drift gate: regenerate + diff against the committed doc. | ❌️          | -       |
-| `quint::docs`      | Regenerate docs/eventual-consistency.md from the catalogs.             | ❌️          | -       |
-| `quint::format`    | Apply formatting.                                                      | ❌️          | -       |
-| `quint::fulltest`  | Deep model runs, elevated sample counts (nightly; tens of minutes).    | ❌️          | -       |
-| `quint::lint`      | Static self-checks: prettier over the layer + typecheck both specs.    | ❌️          | -       |
-| `quint::selftest`  | Checker self-tests: fixtures prove the gates fail when they should.    | ❌️          | -       |
-| `quint::test`      | Run both model entries at the standard sample count (10k per run).     | ❌️          | -       |
+| Rule (justfile)                | Description                                                                  | CI Workflow | Trigger |
+| ------------------------------ | ---------------------------------------------------------------------------- | ----------- | ------- |
+| `quint::b5-equality`           | in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06). | ❌️          | -       |
+| `quint::check`                 | named here feed the doc status line; they are the files `test` executes.     | ❌️          | -       |
+| `quint::doc-check`             | Generated-doc drift gate: regenerate + diff against the committed doc.       | ❌️          | -       |
+| `quint::docs`                  | Regenerate docs/eventual-consistency.md from the catalogs.                   | ❌️          | -       |
+| `quint::format`                | Apply formatting.                                                            | ❌️          | -       |
+| `quint::fulltest`              | Deep model runs, elevated sample counts (nightly; tens of minutes).          | ❌️          | -       |
+| `quint::inductive-partitioned` | each rung appends one verdict row to tools/runs.tsv. Not a merge gate.       | ❌️          | -       |
+| `quint::lint`                  | Static self-checks: prettier over the layer + typecheck the model entry.     | ❌️          | -       |
+| `quint::selftest`              | Checker self-tests: fixtures prove the gates fail when they should.          | ❌️          | -       |
+| `quint::test`                  | Run the model entry at the standard sample count (10k per run).              | ❌️          | -       |
+| `quint::transition-map-check`  | Transition-index map vs the rung server logs (needs the lane logs present).  | ❌️          | -       |

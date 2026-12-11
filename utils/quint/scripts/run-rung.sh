@@ -111,8 +111,8 @@ if ! df --output=fstype "$DISK_TMP" 2>/dev/null | tail -1 | grep -qE "ext[234]|x
 fi
 
 choose_port() {
-  local p i
-  for i in $(seq 1 400); do
+  local p
+  for _ in $(seq 1 400); do
     p=$((20000 + RANDOM % 40000))
     if ss -tln 2>/dev/null | awk '{print $4}' | grep -qE ":$p$"; then
       continue
@@ -179,6 +179,7 @@ CLIENT_LOG="$PROBE/$STEM.log"
 SERVER_LOG="$LOGDIR/server-$PORT.log"
 SERVER_PID=""
 SERVER_DIR=""
+# shellcheck disable=SC2329  # invoked via the trap below
 cleanup() {
   if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
     kill "$SERVER_PID" 2>/dev/null

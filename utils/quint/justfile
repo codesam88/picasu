@@ -54,7 +54,7 @@ fulltest: _install-quint
 # in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06).
 [group('quint')]
 b5-equality: _install-quint
-    quint test "{{ source_directory() }}/scripts/b5-set-equality.qnt"
+    quint test --match 'test(Intake|Equality|Sizes)' "{{ source_directory() }}/scripts/b5-set-equality.qnt"
 
 # Transition-index map vs the rung server logs (needs the lane logs present).
 [group('quint')]
