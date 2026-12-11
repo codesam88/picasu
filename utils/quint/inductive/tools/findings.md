@@ -240,6 +240,11 @@ ranges carry over.
 | `p4-round4-vc0-t144-144` | allocator (`WorkerApplySuccess`) | HOLD | 1 |
 | `p4-round4-vc0-t0-99` | full batch | HOLD | 78 |
 | `p4-round4-vc0-t200-299` | full album-heavy batch | HOLD (73 picked, ~2.8 h at 40 GB; an earlier attempt's client timeout was ~3 min short) | — |
+| `p4-round4-vc0-t100-199` | full batch | HOLD (72 picked, ~3.05 h at 40 GB; an earlier 4 h attempt timed out) | — |
+
+All four batches HOLD at PATHS=4, so the second instance is complete. Peak RSS on
+`t100-199` was 10.1 GB (the first campaign rung with a memory curve; the monitor
+records RSS but not the phase markers — see the marker note in `PIPELINE.md`).
 
 The two size-sensitive spots — the album aggregate (the only global state) and
 the allocator — hold at PATHS=4, and the environment batch holds. The

@@ -155,11 +155,10 @@ D only if G1 must be a machine-checked general theorem.
 **B result (2026-12-09/10).** Round4 re-run at PATHS=4 (tracked entry
 `inductive-proof-p4.qnt`, one-line change; still 366 transitions, same branch
 structure): the album-mutating slice `237:252` HOLDs (13 picked), the
-allocator `144` HOLDs, the full `0:99` batch HOLDs (78 picked), and the full
-album-heavy `200:299` batch HOLDs (73 picked, ~2.8 h at 40 GB — a first
-attempt's client timeout was ~3 min short). So both size-sensitive spots (the
-album aggregate and the allocator) and both heavy batches are size-robust.
-Rungs in `tools/runs.tsv` (`p4-round4-vc0-*`).
+allocator `144` HOLDs, and **all four batches HOLD** — `0:99` (78 picked),
+`100:199` (~3.05 h), `200:299` (~2.8 h, 73 picked) and `300:365`. So both
+size-sensitive spots (the album aggregate and the allocator) and all four
+batches are size-robust. Rungs in `tools/runs.tsv` (`p4-round4-vc0-*`).
 
 **A drafted (2026-12-09):** `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` —
 role completeness at 3 paths, per-path locality of the conjuncts, and the
