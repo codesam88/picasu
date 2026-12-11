@@ -8,6 +8,7 @@ use crate::tasks::queue::submit_interactive_album;
 use arrayvec::ArrayString;
 use rocket::serde::{Deserialize, Serialize, json::Json};
 use std::fs;
+use std::path::Path;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,7 +16,28 @@ use std::fs;
 pub struct CreateDirAlbumData {
     #[schema(value_type = String)]
     pub parent_album_id: ArrayString<64>,
+    /// A single path segment: no separator and no control character.
+    #[schema(pattern = r"^[^/\\\x00-\x1F\x7F-\x9F]+$")]
     pub name: String,
+}
+
+/// Create `path` as a directory and register it as an album. An existing
+/// directory is a client-facing conflict; every other failure is internal.
+fn create_dir_and_register(path: &Path) -> Result<ArrayString<64>, AppError> {
+    fs::create_dir(path).map_err(|e| {
+        let kind = if e.kind() == std::io::ErrorKind::AlreadyExists {
+            ErrorKind::Conflict
+        } else {
+            ErrorKind::Internal
+        };
+        AppError::new(kind, format!("Failed to create directory: {e}"))
+    })?;
+    get_or_create_dir_album(path.to_path_buf()).map_err(|e| {
+        AppError::new(
+            ErrorKind::Internal,
+            format!("Failed to register album: {e}"),
+        )
+    })
 }
 
 /// Create a subdirectory under a dir-album and register it as an album.
@@ -30,8 +52,9 @@ pub struct CreateDirAlbumData {
 /// empty directory behind.
 ///
 /// Errors: 400 unusable `name`, or a `parentAlbumId` that names no dir-album —
-/// 401 missing or invalid credentials — 405 read-only mode — 500 the directory
-/// could not be created or the album not registered.
+/// 401 missing or invalid credentials — 405 read-only mode — 409 a directory
+/// with that name already exists under the parent — 500 the album was not
+/// registered or the parent not refreshed.
 #[utoipa::path(
         tag = "albums",
         request_body = CreateDirAlbumData,
@@ -52,6 +75,7 @@ pub struct CreateDirAlbumData {
             (status = 401, response = Unauthorized),
             (status = 403, description = "Forbidden"),
             (status = 405, description = "Read-only mode"),
+            (status = 409, description = "A directory with that name already exists"),
             (status = 500, description = "Internal error"),
         )
     )
@@ -70,7 +94,13 @@ pub async fn create_dir_album(
     let parent_album_id = data.parent_album_id;
 
     let name = data.name.trim().to_string();
-    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.chars().any(char::is_control)
+    {
         return Err(AppError::new(ErrorKind::InvalidInput, "Invalid album name"));
     }
 
@@ -84,25 +114,9 @@ pub async fn create_dir_album(
 
     let new_dir = parent_dir.join(&name);
 
-    let new_album_id = tokio::task::spawn_blocking(move || -> Result<ArrayString<64>, AppError> {
-        fs::create_dir(&new_dir).map_err(|e| {
-            AppError::new(
-                ErrorKind::Internal,
-                format!("Failed to create directory: {e}"),
-            )
-        })?;
-
-        let album_id = get_or_create_dir_album(new_dir).map_err(|e| {
-            AppError::new(
-                ErrorKind::Internal,
-                format!("Failed to register album: {e}"),
-            )
-        })?;
-
-        Ok(album_id)
-    })
-    .await
-    .or_raise(|| (ErrorKind::Internal, "Task failed"))??;
+    let new_album_id = tokio::task::spawn_blocking(move || create_dir_and_register(&new_dir))
+        .await
+        .or_raise(|| (ErrorKind::Internal, "Task failed"))??;
 
     submit_interactive_album(parent_album_id)
         .await

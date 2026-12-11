@@ -1,0 +1,21 @@
+name: create_dir_album rejects invalid names and reports name conflicts
+given:
+  - dir_album: /e2e_create_dir_album_errors/parent
+    id_as: $parent
+when:
+  - call: POST /post/create_dir_album
+    body:
+      parentAlbumId: "${parent}"
+      name: child
+    then:
+      - response.status: 200
+  - call: POST /post/create_dir_album
+    body:
+      parentAlbumId: "${parent}"
+      name: child
+    then:
+      - response.status: 409
+  - call: POST /post/create_dir_album
+    raw_body: '{"parentAlbumId":"${parent}","name":"bad\u0000name"}'
+then:
+  - response.status: 400
