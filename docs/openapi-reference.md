@@ -1408,8 +1408,9 @@ directory was created but before the album was registered leaves the empty
 directory behind.
 
 Errors: 400 unusable `name`, or a `parentAlbumId` that names no dir-album —
-401 missing or invalid credentials — 405 read-only mode — 500 the directory
-could not be created or the album not registered.
+401 missing or invalid credentials — 405 read-only mode — 409 a directory with
+that name already exists under the parent — 500 the album was not registered
+or the parent not refreshed.
 
 Operation ID: `create_dir_album`
 
@@ -1421,10 +1422,10 @@ Content type: `application/json` · Required: yes
 
 Schema: [CreateDirAlbumData](#creatediralbumdata)
 
-| Property        | Type   | Required | Description |
-| --------------- | ------ | -------- | ----------- |
-| `name`          | string | yes      |             |
-| `parentAlbumId` | string | yes      |             |
+| Property        | Type   | Required | Description                                                   |
+| --------------- | ------ | -------- | ------------------------------------------------------------- |
+| `name`          | string | yes      | A single path segment: no separator and no control character. |
+| `parentAlbumId` | string | yes      |                                                               |
 
 Example request:
 
@@ -1445,6 +1446,7 @@ Example request:
 | [403 Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)             | Forbidden                                                                                  | —                                     |
 | [404 Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)             | Not found                                                                                  | —                                     |
 | [405 Method Not Allowed](https://tools.ietf.org/html/rfc7231#section-6.5.5)    | Read-only mode                                                                             | —                                     |
+| [409 Conflict](https://tools.ietf.org/html/rfc7231#section-6.5.8)              | A directory with that name already exists                                                  | —                                     |
 | [422 Unprocessable Entity](https://tools.ietf.org/html/rfc2518#section-10.3)   | Unprocessable entity                                                                       | —                                     |
 | [500 Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1) | Internal error                                                                             | —                                     |
 
@@ -4038,10 +4040,10 @@ One annotated configuration field as returned by `GET /get/admin/config`.
 
 ### CreateDirAlbumData
 
-| Property        | Type   | Required | Description |
-| --------------- | ------ | -------- | ----------- |
-| `name`          | string | yes      |             |
-| `parentAlbumId` | string | yes      |             |
+| Property        | Type   | Required | Description                                                   |
+| --------------- | ------ | -------- | ------------------------------------------------------------- |
+| `name`          | string | yes      | A single path segment: no separator and no control character. |
+| `parentAlbumId` | string | yes      |                                                               |
 
 ### CreateInviteRequest
 

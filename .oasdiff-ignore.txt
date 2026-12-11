@@ -46,3 +46,10 @@ in API GET /get/users the response property `items/admin` became optional for th
 # removed, so its SPA-shell route goes with it. No API contract changes; the
 # rank-11 SPA fallback still answers unknown non-API paths.
 api path removed without deprecation in API GET /shares
+
+# 2026-12-11 (create_dir_album name constraint, bug-create-dir-album-eexist):
+# `name` was published as an unrestricted string, so a generated client could
+# send separators and control characters the handler rejects. The pattern
+# documents the single-segment rule the handler already enforces; the server
+# now answers 400/409 instead of 500 for invalid and colliding names.
+in API POST /post/create_dir_album added the pattern `^[^/\\\x00-\x1F\x7F-\x9F]+$` to the request property `name`

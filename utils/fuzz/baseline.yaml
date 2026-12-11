@@ -27,13 +27,6 @@ accepted:
     check: not_a_server_error
     failure: ServerError
     bug: bug-snapshot-unknown-500
-  # bug-create-dir-album-eexist: create_dir_album 500 on name collision.
-  - method: POST
-    path: /post/create_dir_album
-    operation: "POST /post/create_dir_album"
-    check: not_a_server_error
-    failure: ServerError
-    bug: bug-create-dir-album-eexist
   # bug-spa-fallback-missing-param: missing required query param -> 200 text/html.
   - method: GET
     path: /get/get-data

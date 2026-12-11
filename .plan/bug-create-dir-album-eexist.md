@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 type: bug
 priority: low
 area: backend
@@ -23,3 +23,12 @@ genuine storage failures.
 1. Pin the behavior (colliding name → 400/409 JSON).
 2. Fix at the directory-creation path.
 3. Re-run new tests + full backend suite; update spec annotations.
+
+## Resolution (2026-12-11)
+
+`create_dir_album` now rejects control characters (including NUL) in `name` as
+400 and maps `fs::create_dir`'s `AlreadyExists` to 409; other I/O failures
+stay 500. `CreateDirAlbumData.name` carries a `pattern` documenting the
+single-segment rule, so Schemathesis no longer generates NUL names. Pinned by
+`backend/tests/scenarios/create_dir_album_name_errors.yaml`. The pattern is an
+approved breaking change, recorded in `.oasdiff-ignore.txt`.

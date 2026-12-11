@@ -539,6 +539,8 @@
       "CreateDirAlbumData": {
         "properties": {
           "name": {
+            "description": "A single path segment: no separator and no control character.",
+            "pattern": "^[^/\\\\\\x00-\\x1F\\x7F-\\x9F]+$",
             "type": "string"
           },
           "parentAlbumId": {
@@ -4182,7 +4184,7 @@
     },
     "/post/create_dir_album": {
       "post": {
-        "description": "`name` is trimmed and must be a single path segment — no separator, no `.`\nor `..`. The directory is created directly under the existing parent\nalbum's own directory, registered as an album, and the parent album is\nrefreshed before the response returns.\n\nCorner cases: The new album's ID is returned as a string. A failure after\nthe directory was created but before the album was registered leaves the\nempty directory behind.\n\nErrors: 400 unusable `name`, or a `parentAlbumId` that names no dir-album —\n401 missing or invalid credentials — 405 read-only mode — 500 the directory\ncould not be created or the album not registered.",
+        "description": "`name` is trimmed and must be a single path segment — no separator, no `.`\nor `..`. The directory is created directly under the existing parent\nalbum's own directory, registered as an album, and the parent album is\nrefreshed before the response returns.\n\nCorner cases: The new album's ID is returned as a string. A failure after\nthe directory was created but before the album was registered leaves the\nempty directory behind.\n\nErrors: 400 unusable `name`, or a `parentAlbumId` that names no dir-album —\n401 missing or invalid credentials — 405 read-only mode — 409 a directory\nwith that name already exists under the parent — 500 the album was not\nregistered or the parent not refreshed.",
         "operationId": "create_dir_album",
         "requestBody": {
           "content": {
@@ -4219,6 +4221,9 @@
           },
           "405": {
             "description": "Read-only mode"
+          },
+          "409": {
+            "description": "A directory with that name already exists"
           },
           "422": {
             "description": "Unprocessable entity"
