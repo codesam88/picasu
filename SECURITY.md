@@ -2,13 +2,14 @@
 
 ## Supported Versions
 
-Picasu is pre-1.0 and has no formal releases. Fixes are applied to the latest
-commit on `main` only; older checkouts receive no backports.
+Picasu is currently pre-1.0 test release. Fixes are applied to the latest
+commit on `main`; older checkouts receive no backports.
 
-| Version         | Supported |
-| --------------- | --------- |
-| latest `main`   | ✅        |
-| older checkouts | ❌        |
+| Version         | Supported         |
+| --------------- | ----------------- |
+| 0.1.0           | ✅ (beta) |
+| latest `main`   | ✅                |
+| older checkouts | ❌                |
 
 ## Reporting a Vulnerability
 

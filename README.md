@@ -1,7 +1,7 @@
 # Picasu - a filesystem-first photo gallery
 
-_**Disclaimer** Picasu is fully vibe-coded work in progress. Not ready. Use at
-your own risk._
+_**Disclaimer** Picasu is a fully vibe-coded, experimental project.
+Use at your own risk._
 
 Picasu is a self-hosted photo gallery based on
 [urocissa](https://github.com/tedsamhain/urocissa). In contrast to most
@@ -35,7 +35,7 @@ ffmpeg). See [Deploying a release](docs/linux.md#deploying-a-release).
 3. Docker
 
 ```bash
-git clone https://github.com/tedsamhain/picasu.git
+git clone https://github.com/codesam88/picasu.git
 cd picasu
 docker compose up -d
 ```
