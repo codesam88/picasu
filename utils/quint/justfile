@@ -54,19 +54,19 @@ fulltest: _install-quint
 # in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06).
 [group('quint')]
 b5-equality: _install-quint
-    quint test "{{ source_directory() }}/inductive/tools/b5-set-equality.qnt"
+    quint test "{{ source_directory() }}/scripts/b5-set-equality.qnt"
 
 # Transition-index map vs the rung server logs (needs the lane logs present).
 [group('quint')]
 transition-map-check:
-    python3 "{{ source_directory() }}/inductive/tools/transition-map-check.py"
+    python3 "{{ source_directory() }}/scripts/transition-map-check.py"
 
 # Advisory (nightly): the partitioned inductive-invariant check for the
 # inductive lane. partitioned-typeok.sh is a thin loop over run-rung.sh;
 # each rung appends one verdict row to tools/runs.tsv. Not a merge gate.
 [group('quint')]
 inductive-partitioned: _install-quint
-    bash "{{ source_directory() }}/inductive/tools/partitioned-typeok.sh" TypeOK
+    bash "{{ source_directory() }}/scripts/partitioned-typeok.sh" TypeOK
 
 # Regenerate docs/eventual-consistency.md from the catalogs.
 [group('quint')]

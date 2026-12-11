@@ -1,0 +1,491 @@
+{
+  "#meta": {
+    "format": "ITF",
+    "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+    "description": "Created by Apalache on Fri Dec 04 10:11:14 UTC 2026",
+    "varTypes": {
+      "f1_probe::pipeline_merged::metadataPayload": "(Int -> { assetHash: Int, converged: Bool, fileSize: Int, hasShareList: Bool, itemCount: Int, itemSize: Int, kind: Str, modified: Int, sidecar: Int })",
+      "f1_probe::pipeline_merged::assetById": "(Int -> { albumId: Int, assetId: Int, contentHash: Int, isTrashed: Bool, kind: Str, path: Str })",
+      "f1_probe::pipeline_merged::phase": "Int",
+      "f1_probe::pipeline_merged::scannedRoots": "Set(Str)",
+      "f1_probe::pipeline_merged::faults": "Int",
+      "f1_probe::pipeline_merged::files": "(Str -> { assetHash: Int, len: Int, mtime: Int, present: Bool, sidecar: Int })",
+      "f1_probe::pipeline_merged::generations": "(Str -> Int)",
+      "f1_probe::pipeline_merged::intake": "Set({ generation: Int, kind: Str, len: Int, mtime: Int, path: Str })",
+      "f1_probe::pipeline_merged::assetByPath": "(Str -> Int)",
+      "f1_probe::pipeline_merged::dupeIndex": "(Int -> Set(Int))",
+      "f1_probe::pipeline_merged::thumbPresent": "(Int -> Bool)",
+      "f1_probe::pipeline_merged::sweepPending": "(Str -> Bool)",
+      "f1_probe::pipeline_merged::unprocessable": "Set(Str)",
+      "f1_probe::pipeline_merged::sweepBatch": "(Str -> Int)",
+      "f1_probe::pipeline_merged::leasedPaths": "Set(Str)"
+    }
+  },
+  "vars": [
+    "f1_probe::pipeline_merged::metadataPayload",
+    "f1_probe::pipeline_merged::assetById",
+    "f1_probe::pipeline_merged::phase",
+    "f1_probe::pipeline_merged::scannedRoots",
+    "f1_probe::pipeline_merged::faults",
+    "f1_probe::pipeline_merged::files",
+    "f1_probe::pipeline_merged::generations",
+    "f1_probe::pipeline_merged::intake",
+    "f1_probe::pipeline_merged::assetByPath",
+    "f1_probe::pipeline_merged::dupeIndex",
+    "f1_probe::pipeline_merged::thumbPresent",
+    "f1_probe::pipeline_merged::sweepPending",
+    "f1_probe::pipeline_merged::unprocessable",
+    "f1_probe::pipeline_merged::sweepBatch",
+    "f1_probe::pipeline_merged::leasedPaths"
+  ],
+  "states": [
+    {
+      "#meta": {
+        "index": 0
+      },
+      "f1_probe::pipeline_merged::assetById": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "albumId": {
+                "#bigint": "-1"
+              },
+              "assetId": {
+                "#bigint": "0"
+              },
+              "contentHash": {
+                "#bigint": "-1"
+              },
+              "isTrashed": false,
+              "kind": "album",
+              "path": ""
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "1"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p1"
+            }
+          ],
+          [
+            {
+              "#bigint": "2"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "2"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p2"
+            }
+          ],
+          [
+            {
+              "#bigint": "3"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "3"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p3"
+            }
+          ],
+          [
+            {
+              "#bigint": "4"
+            },
+            {
+              "albumId": {
+                "#bigint": "-1"
+              },
+              "assetId": {
+                "#bigint": "0"
+              },
+              "contentHash": {
+                "#bigint": "-1"
+              },
+              "isTrashed": false,
+              "kind": "absent",
+              "path": ""
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::assetByPath": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "1"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "2"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "3"
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::dupeIndex": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "#set": [
+                {
+                  "#bigint": "1"
+                },
+                {
+                  "#bigint": "2"
+                },
+                {
+                  "#bigint": "3"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "#set": []
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::faults": {
+        "#bigint": "0"
+      },
+      "f1_probe::pipeline_merged::files": {
+        "#map": [
+          [
+            "p1",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "0"
+              },
+              "mtime": {
+                "#bigint": "0"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            "p2",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "0"
+              },
+              "mtime": {
+                "#bigint": "0"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            "p3",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "0"
+              },
+              "mtime": {
+                "#bigint": "0"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::generations": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "0"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "0"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "0"
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::intake": {
+        "#set": []
+      },
+      "f1_probe::pipeline_merged::leasedPaths": {
+        "#set": []
+      },
+      "f1_probe::pipeline_merged::metadataPayload": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "3"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "album",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "2"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "3"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "4"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": false,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "absent",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::phase": {
+        "#bigint": "0"
+      },
+      "f1_probe::pipeline_merged::scannedRoots": {
+        "#set": []
+      },
+      "f1_probe::pipeline_merged::sweepBatch": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "-1"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "-1"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "-1"
+            }
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::sweepPending": {
+        "#map": [
+          [
+            "r1",
+            false
+          ],
+          [
+            "r2",
+            false
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::thumbPresent": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            true
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            false
+          ]
+        ]
+      },
+      "f1_probe::pipeline_merged::unprocessable": {
+        "#set": []
+      }
+    }
+  ]
+}
