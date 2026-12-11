@@ -32,7 +32,7 @@ backend-test: frontend-build-maybe nextest-present
 # Backend tests in release mode
 [group('backend')]
 backend-test-release: frontend-build-maybe nextest-present
-    cd backend && cargo nextest run --release && cargo test --doc --release
+    cd backend && cargo nextest run --release --features "embed-frontend auto-open-browser" && cargo test --doc --release --features "embed-frontend auto-open-browser"
 
 # cargo deny
 [group('backend')]

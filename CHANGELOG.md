@@ -146,7 +146,7 @@ fork.
   (`PICASU_CONFIG_HOME`, `PICASU_DATA_HOME`, `PICASU_IMAGE_HOME`,
   `PICASU_USERS_HOME`).
 - `picasu-cmd` offline admin CLI for provisioning and recovering users.
-- Release pipeline: Linux tarballs (plain and bundled pinned ffmpeg),
+- Release pipeline: Linux tarballs (plain and pinned-ffmpeg),
   sha256 checksums, and changelog-derived release notes.
 - Docker image and compose file with fixed `/config`, `/data`, and `/images`
   roots.
