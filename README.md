@@ -29,7 +29,7 @@ See [docs/linux.md](docs/linux.md).
 
 Every release publishes `picasu-linux-<version>.tar.gz` (the server; install
 ffmpeg from your own distribution) and
-`picasu-linux-<version>-bundled.tgz` (the server plus the pinned static
+`picasu-linux-<version>-ffmpeg.tgz` (the server plus the pinned static
 ffmpeg). See [Deploying a release](docs/linux.md#deploying-a-release).
 
 3. Docker
