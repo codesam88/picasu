@@ -98,10 +98,10 @@ custom port in Rocket.toml.
 
 A release publishes two packages:
 
-| artifact                             | contains                              | use it when                                   |
-| ------------------------------------ | ------------------------------------- | --------------------------------------------- |
-| `picasu-linux-<version>.tar.gz`      | the server                            | you install ffmpeg from your own distribution |
-| `picasu-linux-<version>-bundled.tgz` | the server + the pinned static ffmpeg | you want the exact build the release tested   |
+| artifact                            | contains                              | use it when                                   |
+| ----------------------------------- | ------------------------------------- | --------------------------------------------- |
+| `picasu-linux-<version>.tar.gz`     | the server                            | you install ffmpeg from your own distribution |
+| `picasu-linux-<version>-ffmpeg.tgz` | the server + the pinned static ffmpeg | you want the exact build the release tested   |
 
 **The plain package is the recommended one.** The only runtime dependency is
 ffmpeg, and your distribution ships a version it supports and updates:
@@ -119,18 +119,18 @@ cd picasu-linux
 ./picasu
 ```
 
-The bundled package is the alternative for a host without a package manager
-for ffmpeg, or when the exact tested build matters more than the
-distribution's. It carries the pinned static ffmpeg and ffprobe in `bin/`, so
-the server finds them next to itself:
+The ffmpeg package is the alternative for a host without a package manager for
+ffmpeg, or when the exact tested build matters more than the distribution's.
+It carries the pinned static ffmpeg and ffprobe in `bin/`, so the server finds
+them next to itself:
 
 ```bash
-tar -xzf picasu-linux-<version>-bundled.tgz
+tar -xzf picasu-linux-<version>-ffmpeg.tgz
 cd picasu-linux
 PATH="$PWD/bin:$PATH" ./picasu
 ```
 
-The bundled ffmpeg is a fixed version: it does not move with your
+The pinned ffmpeg is a fixed version: it does not move with your
 distribution's security updates, which is the reason the plain package is the
 default.
 
