@@ -518,6 +518,17 @@ pub(crate) fn retract_overwritten_mapping(
                 }
             };
             if let Some(mr) = member_record {
+                if mr.album_id.as_ref() != Some(&displaced_id) {
+                    // Membership residue for a record that has since moved to
+                    // another album: drop the row, leave the record alone.
+                    crate::storage::asset_store::remove_album_member(
+                        txn,
+                        displaced_id.as_str(),
+                        member_id.as_str(),
+                    )
+                    .context("Failed to remove stale member row")?;
+                    continue;
+                }
                 let member_path_key = AssetLocation {
                     root: mr.root.clone(),
                     rel: mr.path.clone(),
