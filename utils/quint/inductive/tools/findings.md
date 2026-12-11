@@ -125,15 +125,15 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
     member, giving state1 with album isz=8.
   - isz=8 is outside the album value universe ITEMSIZE_VALUES = 0..2*PATHS
     = {0..6} -> Domains.albumPayload genuinely violated.
-  Root cause: the album can hold up to PATHS+1 members (media ids
-  1..PATHS+1; duplicate-path uploads are backend-faithful -- upload always
-  creates a new asset), each fileSize <= max(SMALL)=2, so itemSize reaches
-  2*(PATHS+1) = 8. The universe (and the "up to PATHS.size() members"
-  comment) under-counted by one member. The earlier fold-skolem spurious
-  violations MASKED this real gap.
-  Fix: ITEMSIZE_VALUES = 0..2*(PATHS+1); decode-itf range updated to match.
-  Evidence: `witnesses/w-b5-split-vc0.itf.json` (the counterexample),
-  `/tmp/opencode/b5-check` (B5 scratch + equality tests).
+    Root cause: the album can hold up to PATHS+1 members (media ids
+    1..PATHS+1; duplicate-path uploads are backend-faithful -- upload always
+    creates a new asset), each fileSize <= max(SMALL)=2, so itemSize reaches
+    2*(PATHS+1) = 8. The universe (and the "up to PATHS.size() members"
+    comment) under-counted by one member. The earlier fold-skolem spurious
+    violations MASKED this real gap.
+    Fix: ITEMSIZE_VALUES = 0..2*(PATHS+1); decode-itf range updated to match.
+    Evidence: `witnesses/w-b5-split-vc0.itf.json` (the counterexample),
+    `/tmp/opencode/b5-check` (B5 scratch + equality tests).
 
 - Reduced-instance simulator hazard (pre-existing, 2026-12-06): stepCompletion
   hardcodes per-path branches `ForceModify("p1".."p5")` (core:1305), and
@@ -172,7 +172,7 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
 - Round-3 ladder base was stale (2026-12-06): Round3 was defined as
   `Round2 and GuardSupport`, dropping Round2b's AlbumAggregateBound. The
   ladder is cumulative (plan §3), so Round3 must be `Round2b and
-  GuardSupport`. Evidence: the t200-299 rung found a Round3-state with
+GuardSupport`. Evidence: the t200-299 rung found a Round3-state with
   album itemCount=4 / itemSize=8 and ZERO non-trashed members (so the
   aggregate bound is violated, but Round3 without it admits the state);
   a further add steps to itemCount=5 / itemSize=10, outside the album
@@ -182,7 +182,7 @@ decoder) lives on `codesam88/apalache@quint/upstream-repro`,
 
 - Round-4 goal implication + a negated conjunct (2026-12-07): with Round4
   inductive, the goal check `--init initI --step Skip --invariant
-  "Round4 implies CompletionInvariant"` failed. Counterexample: a state with
+"Round4 implies CompletionInvariant"` failed. Counterexample: a state with
   path p1 rowed (row 4, record present) but file absent, and thumb[hash]
   unset. `Converged` requires `files.present == (row != 0)`; Round4's
   GoalPresencePresent gives `present -> row != 0` but GoalPresenceAbsent
@@ -233,14 +233,14 @@ one-line change from the reduced entry, which typechecks unchanged at 4).
 Still 366 transitions (the branch structure is fixed p1..p5), so the batch
 ranges carry over.
 
-| rung | batch | verdict | picked |
-| --- | --- | --- | --- |
-| `p4-round4-vc0-t0-9` | 0:9 (smoke) | HOLD | 8 |
-| `p4-round4-vc0-t237-252` | album-mutating slice | HOLD | 13 |
-| `p4-round4-vc0-t144-144` | allocator (`WorkerApplySuccess`) | HOLD | 1 |
-| `p4-round4-vc0-t0-99` | full batch | HOLD | 78 |
-| `p4-round4-vc0-t200-299` | full album-heavy batch | HOLD (73 picked, ~2.8 h at 40 GB; an earlier attempt's client timeout was ~3 min short) | — |
-| `p4-round4-vc0-t100-199` | full batch | HOLD (72 picked, ~3.05 h at 40 GB; an earlier 4 h attempt timed out) | — |
+| rung                     | batch                            | verdict                                                                                 | picked |
+| ------------------------ | -------------------------------- | --------------------------------------------------------------------------------------- | ------ |
+| `p4-round4-vc0-t0-9`     | 0:9 (smoke)                      | HOLD                                                                                    | 8      |
+| `p4-round4-vc0-t237-252` | album-mutating slice             | HOLD                                                                                    | 13     |
+| `p4-round4-vc0-t144-144` | allocator (`WorkerApplySuccess`) | HOLD                                                                                    | 1      |
+| `p4-round4-vc0-t0-99`    | full batch                       | HOLD                                                                                    | 78     |
+| `p4-round4-vc0-t200-299` | full album-heavy batch           | HOLD (73 picked, ~2.8 h at 40 GB; an earlier attempt's client timeout was ~3 min short) | —      |
+| `p4-round4-vc0-t100-199` | full batch                       | HOLD (72 picked, ~3.05 h at 40 GB; an earlier 4 h attempt timed out)                    | —      |
 
 All four batches HOLD at PATHS=4, so the second instance is complete. Peak RSS on
 `t100-199` was 10.1 GB (the first campaign rung with a memory curve; the monitor

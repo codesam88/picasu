@@ -60,7 +60,7 @@ consistent.
   audit 42/42, typecheck ×3, differential 2000/2000, plan-lint.
 
 **Scope of the claim (2026-12-10).** What is proven is **quiescent
-consistency** — a safety property: *if* the pipeline is settled and a scan
+consistency** — a safety property: _if_ the pipeline is settled and a scan
 has completed, every path has one correct row, no ghosts, nothing queued.
 The "eventual" half is **liveness** and is not modelled: fairness is delegated
 to the two scan triggers (ASS-6 quiescence, ASS-7 backstop), and G2 (bounded
@@ -81,13 +81,13 @@ payload maps, B5 map-built value domains + the album `itemSize` universe
 
 **Ladder** (one group per round; the proof invariant is Round4):
 
-| round | content | status |
-| --- | --- | --- |
-| TypeOK | the 13 `Domains` conjuncts over all transitions | settled |
-| Round 1 | KeyCoherent (VC 16–19) | settled |
-| Round 2b | reachability + album coherence | inductive, 4/4 batches |
-| Round 3 | Round2b + guard support | inductive, 4/4 batches |
-| Round 4 | + intake/phase + goal conjuncts | inductive, 4/4 batches; implies the goal |
+| round    | content                                         | status                                   |
+| -------- | ----------------------------------------------- | ---------------------------------------- |
+| TypeOK   | the 13 `Domains` conjuncts over all transitions | settled                                  |
+| Round 1  | KeyCoherent (VC 16–19)                          | settled                                  |
+| Round 2b | reachability + album coherence                  | inductive, 4/4 batches                   |
+| Round 3  | Round2b + guard support                         | inductive, 4/4 batches                   |
+| Round 4  | + intake/phase + goal conjuncts                 | inductive, 4/4 batches; implies the goal |
 
 **Withdrawals and reconciliation (2026-12-09).** The fold-skolem claim was
 withdrawn and removed from this plan, the model comment, the decoder and the
@@ -136,14 +136,14 @@ in the model needs 5 paths, and every interaction type (guard outcomes, phase
 machine, two roots, subtree move, duplicate paths, IDS exhaustion) is
 exhibited at 3.
 
-| direction | what it buys | cost / risk |
-| --- | --- | --- |
-| **B. second instance** — re-run Round4 at PATHS=4 (canonical 5 likely infeasible) | direct evidence the induction is size-robust; exercises the album aggregate (the only global state) at a larger member count | ~half a day of solver time, if a feasible instance exists |
-| **A. small-model argument** — formalise SCOPE-2's `why_safe`: every conjunct quantifies over 1–2 paths and every action names ≤2, so a violation projects onto ≤3 | turns the reduced instance into a principled reduction instead of a caveat | drafted: `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` (role completeness + per-path locality + self-maintaining counts; the count-dependence limit is stated) |
-| **C. set-of-records re-encoding** — replace the total maps with `Set[Record]` + field-wise domains (the intake pattern); removes the enumerated value domains | eliminates the caveat rather than justifying it | the parked plan's option A (~3–5 weeks); probe lookup-by-path under the assignment analysis first |
-| **D. deductive proof** (Dafny/Why3/TLAPS/Isabelle) of `Inv(s) /\ s->t => Inv(t)` | a general, unbounded result | weeks–months; a full re-encoding |
-| **E. assume–guarantee** (parked plan B) | verified local claims for sweep / crash / intake | days per component; not G1 by itself |
-| **F. symmetry reduction** | cheaper runs | cost only; not a generalisation |
+| direction                                                                                                                                                         | what it buys                                                                                                                 | cost / risk                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **B. second instance** — re-run Round4 at PATHS=4 (canonical 5 likely infeasible)                                                                                 | direct evidence the induction is size-robust; exercises the album aggregate (the only global state) at a larger member count | ~half a day of solver time, if a feasible instance exists                                                                                                        |
+| **A. small-model argument** — formalise SCOPE-2's `why_safe`: every conjunct quantifies over 1–2 paths and every action names ≤2, so a violation projects onto ≤3 | turns the reduced instance into a principled reduction instead of a caveat                                                   | drafted: `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` (role completeness + per-path locality + self-maintaining counts; the count-dependence limit is stated) |
+| **C. set-of-records re-encoding** — replace the total maps with `Set[Record]` + field-wise domains (the intake pattern); removes the enumerated value domains     | eliminates the caveat rather than justifying it                                                                              | the parked plan's option A (~3–5 weeks); probe lookup-by-path under the assignment analysis first                                                                |
+| **D. deductive proof** (Dafny/Why3/TLAPS/Isabelle) of `Inv(s) /\ s->t => Inv(t)`                                                                                  | a general, unbounded result                                                                                                  | weeks–months; a full re-encoding                                                                                                                                 |
+| **E. assume–guarantee** (parked plan B)                                                                                                                           | verified local claims for sweep / crash / intake                                                                             | days per component; not G1 by itself                                                                                                                             |
+| **F. symmetry reduction**                                                                                                                                         | cheaper runs                                                                                                                 | cost only; not a generalisation                                                                                                                                  |
 
 **Recommendation: B then A.** B is the one thing never tested, and it is a
 solver run rather than a writing task; it exercises the album aggregate at a
@@ -185,22 +185,22 @@ lands on the main branch as the regression baseline for the pipeline model.
 
 ### 6.1 Key assets
 
-| asset | what it is | role |
-| --- | --- | --- |
-| `utils/quint/inductive/inductive-core.qnt` | the pipeline model, total-map encoding | model under proof |
-| `utils/quint/inductive/inductive-proof.qnt` | reduced-instance entry (PATHS=3) | proof entry |
-| `utils/quint/inductive/inductive-proof-p4.qnt` | PATHS=4 entry (direction B) | second instance |
-| Round1–Round4 in the entry | the invariant and the goal implication | the proven claim |
-| `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md` | the instance justification | background |
-| `utils/quint/inductive/tools/run-rung.sh`, `runs.tsv` | rung protocol + ledger | operation |
-| `utils/quint/inductive/tools/decode-itf.py` | trace decoder (`--itemsize`, `--model`) | operation |
-| `utils/quint/inductive/tools/transition-map.*` | coverage map, regenerator, checker | operation |
-| `utils/quint/inductive/tools/PIPELINE.md` | protocol + verdict taxonomy | operation |
-| `utils/quint/inductive/tools/audit.py`, `b5-set-equality.qnt` | model gates | operation |
-| `utils/quint/inductive/tools/witnesses/` | counterexamples and genuine traces | evidence |
-| `utils/quint/inductive/tools/findings.md` | findings record | learnings |
-| `utils/quint/pipeline/{assumptions,scope,goals,requirements,operations}.json` | premise catalogs | assumptions |
-| `docs/eventual-consistency.md` | generated pipeline doc | background |
+| asset                                                                         | what it is                              | role              |
+| ----------------------------------------------------------------------------- | --------------------------------------- | ----------------- |
+| `utils/quint/inductive/inductive-core.qnt`                                    | the pipeline model, total-map encoding  | model under proof |
+| `utils/quint/inductive/inductive-proof.qnt`                                   | reduced-instance entry (PATHS=3)        | proof entry       |
+| `utils/quint/inductive/inductive-proof-p4.qnt`                                | PATHS=4 entry (direction B)             | second instance   |
+| Round1–Round4 in the entry                                                    | the invariant and the goal implication  | the proven claim  |
+| `utils/quint/inductive/SMALL-MODEL-ARGUMENT.md`                               | the instance justification              | background        |
+| `utils/quint/inductive/tools/run-rung.sh`, `runs.tsv`                         | rung protocol + ledger                  | operation         |
+| `utils/quint/inductive/tools/decode-itf.py`                                   | trace decoder (`--itemsize`, `--model`) | operation         |
+| `utils/quint/inductive/tools/transition-map.*`                                | coverage map, regenerator, checker      | operation         |
+| `utils/quint/inductive/tools/PIPELINE.md`                                     | protocol + verdict taxonomy             | operation         |
+| `utils/quint/inductive/tools/audit.py`, `b5-set-equality.qnt`                 | model gates                             | operation         |
+| `utils/quint/inductive/tools/witnesses/`                                      | counterexamples and genuine traces      | evidence          |
+| `utils/quint/inductive/tools/findings.md`                                     | findings record                         | learnings         |
+| `utils/quint/pipeline/{assumptions,scope,goals,requirements,operations}.json` | premise catalogs                        | assumptions       |
+| `docs/eventual-consistency.md`                                                | generated pipeline doc                  | background        |
 
 ### 6.2 Documentation shape — three kinds; the plan is not documentation
 

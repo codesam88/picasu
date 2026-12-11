@@ -21,6 +21,7 @@ sweepBatch, leasedPaths, unprocessable) and by `IDS = 0..PATHS+1` (assetById,
 albumPayload at id 0, mediaPayload at `MEDIA_IDS = 1..PATHS+1`).
 
 **Invariant.** Every conjunct is one of:
+
 - `PATHS.forall(p => ...)` or `IDS.forall(id => ...)` — a per-path / per-id
   predicate (Domains ranges, KeyCoherent, the four Reachability rows,
   GuardSupport, and the six goal conjuncts);
@@ -66,7 +67,7 @@ induction exercises.
 
 - **The counts are instance-dependent.** `IdBudget <= PATHS+2` and the album
   bounds scale with PATHS; a projection that drops paths changes the member
-  count, so a counterexample that turns on the *number* of members does not
+  count, so a counterexample that turns on the _number_ of members does not
   project cleanly. This is why direction B (a second instance) is the
   load-bearing evidence, not a formality: B re-checks the album-mutating
   transitions at PATHS=4 and they hold.
@@ -77,7 +78,7 @@ induction exercises.
 
 ## Conclusion
 
-The reduced instance is a *reasonable* abstraction, not an arbitrary one: it
+The reduced instance is a _reasonable_ abstraction, not an arbitrary one: it
 occupies every role the model defines, every conjunct is per-path or
 self-maintaining, and the one global piece of state (the album aggregate) is
 re-checked at a second instance. That is the standard small-model justification
