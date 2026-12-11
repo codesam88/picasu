@@ -161,12 +161,10 @@
       "properties": {
         "id": {
           "enum": [
-            "G0",
             "G1",
             "G2",
             "G3",
-            "G4",
-            "G5"
+            "G4"
           ]
         },
         "decision": {
@@ -255,7 +253,8 @@
             "REQ-14",
             "REQ-15",
             "REQ-16",
-            "REQ-17"
+            "REQ-17",
+            "REQ-18"
           ]
         },
         "title": {
@@ -271,12 +270,10 @@
           "minItems": 1,
           "items": {
             "enum": [
-              "G0",
               "G1",
               "G2",
               "G3",
-              "G4",
-              "G5"
+              "G4"
             ]
           }
         },
@@ -336,7 +333,10 @@
             "SCOPE-10",
             "SCOPE-11",
             "SCOPE-12",
-            "SCOPE-13"
+            "SCOPE-13",
+            "SCOPE-14",
+            "SCOPE-17",
+            "SCOPE-18"
           ]
         },
         "title": {

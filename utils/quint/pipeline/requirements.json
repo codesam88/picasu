@@ -104,8 +104,7 @@
         "model::config::tests::index_backstop_interval_env_override_wins",
         "model::config::tests::index_backstop_interval_preserved_across_toml_round_trip",
         "tests::backstop::backstop_loop_indexes_missed_file",
-        "tests::backstop::backstop_loop_disabled_returns_none",
-        "shutdown::sigterm_exits_while_backstop_scan_is_running"
+        "tests::backstop::backstop_loop_disabled_returns_none"
       ],
       "limits": "One loop scans both roots (`auto`); separate per-root loops are out of scope. Shutdown waits up to 10s for an in-flight scan before draining the writer."
     },
@@ -219,7 +218,7 @@
       "title": "Sidecar and albuminfo writes are atomic under partial-write failure",
       "statement": "A sidecar or albuminfo write either replaces the target completely or leaves the previous bytes untouched; no partial content is ever visible.",
       "derived_from": [
-        "G0"
+        "G1"
       ],
       "owner": "sidecar edit and xmp write (process/sidecar_edit.rs, process/xmp_write.rs)",
       "gate": "Backend test: inject a failure inside the atomic helper after the temp file is partially written; the target keeps its previous bytes.",
@@ -250,8 +249,7 @@
         "tasks::looper::backstop::tests::finish_without_pending_does_not_start_follow_up",
         "tasks::looper::backstop::tests::tick_while_idle_is_the_start_path",
         "tasks::queue::writer::tests::completed_watermarks_never_regress",
-        "tests::backstop::backstop_loop_indexes_missed_file",
-        "shutdown::sigterm_exits_while_backstop_scan_is_running"
+        "tests::backstop::backstop_loop_indexes_missed_file"
       ],
       "limits": "No slow-cycle gate-hold test; completion is observed through the job's terminal state rather than a queue-depth probe."
     },
@@ -260,7 +258,7 @@
       "title": "FS-first sidecar preservation across moves",
       "statement": "A sidecar that exists is preserved and moved together with the asset file on every move path: copy-before-rename for asset moves, atomic tree rename for dir moves. A crash in the move window never leaves user-authored metadata unreachable: the destination sidecar is present before the file rename, and the crash-heal re-index rebuilds the metadata payload from the destination sidecar. The three move DB writes are additionally performed in one transaction to avoid stale-mapping residue and dupe-group churn (secondary; hygiene).",
       "derived_from": [
-        "G5"
+        "G1"
       ],
       "owner": "assign_album.rs::move_asset_into_album / move_album_into_album; asset_store move helper",
       "gate": "Backend test: destination sidecar exists after a move (old sidecar removed) and the crash-window heal re-indexes from the destination sidecar; model run aspectsMoveCrashHealsFromSidecarTest asserts the heal rebuilds a non-empty metadata payload from the sidecar. Single-txn move write test.",
@@ -277,7 +275,7 @@
       "title": "Delta-maintained album aggregates",
       "statement": "Album aggregates (item_count, item_size, last_modified_time, start/end time, cover) are maintained by field-level deltas applied in the same transaction as each membership-mutating write, rather than recomputed by a deferred cascade. Membership truth is ASSET_BY_ALBUM, keyed by album_id.",
       "derived_from": [
-        "G5"
+        "G1"
       ],
       "owner": "storage/asset_store.rs::apply_album_delta; flush_tables; assign_album; delete",
       "gate": "Backend tests per delta site; OP-8 marker on apply_album_delta.",
@@ -306,10 +304,27 @@
     },
     {
       "id": "REQ-17",
+      "title": "Moves retract displaced ghost rows",
+      "statement": "A move or directory move that overwrites an existing destination path mapping retracts the displaced asset in the same transaction: its ASSET_BY_ID record, METADATA_TABLE payload, DUPE_INDEX membership, album member row, and album aggregate delta are removed, so no row is left without a path reference.",
+      "derived_from": [
+        "G1"
+      ],
+      "owner": "backend storage (storage/asset_store.rs move helpers; router/put/assign_album.rs dir move)",
+      "gate": "Backend test: seed a ghost row at a destination path (file gone without the delete path), move another asset onto that path, then assert the destination maps to the mover, the displaced id is absent from ASSET_BY_ID/METADATA_TABLE/DUPE_INDEX, and its album aggregate was decremented; a dir-move variant does the same through apply_dir_move_plans.",
+      "status": "verified",
+      "implementation": "retract_overwritten_mapping reads ASSET_BY_PATH[destination] before the overwrite and, when it names a different id whose record path is the destination, removes the row through remove_asset_rows_in_txn (shared with the flush/sweep remover) inside the move's write transaction. Wired into move_asset_mapping and apply_dir_move_plans.",
+      "tests": [
+        "backend/src/tests/album_delta.rs::move_onto_ghost_retracts_displaced_row_and_album_delta",
+        "backend/src/router/put/assign_album.rs::dir_move_onto_ghost_retracts_displaced_row"
+      ],
+      "limits": "A mapping whose record names another path is left alone (its own mapping still reaches it); a mapping with no record is replaced by the insert."
+    },
+    {
+      "id": "REQ-18",
       "title": "Lock-order convention for cache mutex and tree transaction",
       "statement": "Lock acquisition follows the registered order: the DIR_ALBUM_CACHE mutex is acquired before any TREE.in_disk transaction, and no higher-ordered resource may be held when acquiring a lower-ordered one. Inversions panic under the runtime checker.",
       "derived_from": [
-        "G0"
+        "G1"
       ],
       "owner": "lock_order checker (backend/src/lock_order.rs) and tests/architecture.rs guards",
       "gate": "Cargo test: source-level guards in tests/architecture.rs plus the cfg(test) runtime checker in lock_order.rs panic on any inversion.",
