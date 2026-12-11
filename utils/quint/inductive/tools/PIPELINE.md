@@ -139,12 +139,13 @@ is `quint=<ver>;stock=<dist>;build=<hash>;heap=<heap>;port=<port>`;
 `server_log_match` is `<server log path> :: <the line that decided the
 verdict>`; `notes` carries `rc=…;outcome=…;step1=…;client_ok=…;mem=<file>`.
 
-The runner starts `monitor-loop.sh`, which samples the server's RSS every 5 s
-into `$LANE/logs/mem-<rung>.log` (path recorded in the ledger's `mem=` note).
-The monitor's phase MARKER lines are currently **not** emitted: it infers the
-server-log directory from the run log's dirname, and the runner's client log
-lives in `probe/` while the server log is in `logs/`. The RSS curve is
-unaffected; only the phase attribution is missing.
+The runner starts `monitor-loop.sh <server_pid> <port> <run_log> <out_file>
+<server_log>`, which samples the server's RSS every 5 s into
+`$LANE/logs/mem-<rung>.log` (path recorded in the ledger's `mem=` note) and
+emits a `MARKER:` line whenever the server log's execution phase changes
+(VCGen, per-invariant holds/violated, outcome). The server log is passed
+explicitly: the client log lives in `probe/` and the server log in `logs/`, so
+it cannot be inferred from the run log's directory.
 
 ## VC -> conjunct mapping (VERIFIED 2026-12-01)
 

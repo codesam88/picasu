@@ -224,6 +224,14 @@ SERVER_BUILD=$(grep -aoE 'APALACHE version: [^ ]+ \| build: [^ ]+' "$SERVER_LOG"
 SERVER_BUILD=${SERVER_BUILD:-?}
 SERVER_DIR=$(grep -aoE '^Output directory: .*' "$SERVER_LOG" 2>/dev/null | head -1 | sed 's/^Output directory: //')
 
+# Memory monitor: RSS + phase markers every 5 s, so a rung's peak is
+# attributable to a check phase. It terminates on the client log's "exit:"
+# line, which is written after the client finishes below.
+: > "$CLIENT_LOG"
+MEM_LOG="$LOGDIR/mem-$RUNG_ID.log"
+nohup "$HERE/monitor-loop.sh" "$SERVER_PID" "$PORT" "$CLIENT_LOG" "$MEM_LOG" "$SERVER_LOG" > /dev/null 2>&1 &
+MON_PID=$!
+
 CLIENT_CMD=(quint verify "$SPEC" \
   --main "$MAIN" --init "$INIT" --step "$STEP" \
   --invariant "$INV" --inductive-invariant "$IND" \
@@ -241,6 +249,8 @@ else
   timeout "$RUN_TIMEOUT" nice -n 10 "${CLIENT_CMD[@]}" > "$CLIENT_LOG" 2>&1
   RC=$?
 fi
+echo "exit:$RC" >> "$CLIENT_LOG"
+kill "$MON_PID" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
 # 5. Preserve counterexamples immediately (fresh server dir is rung-unique).
@@ -300,7 +310,7 @@ else
   [ -n "$MATCH" ] || MATCH="see logs"
 fi
 [ -n "$ITF_NOTE" ] && NOTES="$ITF_NOTE;"
-NOTES="${NOTES}rc=$RC;outcome=${OUTCOME:-none};step1=$([ -n "$STEP1_LINE" ] && echo yes || echo no);client_ok=$CLIENT_OK"
+NOTES="${NOTES}rc=$RC;outcome=${OUTCOME:-none};step1=$([ -n "$STEP1_LINE" ] && echo yes || echo no);client_ok=$CLIENT_OK;mem=$(basename "$MEM_LOG")"
 [ "$RC" -eq 124 ] && NOTES="$NOTES;client-timeout"
 
 # ---------------------------------------------------------------------------
