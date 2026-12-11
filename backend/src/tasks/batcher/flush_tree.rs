@@ -505,12 +505,12 @@ pub(crate) fn flush_tables(
             .begin_write()
             .context("Failed to begin write transaction for asset remove")?;
         for item in &items {
-            remove_asset_record_in_txn(
+            crate::storage::asset_store::remove_asset_rows_in_txn(
                 &write_txn,
                 &item.asset_id,
                 &item.path_key,
-                item.content_hash,
-                item.album_id,
+                &item.content_hash,
+                item.album_id.as_ref(),
                 item.is_trashed,
                 item.file_size,
             )?;
@@ -629,102 +629,18 @@ pub(crate) fn remove_asset_record_from_tables(
         .in_disk
         .begin_write()
         .context("Failed to begin write transaction for asset remove")?;
-    remove_asset_record_in_txn(
+    crate::storage::asset_store::remove_asset_rows_in_txn(
         &write_txn,
         asset_id,
         path_key,
-        content_hash,
-        album_id,
+        &content_hash,
+        album_id.as_ref(),
         is_trashed,
         file_size,
     )?;
     write_txn
         .commit()
         .context("Failed to commit asset remove transaction")
-}
-
-/// Table writes for one asset removal inside an already-open write transaction.
-/// Owns no transaction lifecycle and no thumbnail deletion.
-#[allow(clippy::too_many_arguments)]
-fn remove_asset_record_in_txn(
-    write_txn: &redb::WriteTransaction,
-    asset_id: &ArrayString<64>,
-    path_key: &str,
-    content_hash: ArrayString<64>,
-    album_id: Option<ArrayString<64>>,
-    is_trashed: bool,
-    file_size: u64,
-) -> anyhow::Result<()> {
-    use crate::storage::db::{ASSET_BY_ID, ASSET_BY_PATH, DUPE_INDEX, METADATA_TABLE};
-    use redb::ReadableTable;
-
-    // Record deletes.
-    let mut t = write_txn
-        .open_table(ASSET_BY_ID)
-        .context("Failed to open ASSET_BY_ID for remove")?;
-    t.remove(&**asset_id)
-        .context("Failed to remove ASSET_BY_ID row")?;
-    drop(t);
-
-    let mut t = write_txn
-        .open_table(ASSET_BY_PATH)
-        .context("Failed to open ASSET_BY_PATH for remove")?;
-    t.remove(path_key)
-        .context("Failed to remove ASSET_BY_PATH row")?;
-    drop(t);
-
-    // Dupe index: drop this asset from its group.
-    let mut t = write_txn
-        .open_table(DUPE_INDEX)
-        .context("Failed to open DUPE_INDEX for remove")?;
-    let prior: Vec<String> = t
-        .get(content_hash.as_str())
-        .context("Failed to read DUPE_INDEX group")?
-        .map_or_default(|g| serde_json::from_str(g.value()).unwrap_or_default());
-    let retained: Vec<String> = prior
-        .into_iter()
-        .filter(|id| id.as_str() != asset_id.as_str())
-        .collect();
-    if retained.is_empty() {
-        t.remove(content_hash.as_str())
-            .context("Failed to remove DUPE_INDEX group")?;
-    } else {
-        let json =
-            serde_json::to_string(&retained).context("Failed to serialize retained dupe group")?;
-        t.insert(content_hash.as_str(), json.as_str())
-            .context("Failed to update DUPE_INDEX group")?;
-    }
-    drop(t);
-
-    // Metadata row.
-    let mut t = write_txn
-        .open_table(METADATA_TABLE)
-        .context("Failed to open METADATA_TABLE for remove")?;
-    t.remove(&**asset_id)
-        .context("Failed to remove METADATA_TABLE row")?;
-    drop(t);
-
-    // Member row + album aggregate delta.
-    if let Some(alb) = album_id
-        && !is_trashed
-    {
-        crate::storage::asset_store::apply_album_delta(
-            write_txn,
-            alb.as_str(),
-            crate::storage::asset_store::AlbumDelta {
-                count_delta: -1,
-                size_delta: -file_size.cast_signed(),
-                member: Some(*asset_id),
-                is_add: false,
-                member_timestamp: None,
-                member_size_override: Some(file_size),
-                is_update: false,
-            },
-        )
-        .with_context(|| format!("Failed to apply removal delta for album {alb}"))?;
-    }
-
-    Ok(())
 }
 
 /// Batched sweep removal: delete each listed path's record by exact path/id
