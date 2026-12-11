@@ -226,6 +226,35 @@ test("recipe with release workflow appears with release/tags vocabulary", (t) =>
   for (const tok of triggers) assert.ok(ALLOWED_TRIGGERS.has(tok), `unknown trigger ${tok}`);
 });
 
+test("called workflows inherit triggers transitively and show their callers", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pipelint-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "justfile"), "# release check\nrelease-check:\n    echo x\n");
+  mkdirSync(join(dir, ".github", "workflows"), { recursive: true });
+  mkdirSync(join(dir, "docs"), { recursive: true });
+  writeFileSync(
+    join(dir, ".github", "workflows", "release.yml"),
+    "on:\n  push:\n    tags: ['[0-9]*']\njobs:\n  call:\n    uses: $/.github/workflows/middle.yml\n",
+  );
+  writeFileSync(
+    join(dir, ".github", "workflows", "middle.yml"),
+    "on:\n  workflow_call:\njobs:\n  nested:\n    uses: ./.github/workflows/inner.yml\n",
+  );
+  writeFileSync(
+    join(dir, ".github", "workflows", "inner.yml"),
+    "on:\n  workflow_call:\njobs:\n  build:\n    steps:\n      - run: just release-check\n",
+  );
+  const g = run(dir, ["--generate", join(dir, "docs", "quality-gates.md")]);
+  assert.equal(g.code, 0, g.out);
+  const found = findRecipeRow(
+    readFileSync(join(dir, "docs", "quality-gates.md"), "utf8"),
+    "release-check",
+  );
+  assert.ok(found, "release-check row should exist");
+  assert.equal(found.cols[2], "inner, (middle), (release)");
+  assert.equal(found.cols[3], "tags");
+});
+
 test("synthetic foo-check generates Other group and Orphans entry", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pipelint-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -239,6 +239,12 @@ const directInvocations = [];
 const workflowFiles = readdirSync(workflowsDir)
   .filter((n) => n.endsWith(".yml") || n.endsWith(".yaml"))
   .sort();
+const workflowFileSet = new Set(
+  workflowFiles.map((n) => `.github/workflows/${n}`),
+);
+// { caller, callee, jobIf } edges from jobs that call a local reusable workflow.
+const workflowCallEdges = [];
+const fileTriggerSets = new Map();
 
 for (const wf of workflowFiles) {
   const file = `.github/workflows/${wf}`;
@@ -246,6 +252,7 @@ for (const wf of workflowFiles) {
   const content = readFileSync(fullPath, "utf8");
   const lines = content.split("\n");
   const fileTriggers = triggerTokens(content);
+  fileTriggerSets.set(file, new Set(fileTriggers));
   let inJobs = false;
   let currentJobIf = null;
   let i = 0;
@@ -268,6 +275,15 @@ for (const wf of workflowFiles) {
       }
       const ifm = line.match(/^    if:\s*(.+)$/);
       if (ifm) currentJobIf = ifm[1];
+      const um = line.match(
+        /^    uses:\s*["']?(\$|\.)\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)["']?\s*$/,
+      );
+      if (um) {
+        const callee = `.github/workflows/${um[2]}`;
+        if (workflowFileSet.has(callee)) {
+          workflowCallEdges.push({ caller: file, callee, jobIf: currentJobIf });
+        }
+      }
     }
     const runMatch = line.match(/^(\s*)(?:-\s*)?run:\s*(.*)$/);
     if (runMatch) {
@@ -319,12 +335,56 @@ for (const wf of workflowFiles) {
         const re = /\bjust\s+([A-Za-z_][\w:-]*)/g;
         let m;
         while ((m = re.exec(txt)) !== null) {
-          directInvocations.push({ recipe: m[1], file, triggers });
+          directInvocations.push({ recipe: m[1], file, triggers, jobIf: currentJobIf });
         }
       }
       continue;
     }
     i += 1;
+  }
+}
+
+// A called workflow runs whenever a caller runs: inherit the callers'
+// triggers, for this workflow and any workflow it calls in turn.
+const workflowTriggers = new Map(
+  [...fileTriggerSets].map(([file, tokens]) => [file, new Set(tokens)]),
+);
+let workflowChanged = true;
+while (workflowChanged) {
+  workflowChanged = false;
+  for (const edge of workflowCallEdges) {
+    const from = workflowTriggers.get(edge.caller);
+    const to = workflowTriggers.get(edge.callee);
+    if (!from || !to) continue;
+    for (const token of jobTriggerTokens([...from], edge.jobIf)) {
+      if (!to.has(token)) {
+        to.add(token);
+        workflowChanged = true;
+      }
+    }
+  }
+}
+for (const inv of directInvocations) {
+  const owning = workflowTriggers.get(inv.file);
+  if (owning) inv.triggers = jobTriggerTokens([...owning], inv.jobIf);
+}
+
+// Callers are shown in parentheses next to the workflow that owns a recipe.
+const workflowCallers = new Map(
+  workflowFiles.map((n) => [`.github/workflows/${n}`, new Set()]),
+);
+let callersChanged = true;
+while (callersChanged) {
+  callersChanged = false;
+  for (const edge of workflowCallEdges) {
+    const to = workflowCallers.get(edge.callee);
+    const sources = [edge.caller, ...(workflowCallers.get(edge.caller) ?? [])];
+    for (const caller of sources) {
+      if (caller !== edge.callee && !to.has(caller)) {
+        to.add(caller);
+        callersChanged = true;
+      }
+    }
   }
 }
 
@@ -552,15 +612,22 @@ docLines.push("");
 docLines.push("## Rules by group");
 docLines.push("");
 docLines.push(
-  "`Rule` names the justfile recipe, `CI Workflow` lists the workflow files that invoke it directly and, in parentheses, any caller that itself runs in CI, and `Trigger` lists what starts them (`local` is the pre-commit hook; the rest come from each workflow's `on:` block, narrowed by a job's `if:` when present, and `workflow_dispatch` is not listed because any workflow can expose it). A cross marks a recipe with no workflow or CI caller; a dash marks no trigger. Recipes are grouped by their justfile group.",
+  "`Rule` names the justfile recipe, `CI Workflow` lists the workflow files that invoke it directly and, in parentheses, any caller that itself runs in CI (a calling recipe or a workflow that calls the one owning the recipe), and `Trigger` lists what starts them (a called workflow inherits its callers' triggers; `local` is the pre-commit hook; the rest come from each workflow's `on:` block, narrowed by a job's `if:` when present, and `workflow_dispatch` is not listed because any workflow can expose it). A cross marks a recipe with no workflow or CI caller; a dash marks no trigger. Recipes are grouped by their justfile group.",
 );
 docLines.push("");
 // Workflow files that invoke each recipe directly, for the CI Workflow column.
 const directFiles = new Map();
+const recipeWorkflowCallers = new Map();
 for (const inv of directInvocations) {
   if (inv.file === "justfile") continue;
   if (!directFiles.has(inv.recipe)) directFiles.set(inv.recipe, new Set());
   directFiles.get(inv.recipe).add(inv.file);
+  const callers = workflowCallers.get(inv.file);
+  if (!callers?.size) continue;
+  if (!recipeWorkflowCallers.has(inv.recipe)) {
+    recipeWorkflowCallers.set(inv.recipe, new Set());
+  }
+  for (const caller of callers) recipeWorkflowCallers.get(inv.recipe).add(caller);
 }
 function workflowLabel(file) {
   return basename(file).replace(/\.ya?ml$/, "");
@@ -658,7 +725,12 @@ for (const g of orderedGroups) {
       .sort();
     const workflowParts = [
       ...direct,
-      ...callers.map((caller) => `(${caller})`),
+      ...new Set([
+        ...callers.map((caller) => `(${caller})`),
+        ...[...(recipeWorkflowCallers.get(name) ?? [])]
+          .map((caller) => `(${workflowLabel(caller)})`)
+          .sort(),
+      ]),
     ];
     const triggers = checkTriggers(name);
     return [
