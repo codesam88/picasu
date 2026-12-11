@@ -6,7 +6,7 @@ is the delta from that base, not a history of the upstream project.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-08
+## [0.1.0] - 2026-12-11
 
 First release. Picasu rebrands urocissa and re-orients it around a
 filesystem-first model: the filesystem is the source of truth, and the index
