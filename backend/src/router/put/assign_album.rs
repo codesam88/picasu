@@ -670,6 +670,11 @@ pub(crate) fn apply_dir_move_plans_with_albums(
     let fail_at: isize = -1;
     let _ = fail_at;
 
+    // Precondition: no destination held a file before the move. The request
+    // paths enforce it with their pre-rename `exists()` checks (Skip/Rename);
+    // the watcher relies on rename(2) semantics. A post-hoc existence check
+    // here would reject legitimate moves, because after the rename the moved
+    // member files do exist at their destination paths.
     let txn = TREE
         .in_disk
         .begin_write()
