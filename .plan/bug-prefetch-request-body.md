@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 type: bug
 priority: medium
 area: backend
@@ -57,3 +57,10 @@ exemption is needed for that.
 
 Reference: this task is **Q2** in `.plan/openapi-annotation-checks.md`, next
 to **Q1** (the deliberately-public routes behind D7/D8).
+
+## Decision
+
+Option 2: the operation description now names the `Expression` grammar and
+shows each externally tagged variant's wire key, so a generated client can
+write a valid body. `request_body` stays `Value` and no schema is published; a
+`openapi_contract` test pins both the prose and the empty schema.

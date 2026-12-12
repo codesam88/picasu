@@ -18,7 +18,7 @@ Each item is independently committable; the numbering is the working order.
    cleanup instead of an error. in-progress
 2. **`POST /get/prefetch` body schema** (`.plan/bug-prefetch-request-body.md`)
    — `request_body = serde_json::Value` publishes an empty schema; describe
-   the filter expression grammar in the operation doc comment. open
+   the filter expression grammar in the operation doc comment. done
 3. **Release gate parity** (`.plan/release-hardening.md` G10) — the release
    workflow runs only `openapi-routes-release`; add the full
    `just openapi-check`. open
