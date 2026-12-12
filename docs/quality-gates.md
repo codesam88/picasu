@@ -45,17 +45,17 @@ graph LR
 
 | Orphan                  | Orphan                       |
 | ----------------------- | ---------------------------- |
-| `backend-build`         | `distclean`                  |
-| `backend-build-release` | `docs-format`                |
-| `backend-format`        | `docs-mdbook`                |
-| `bench::battery`        | `docs-openapi`               |
-| `bench::clean`          | `docs-serve`                 |
-| `bench::compare`        | `format`                     |
-| `bench::extract`        | `frontend-format`            |
-| `bench::format`         | `fuzz::clean`                |
-| `bench::lint`           | `gates-docs`                 |
-| `bench::prepare`        | `install-dev`                |
-| `bench::run`            | `quint::docs`                |
+| `backend-build`         | `commit-check`               |
+| `backend-build-release` | `distclean`                  |
+| `backend-format`        | `docs-format`                |
+| `bench::battery`        | `docs-mdbook`                |
+| `bench::clean`          | `docs-openapi`               |
+| `bench::compare`        | `docs-serve`                 |
+| `bench::extract`        | `format`                     |
+| `bench::format`         | `frontend-format`            |
+| `bench::lint`           | `fuzz::clean`                |
+| `bench::prepare`        | `gates-docs`                 |
+| `bench::run`            | `install-dev`                |
 | `bench::seed-images`    | `quint::verify-audit`        |
 | `bench::server`         | `quint::verify-differential` |
 | `bench::status`         | `quint::verify-inductive`    |
@@ -65,7 +65,6 @@ graph LR
 | `build-release`         | `test-release`               |
 | `check-tools`           | `utils-format`               |
 | `clean`                 | `zizmor-check-online`        |
-| `commit-check`          |                              |
 
 ## Rules by group
 
@@ -340,13 +339,13 @@ graph TD
   quint__test["quint::test"]
 ```
 
-| Rule (justfile)   | Description                                                           | CI Workflow | Trigger  |
-| ----------------- | --------------------------------------------------------------------- | ----------- | -------- |
-| `quint::check`    | Gate: catalog/tag/steps/operations audit and generated-doc drift.     | quint       | PR, main |
-| `quint::docs`     | Regenerate docs/eventual-consistency.md from the catalogs.            | ❌️          | -        |
-| `quint::lint`     | Gate: coverage typecheck plus every model entry (pipeline and proof). | quint       | PR, main |
-| `quint::selftest` | Gate: the checker gates fail on bad fixtures.                         | quint       | PR, main |
-| `quint::test`     | regression that pins the rebuilt value domains.                       | quint       | PR, main |
+| Rule (justfile)   | Description                                                           | CI Workflow  | Trigger        |
+| ----------------- | --------------------------------------------------------------------- | ------------ | -------------- |
+| `quint::check`    | Gate: catalog/tag/steps/operations audit and generated-doc drift.     | quint        | PR, main       |
+| `quint::docs`     | Regenerate docs/eventual-consistency.md from the catalogs.            | (docs-regen) | PR, main, tags |
+| `quint::lint`     | Gate: coverage typecheck plus every model entry (pipeline and proof). | quint        | PR, main       |
+| `quint::selftest` | Gate: the checker gates fail on bad fixtures.                         | quint        | PR, main       |
+| `quint::test`     | regression that pins the rebuilt value domains.                       | quint        | PR, main       |
 
 ### Quint-verify
 

@@ -164,6 +164,17 @@ These constrain the design; they are not assumptions about the world.
   untested — falsifier: a watcher event originating from the derived tree);
   Dylint enforcement for the skip guard (revisit with the hash short-circuit,
   if the predicate spreads past its single call site).
+- **Catalog/tracking revision (open, bookkeeping):** the baseline landing left
+  the tracking registries short of the code and needs one deliberate pass:
+  OP-10/OP-11/OP-12 have no `@operation` tag in `merged.qnt`; OP-8 carries a
+  `NO TEST` property; `specs-check` prints four `no-backing` exemptions on
+  every run; there is no single modelled-scope/exclusions statement tying the
+  gaps to SCOPE/ASS ids. Each gap gets a decision (tag, exempt with reason, or
+  drop) recorded in the catalogs; this ticket tracks status only.
+- **Album-as-assets (decision needed):** the model treats directory albums as
+  membership/payload state, not assets, so a file-to-directory change at one
+  path cannot be expressed (SCOPE-7 flat paths; dir-album lane out of scope).
+  Recorded separately in `.plan/albums-as-assets.md`.
 
 ## Method
 
@@ -351,3 +362,10 @@ only. No prose duplication — point at files.
   REQ-1 remain as the contract for re-landing it with sidecar identity. Until
   then rescans reprocess and clear sidecar-derived state, so the
   sidecar-deletion hole is not in the shipped code.
+- 2026-12-12: The convergence baseline landed on main (PR #237): goals are now
+  G1-G4 (G0/G5 dropped), the modular specs are replaced by
+  `pipeline/merged.qnt`, and the gates are `just quint check`/`test` plus the
+  path-triggered Quint workflow. Older names in this ticket (`spec-check`,
+  `events-check`, `eventual-consistency*.qnt`) are history; the open backlog
+  above carries the current cleanup items. The album-as-assets question is
+  tracked in `.plan/albums-as-assets.md`.
