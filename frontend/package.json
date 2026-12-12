@@ -43,7 +43,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@stoplight/spectral-cli": "6.17.1",
-    "@types/eslint-config-prettier": "^6.11.3",
+    "@types/eslint-config-prettier": "^10.1.8",
     "@types/file-saver": "^2.0.7",
     "@types/humanize-duration": "^3.27.4",
     "@types/js-yaml": "^4.0.9",
