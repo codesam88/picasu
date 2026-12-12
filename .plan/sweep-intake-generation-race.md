@@ -65,6 +65,10 @@ depend on the runner's parallelism.
 
 ## Reference
 
+- 2026-12-12: CI backend job failed once on PR #237 head `8cf00154` with the
+  same signature (`[final] row existence diverged` in
+  `concurrent_op_sequences_converge`). Local `just backend-test` and a local
+  `-j 8` run were green, so the flake is timing/parallelism shaped.
 - `.plan/eventual-consistency.md` — scan-vs-assign coordination (REQ-7) and
   the convergence bound.
 - `backend/src/tasks/path_epoch.rs` — generations, leases, `superseded`.
