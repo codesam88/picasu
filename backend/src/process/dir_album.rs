@@ -352,31 +352,38 @@ fn write_album_to_db(dir_path: &Path) -> Result<ArrayString<64>> {
         .begin_write()
         .context("Failed to begin write transaction for dir album")?;
     {
-        let mut table = txn
-            .open_table(METADATA_TABLE)
-            .context("Failed to open data table")?;
-        table
-            .insert(&*album_id, payload)
-            .context("Failed to insert dir album")?;
-
-        // Also write to path-primary asset tables.
-        let mut path_table = txn
-            .open_table(crate::storage::db::ASSET_BY_PATH)
-            .context("Failed to open ASSET_BY_PATH")?;
-        let mut id_table = txn
-            .open_table(crate::storage::db::ASSET_BY_ID)
-            .context("Failed to open ASSET_BY_ID")?;
+        {
+            let mut table = txn
+                .open_table(METADATA_TABLE)
+                .context("Failed to open data table")?;
+            table
+                .insert(&*album_id, payload)
+                .context("Failed to insert dir album")?;
+        }
 
         let record = AssetRecord::new_album(location.clone());
         let record = AssetRecord {
             asset_id: album_id,
             ..record
         };
-        if let Ok(json) = serde_json::to_string(&record) {
-            let key = location.encode_key().context("encode album location")?;
-            let _ = path_table.insert(key.as_str(), &*album_id);
-            let _ = id_table.insert(&*album_id, json.as_str());
-        }
+        let json = serde_json::to_string(&record).context("Failed to serialize dir album")?;
+        let key = location.encode_key().context("encode album location")?;
+        // A row may already be mapped here: a media file deleted before the
+        // sweep, or an album container whose directory is gone. Overwriting
+        // its only path reference would orphan it, so retract it first, in
+        // this transaction. Redb allows one open handle per table, so this
+        // runs before the path/id tables are opened below.
+        crate::storage::asset_store::retract_overwritten_mapping(&txn, key.as_str(), &album_id)
+            .context("Failed to retract mapping overwritten by dir album creation")?;
+
+        let mut path_table = txn
+            .open_table(crate::storage::db::ASSET_BY_PATH)
+            .context("Failed to open ASSET_BY_PATH")?;
+        let mut id_table = txn
+            .open_table(crate::storage::db::ASSET_BY_ID)
+            .context("Failed to open ASSET_BY_ID")?;
+        let _ = path_table.insert(key.as_str(), &*album_id);
+        let _ = id_table.insert(&*album_id, json.as_str());
     }
     txn.commit().context("Failed to commit dir album")?;
 
@@ -448,6 +455,71 @@ mod tests {
         super::evict_dir_album(&path);
 
         assert_eq!(get_album_id_for_dir(&path), None);
+    }
+
+    /// A media row whose file was deleted externally, then a directory is
+    /// created at the same path and registered as a dir album: the displaced
+    /// ghost must be retracted instead of orphaned by the album's path write.
+    #[test]
+    fn dir_album_create_over_ghost_retracts_displaced_row() {
+        use crate::model::abstract_data::AbstractData;
+        use crate::process::hash::blake3_hasher;
+        use crate::storage::asset_store;
+        use crate::tasks::batcher::flush_tree::flush_tables;
+        use crate::tests::bootstrap::{TEST_ENV, lock, reset_backend_state, test_image_home};
+        use snapfab::{PhotoSpec, generate_batch};
+        use std::fs::File;
+
+        let _guard = lock();
+        let _ = &*TEST_ENV;
+        reset_backend_state();
+
+        let root = test_image_home().join("dir_album_ghost");
+        std::fs::create_dir_all(&root).expect("create root");
+        let p = root.join("item.jpg");
+
+        generate_batch(&[PhotoSpec {
+            output: Some(p.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(4),
+            height: Some(4),
+            tags: None,
+            exif_date: None,
+            minimal: false,
+        }])
+        .expect("generate media");
+        let hash = blake3_hasher(File::open(&p).expect("open media")).expect("hash media");
+        let data = AbstractData::new(&p, hash).expect("abstract data");
+        flush_tables(&[data], &[]).expect("index media");
+        let media_id = asset_store::get_asset_id_by_path(&p.to_string_lossy())
+            .expect("read media path")
+            .expect("media mapped");
+
+        // External delete, before any sweep runs.
+        std::fs::remove_file(&p).expect("delete media");
+
+        // A directory appears at the same path; watcher registration creates
+        // the dir album there.
+        std::fs::create_dir_all(&p).expect("create dir at media path");
+        let album_id = super::get_or_create_dir_album(p.clone()).expect("create dir album");
+
+        assert_eq!(
+            asset_store::get_asset_id_by_path(&p.to_string_lossy()).expect("read path"),
+            Some(album_id),
+            "directory album must own the path"
+        );
+        assert!(
+            asset_store::get_asset_by_id(media_id.as_str())
+                .expect("read displaced record")
+                .is_none(),
+            "displaced ghost media row must be retracted, not orphaned"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(media_id.as_str())
+                .expect("read displaced payload")
+                .is_none(),
+            "displaced ghost payload must be retracted, not orphaned"
+        );
     }
 
     mod read_albuminfo_tests {
