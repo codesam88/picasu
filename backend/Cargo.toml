@@ -48,7 +48,7 @@ jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"]
 # HS256 only (the tokens are HMAC-signed), so the pure-Rust crypto backend
 # is enough: the aws-lc (BoringSSL) backend compiles megabytes of code the
 # app never calls.
-jsonwebtoken = { version = "11.0.0", default-features = false, features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
 kamadak-exif = "0.6.1"
 log = { version = "0.4.29", features = ["kv"] }
 mini_executor = "2.0.3"
