@@ -474,6 +474,11 @@ const localNotes = [
       "needs nightly-2026-08-01 toolchain+rDylint; CI-only by decision 2026-11-05",
   },
   {
+    name: "dylint-lint",
+    reason:
+      "needs the pinned nightly's clippy+rustfmt; CI-only like dylint-check",
+  },
+  {
     name: "fuzz::check",
     reason:
       "CI-only: the seeded sweep runtime does not belong in the local `test` aggregate",
@@ -759,11 +764,15 @@ for (const g of orderedGroups) {
   });
   docLines.push(...renderTable(groupHeaders, rows));
   docLines.push("");
+  let firstNote = true;
   for (const name of members) {
     const reason = noteByName.get(name);
-    if (reason) docLines.push("Note: `" + name + "` - " + reason);
+    if (!reason) continue;
+    if (!firstNote) docLines.push("");
+    docLines.push("Note: `" + name + "` - " + reason);
+    firstNote = false;
   }
-  if (members.some((n) => noteByName.has(n))) docLines.push("");
+  if (!firstNote) docLines.push("");
 }
 
 let content = docLines.join("\n");

@@ -181,6 +181,16 @@ openapi-check: openapi-sanity openapi-breakcheck openapi-lint openapi-routes-mat
 dylint-check:
     cargo dylint --all -- -p picasu
 
+# fmt + clippy for the dylint lint crates (CI-only: pinned nightly)
+[group('utils')]
+dylint-lint:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for crate in utils/dylint-lints/*/; do
+        echo "==> $crate"
+        (cd "$crate" && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
+    done
+
 # Lint the OpenAPI document (errors fail)
 [group('utils')]
 openapi-lint:

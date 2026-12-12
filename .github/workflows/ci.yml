@@ -304,7 +304,7 @@ jobs:
       # the main build stays on stable. Installed alongside, not instead of,
       # stable so `just install dylint` (a `cargo install`) keeps working.
       - name: Install nightly toolchain + components
-        run: rustup toolchain install nightly-2026-08-01 --component rustc-dev,llvm-tools
+        run: rustup toolchain install nightly-2026-08-01 --component rustc-dev,llvm-tools,clippy,rustfmt
 
       - name: Install cargo-dylint
         run: |
@@ -317,6 +317,11 @@ jobs:
         env:
           DYLINT_RUSTFLAGS: "-D warnings"
         run: just dylint-check
+
+      # The lint crates are detached workspaces pinned to the nightly above,
+      # so the root fmt/clippy gates never see them; this is their gate.
+      - name: Dylint crate fmt + clippy
+        run: just dylint-lint
 
       # The blessed UI fixtures are the lints' own regression suite; the
       # zero-tolerance check above runs the lints over the backend, this step
