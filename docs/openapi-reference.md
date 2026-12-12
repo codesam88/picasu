@@ -3250,7 +3250,7 @@ Security: **album_id**, **share_id**, **cookie_jwt**
 
 #### Request Body
 
-Content type: `application/json` · Required: yes
+Content type: `application/json` · Required: no
 
 Example request:
 
