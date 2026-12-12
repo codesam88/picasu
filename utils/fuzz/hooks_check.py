@@ -2,8 +2,10 @@
 
 Auth wiring (securitySchemes are declared now, but Schemathesis cannot perform
 the login exchange, so the harness still injects the cookie itself):
-- admin session: static Cookie header supplied via schemathesis config from
-  ${PICASU_JWT}.
+- admin session: Cookie header added in `before_call` from ${PICASU_JWT}. It is
+  deliberately not the schemathesis `headers` config: a config header is
+  re-added to every request, which would undo a negative probe that omits the
+  cookie and report a false "missing cookie accepted" finding.
 - share identity: x-album-id / x-share-id headers on the GuardPresenter-guarded
   operations (derived from backend/auth-matrix.json, see auth_rules.py), so
   those routes exercise the guest path.
@@ -18,6 +20,8 @@ import sys
 import urllib.request
 
 import schemathesis
+from schemathesis.core.parameters import ParameterLocation
+from schemathesis.generation.meta import TestPhase
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auth_rules
@@ -50,8 +54,27 @@ MATRIX_PATH = os.environ.get(
 SHARE_GUARDED = auth_rules.share_guarded_ops(auth_rules.load_matrix(MATRIX_PATH))
 
 
+def _omits_cookie(case) -> bool:
+    """Whether this case is a negative probe that drops the session cookie."""
+    meta = case.meta
+    if meta is None:
+        return False
+    component = meta.components.get(ParameterLocation.COOKIE)
+    if component is not None and component.mode.is_negative:
+        return True
+    phase = meta.phase
+    return phase.name == TestPhase.COVERAGE and (
+        getattr(phase.data, "parameter_location", None) == ParameterLocation.COOKIE
+    )
+
+
 @schemathesis.hook
 def before_call(ctx, case, kwargs):
+    # The admin session cookie. Skipped when the case is a negative probe that
+    # deliberately omits it, so `negative_data_rejection` sees the real 401.
+    if JWT and not _omits_cookie(case):
+        case.headers = {**(case.headers or {}), "Cookie": f"jwt={JWT}"}
+
     if (case.method.upper() if case.method else "", case.path) in SHARE_GUARDED:
         case.headers = {
             **(case.headers or {}),

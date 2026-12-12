@@ -38,7 +38,7 @@ Each item is independently committable; the numbering is the working order.
 9. **Prefetch body flag + negative fuzz check** — `/get/prefetch` publishes
    `requestBody.required: true` while the body is optional; mark it optional
    and enable Schemathesis `negative_data_rejection` so this class of
-   spec-vs-server drift is caught. in-progress
+   spec-vs-server drift is caught. done
 
 ## Notes
 

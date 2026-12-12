@@ -37,7 +37,7 @@ cd "$REPO_ROOT"
 
 # Judge declared redirect statuses directly instead of following them to the
 # SPA shell and grading that instead.
-CHECKS='not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance,response_headers_conformance'
+CHECKS='not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance,response_headers_conformance,negative_data_rejection'
 PHASES='examples,coverage,fuzzing'
 ROLES=(admin0 admin1 memberA memberB sharingDisabled disabledUser shareGuest snapshotBearer anonymous)
 

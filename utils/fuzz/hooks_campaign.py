@@ -33,6 +33,8 @@ import urllib.error
 import urllib.request
 
 import schemathesis
+from schemathesis.core.parameters import ParameterLocation
+from schemathesis.generation.meta import TestPhase
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auth_rules
@@ -259,10 +261,24 @@ def _install_markers(case, headers):
         case.body = {"token": token}
 
 
+def _omits_cookie(case) -> bool:
+    """Whether this case is a negative probe that drops the session cookie."""
+    meta = case.meta
+    if meta is None:
+        return False
+    component = meta.components.get(ParameterLocation.COOKIE)
+    if component is not None and component.mode.is_negative:
+        return True
+    phase = meta.phase
+    return phase.name == TestPhase.COVERAGE and (
+        getattr(phase.data, "parameter_location", None) == ParameterLocation.COOKIE
+    )
+
+
 @schemathesis.hook
 def before_call(ctx, case, kwargs):
     headers = dict(case.headers or {})
-    if ADMIN_JWT:
+    if ADMIN_JWT and not _omits_cookie(case):
         _refresh_admin_token()
         headers["Cookie"] = ADMIN_COOKIE
     if FIXTURES_READY and os.environ.get("FUZZ_SHARE_HEADERS") == "1" and (
