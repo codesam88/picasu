@@ -5,9 +5,9 @@ features alike. Picasu is pre-1.0 and has a single maintainer, so changes that
 are small, focused and easy to review are the most likely to land.
 
 How to set up a checkout, build, check and test the project is already covered
-elsewhere, so it is not repeated here: see
-[Development & Contributing](README.md#development--contributing) in the README
-and the [documentation](docs/index.md).
+elsewhere, so it is not repeated here: see the
+[development guide](docs/development.md) and the
+[documentation](docs/index.md).
 
 ## Small changes vs. larger changes
 

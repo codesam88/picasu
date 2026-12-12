@@ -33,8 +33,9 @@ Each item is independently committable; the numbering is the working order.
 7. **Dead frontend code** (`.plan/frontend-vue-consolidation.md`) — knip sweep
    done (`.plan/frontend-knip-gate.md`); the `getIsolationIdByRoute` inlining
    remains (constant-folding, not dead code). in-progress
-8. **`docs/linux.md` update path** — document the tarball upgrade (replace the
-   binary), not only rebuilding from source. open
+8. **`docs/linux.md` update path** — superseded: `docs/linux.md` is gone; the
+   README Quick Start covers the release tarball + upgrade and
+   `docs/development.md` covers source updates. done
 9. **Prefetch body flag + negative fuzz check** — `/get/prefetch` publishes
    `requestBody.required: true` while the body is optional; mark it optional
    and enable Schemathesis `negative_data_rejection` so this class of

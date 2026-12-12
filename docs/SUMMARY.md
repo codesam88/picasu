@@ -4,7 +4,7 @@
 - [Authentication](auth.md)
 - [Admin CLI](admin-cli.md)
 - [Configuration](config.md)
-- [Linux Build](linux.md)
+- [Development](development.md)
 - [Frontend](frontend.md)
 - [OpenAPI Generator](openapi-generator.md)
 - [Backend DB](database.md)
