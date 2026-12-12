@@ -251,6 +251,19 @@ impl<T> OptionExt<T> for Option<T> {
 
 use anyhow::Error;
 
+/// Detect ENOENT anywhere in an error chain, through `anyhow::Context` layers.
+///
+/// Callers pair this with a check that the source path is actually gone so an
+/// unrelated missing file (a derivative directory, for example) is not
+/// mistaken for the scan's source vanishing.
+pub(crate) fn is_not_found(error: &Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
 pub fn handle_error(error: Error) -> Error {
     error!("{:?}", error);
     error
@@ -271,6 +284,24 @@ pub fn handle_app_error(error: &AppError) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn not_found_is_detected_through_context_layers() {
+        let err = anyhow::Error::new(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "no such source",
+        ))
+        .context("failed to read file into memory");
+        assert!(is_not_found(&err));
+    }
+
+    #[test]
+    fn other_errors_are_not_treated_as_a_missing_source() {
+        let permission = anyhow::Error::new(std::io::Error::other("denied"))
+            .context("failed to read file into memory");
+        assert!(!is_not_found(&permission));
+        assert!(!is_not_found(&anyhow::anyhow!("decode failed")));
+    }
 
     #[test]
     fn rate_limited_kind_maps_to_429() {
