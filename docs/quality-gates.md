@@ -133,6 +133,7 @@ graph TD
 graph TD
   commit-check
   dylint-check
+  dylint-lint
   env-var-check
   fuzz-check
   fuzz-matrix
@@ -156,13 +157,14 @@ graph TD
   openapi-regen --> openapi-check
   openapi-regen --> openapi-gen
   utils-check --> zizmor-check
-  openapi-breakcheck ~~~ commit-check & dylint-check & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & scripts-lint & utils-format & utils-test & zizmor-check-online
+  openapi-breakcheck ~~~ commit-check & dylint-check & dylint-lint & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & scripts-lint & utils-format & utils-test & zizmor-check-online
 ```
 
 | Rule (justfile)          | Description                                                                       | CI Workflow                               | Trigger                   |
 | ------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------- |
 | `commit-check`           | Lint a commit message file (or HEAD when no arg)                                  | ❌️                                        | -                         |
 | `dylint-check`           | run dylint auth lints (advisory)                                                  | ci, (release)                             | PR, main, tags            |
+| `dylint-lint`            | fmt + clippy for the dylint lint crates (CI-only: pinned nightly)                 | ci, (release)                             | PR, main, tags            |
 | `env-var-check`          | check PICASU_* env vars match docs/config.md                                      | ci, (release)                             | PR, main, tags            |
 | `fuzz-check`             | Deprecated: CI invokes this name; use `just fuzz check`.                          | ci, fuzz-advisory, (release)              | PR, main, tags, scheduled |
 | `fuzz-matrix`            | Deprecated: CI invokes this name; use `just fuzz matrix`.                         | ci, (release)                             | PR, main, tags            |
@@ -183,6 +185,9 @@ graph TD
 
 Note: `dylint-check` - needs nightly-2026-08-01 toolchain+rDylint; CI-only by
 decision 2026-11-05
+
+Note: `dylint-lint` - needs the pinned nightly's clippy+rustfmt; CI-only like
+dylint-check
 
 ### Docs
 

@@ -18,8 +18,8 @@ extern crate rustc_middle;
 
 use rustc_errors::DiagDecorator;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::{Expr, ExprKind, HirId, ItemKind, Node, QPath, TyKind};
 use rustc_hir::def_id::DefId;
+use rustc_hir::{Expr, ExprKind, HirId, ItemKind, Node, QPath, TyKind};
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::TyCtxt;
 
@@ -107,17 +107,15 @@ fn spells_outcome_forward(path: &rustc_hir::Path<'_>) -> bool {
 /// A type spells the `Outcome` enum: resolved to an enum whose def path ends
 /// in `Outcome`, or — fail closed — its last path segment is `Outcome`.
 fn spells_outcome_enum(tcx: TyCtxt<'_>, ty: &rustc_hir::Ty<'_>) -> bool {
-    if let TyKind::Path(qpath) = &ty.kind {
-        if let QPath::Resolved(None, path) = qpath {
-            if let Res::Def(DefKind::Enum, did) = path.res {
-                let names = def_path_names(tcx, did);
-                if names.last().is_some_and(|n| n == "Outcome") {
-                    return true;
-                }
+    if let TyKind::Path(QPath::Resolved(None, path)) = &ty.kind {
+        if let Res::Def(DefKind::Enum, did) = path.res {
+            let names = def_path_names(tcx, did);
+            if names.last().is_some_and(|n| n == "Outcome") {
+                return true;
             }
-            if let Some(last) = path.segments.last() {
-                return last.ident.as_str() == "Outcome";
-            }
+        }
+        if let Some(last) = path.segments.last() {
+            return last.ident.as_str() == "Outcome";
         }
     }
     false

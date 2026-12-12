@@ -23,9 +23,9 @@ extern crate rustc_span;
 
 use rustc_errors::DiagDecorator;
 use rustc_hir::def::{DefKind, Res};
+use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::{self, FnKind, Visitor};
 use rustc_hir::{Body, BodyId, Expr, ExprKind, FnDecl, HirId, PatKind, QPath, StmtKind, TyKind};
-use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::Span;
@@ -82,7 +82,8 @@ fn is_result_ty<'tcx>(cx: &LateContext<'tcx>, pat: &rustc_hir::Pat<'_>) -> bool 
         return false;
     };
     if let ty::Adt(adt, _) = *typeck.pat_ty(pat).kind() {
-        cx.tcx.is_diagnostic_item(rustc_span::sym::Result, adt.did())
+        cx.tcx
+            .is_diagnostic_item(rustc_span::sym::Result, adt.did())
     } else {
         false
     }
@@ -122,7 +123,10 @@ fn classify_use(tcx: TyCtxt<'_>, use_id: HirId) -> UseKind {
         if let ExprKind::Path(QPath::Resolved(None, path)) = &func.kind {
             if let Res::Def(DefKind::Fn, did) = path.res {
                 let names = def_path_names(tcx, did);
-                if names.len() >= 2 && names[names.len() - 2] == "mem" && names[names.len() - 1] == "drop" {
+                if names.len() >= 2
+                    && names[names.len() - 2] == "mem"
+                    && names[names.len() - 1] == "drop"
+                {
                     return UseKind::Discard;
                 }
             }

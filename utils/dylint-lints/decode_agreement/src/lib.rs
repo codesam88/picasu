@@ -29,8 +29,8 @@ extern crate rustc_middle;
 
 use rustc_errors::DiagDecorator;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::{Expr, ExprKind, HirId, ItemKind, Node, QPath, TyKind};
 use rustc_hir::def_id::DefId;
+use rustc_hir::{Expr, ExprKind, HirId, ItemKind, Node, QPath, TyKind};
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::{self, TyCtxt};
 
@@ -179,8 +179,12 @@ impl<'tcx> LateLintPass<'tcx> for DecodeAgreement {
             // decode, and an unresolvable target cannot be proven correct.
             (expected, actual) => {
                 let msg = match (expected, actual) {
-                    (None, _) => format!("`{guard}` has no assigned decode target but calls `decode_typed`"),
-                    (_, None) => format!("`{guard}` calls `decode_typed` with an unresolvable target type"),
+                    (None, _) => {
+                        format!("`{guard}` has no assigned decode target but calls `decode_typed`")
+                    }
+                    (_, None) => {
+                        format!("`{guard}` calls `decode_typed` with an unresolvable target type")
+                    }
                     _ => return,
                 };
                 cx.emit_span_lint(
