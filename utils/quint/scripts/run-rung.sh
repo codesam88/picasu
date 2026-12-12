@@ -104,7 +104,7 @@ if [ "${RUN_RUNG_FORCE:-0}" != "1" ]; then
 fi
 
 # Disk-backed temp only; a tmpfs TMPDIR would move the solver working set
-# into RAM (the apalache-server.sh preflight enforces the same rule).
+# into RAM (the lane preflight enforces the same rule).
 if ! df --output=fstype "$DISK_TMP" 2>/dev/null | tail -1 | grep -qE "ext[234]|xfs|btrfs|zfs"; then
   echo "run-rung: TMPDIR $DISK_TMP is not on a disk filesystem" >&2
   exit 3
