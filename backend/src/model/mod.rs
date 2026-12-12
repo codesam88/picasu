@@ -7,6 +7,7 @@ pub mod image;
 pub mod media;
 pub mod metadata_record;
 pub mod object;
+pub mod optional_bool;
 pub mod response;
 pub mod user_share;
 pub mod video;

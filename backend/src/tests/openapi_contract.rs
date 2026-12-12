@@ -657,3 +657,69 @@ fn the_document_sections_are_the_vocabulary() {
         "the document's global tags must be tags.json, in the same order"
     );
 }
+
+// ── Prefetch filter body ──────────────────────────────────────────────────────
+//
+// `request_body = serde_json::Value` publishes an empty schema, so the prose
+// description is the only place a generated client can learn what body the
+// route accepts. The grammar is deliberately not published as a schema (that
+// would commit the enum's variant names to the public API), so the description
+// is the contract and must stay complete when the enum changes.
+
+/// The published description must name the grammar type and show the wire key
+/// of every `Expression` variant (`backend/src/model/expression.rs`). The enum
+/// is externally tagged, so a client sends `{"Variant": value}`; checking the
+/// whole key makes `Ext` fail unless `{"Ext":` is documented, not just
+/// `{"ExtType":`.
+#[test]
+fn prefetch_description_names_every_filter_expression_variant() {
+    let spec = public_spec();
+    let description = spec["paths"]["/get/prefetch"]["post"]["description"]
+        .as_str()
+        .expect("POST /get/prefetch must publish a description");
+
+    assert!(
+        description.contains("`Expression`"),
+        "POST /get/prefetch description must name the `Expression` grammar; \
+         got:\n{description}"
+    );
+    for variant in [
+        "Or",
+        "And",
+        "Not",
+        "Tag",
+        "ExtType",
+        "Ext",
+        "Model",
+        "Make",
+        "Path",
+        "Album",
+        "RootAlbum",
+        "ParentAlbum",
+        "Trashed",
+        "Any",
+    ] {
+        let wire_key = format!("{{\"{variant}\":");
+        assert!(
+            description.contains(&wire_key),
+            "POST /get/prefetch description must show the {variant} filter key; \
+             got:\n{description}"
+        );
+    }
+}
+
+/// Prose only: the body stays an untyped `Value` rather than a `$ref` to a
+/// published `Expression` schema. Pinning the empty schema keeps that public
+/// API decision from being undone by accident.
+#[test]
+fn prefetch_filter_body_keeps_the_empty_schema() {
+    let spec = public_spec();
+    let schema = &spec["paths"]["/get/prefetch"]["post"]["requestBody"]["content"]["application/json"]
+        ["schema"];
+    assert_eq!(
+        schema,
+        &serde_json::json!({}),
+        "the filter body must stay prose-only (request_body = Value); publishing \
+         an Expression schema would fix its variant names in the public API"
+    );
+}

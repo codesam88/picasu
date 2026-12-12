@@ -59,6 +59,12 @@ jobs:
         working-directory: ./frontend
         run: npm ci
 
+      # The full OpenAPI gate: annotation sanity, breaking-change diff against
+      # main, Spectral lint, and source-route parity. The release binary's own
+      # route set is checked separately below.
+      - name: Run the full OpenAPI gate
+        run: just openapi-check
+
       - name: Build Frontend
         working-directory: ./frontend
         run: npm run build

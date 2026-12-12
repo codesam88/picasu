@@ -3213,6 +3213,16 @@ the snapshot that already exists. The response carries the snapshot
 valid for 300 seconds, and the resolved share when the query ran for one. That
 token and timestamp are what the row, data and scroll bar operations require.
 
+Filter body: the optional JSON body is one `Expression` — either a combinator
+`{"And": [...]}`, `{"Or": [...]}` or `{"Not": expr}` whose children are
+expressions, or a leaf object: `{"Tag": "nature"}` or `{"Tag": true}`,
+`{"ExtType": "image"}`, `{"Ext": "jpg"}`, `{"Model": "Apple"}` or
+`{"Model": true}`, `{"Make": "Apple"}` or `{"Make": true}`,
+`{"Path": "vacation"}`, `{"Album": "<id>"}` or `{"Album": true}`,
+`{"RootAlbum": true}`, `{"ParentAlbum": "<id>"}`, `{"Any": "text"}` or
+`{"Trashed": true}`. `Tag`, `Model`, `Make` and `Album` take a string to match
+or a boolean to test presence; the other leaves take only the shown type.
+
 Corner cases: the filter body is optional, and a body the server cannot parse
 is treated as absent and selects the whole tree. For a share the album filter
 is combined with the supplied expression, and a share that hides metadata
@@ -3240,7 +3250,7 @@ Security: **album_id**, **share_id**, **cookie_jwt**
 
 #### Request Body
 
-Content type: `application/json` · Required: yes
+Content type: `application/json` · Required: no
 
 Example request:
 

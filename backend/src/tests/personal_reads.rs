@@ -217,6 +217,27 @@ fn prefetch_include_personal_toggle_is_server_enforced() {
 }
 
 #[test]
+fn prefetch_rejects_malformed_include_personal() {
+    let _guard = lock();
+    let client = setup_image_home();
+    seed("read-a", false, None);
+
+    for malformed in ["", "yes", "1", "garbage"] {
+        let resp = client
+            .post(format!("/get/prefetch?include_personal={malformed}"))
+            .cookie(cookie("read-a", false))
+            .header(ContentType::JSON)
+            .body("{}")
+            .dispatch();
+        assert_eq!(
+            resp.status(),
+            Status::BadRequest,
+            "include_personal={malformed:?} must be rejected, not defaulted"
+        );
+    }
+}
+
+#[test]
 fn prefetch_root_albums_respect_include_personal_flag() {
     let _guard = lock();
     let client = setup_image_home();

@@ -133,12 +133,12 @@ parenthesised verb form of A1), `tags([…])` (the list form of A3),
 `name = value` or `name(…)` spelling with no rule behind it — and the rule
 reports each at its own line, so no enforced rule can be walked past by a
 spelling no rule reads. A `request_body = …` value whose schema cannot be read
-(`Option<…>`, `inline(…)`, a list type) is reported here instead of sitting in
-a clean report as verified by nothing. Bare tokens are out of scope: utoipa
-rejects an identifier outside its own list at compile time. The
-`request_body(content_type = …, content = …)` group form is read by B4 and
-stays silent; a form payload has no nameable schema, which B3 states as a
-limit rather than a verification.
+(`inline(…)`, a list type) is reported here instead of sitting in a clean
+report as verified by nothing; `Option<T>` is read, since it names `T`'s
+schema. Bare tokens are out of scope: utoipa rejects an identifier outside its
+own list at compile time. The `request_body(content_type = …, content = …)`
+group form is read by B4 and stays silent; a form payload has no nameable
+schema, which B3 states as a limit rather than a verification.
 
 **Fixtures.** `a1_restated_route.rs` / `a1_conforming.rs`;
 `a2_missing_responses.rs` / `a2_conforming.rs`;
@@ -183,7 +183,9 @@ body and are not compared, while a concrete name ending in `Value` still is.
 The reverse direction remains a finding: naming a concrete type on a route
 that binds `Json<Value>` is a claim about what the route parses. A `Form<…>`
 payload is not schema-compared because its `TempFile<'r>` fields have no
-nameable schema; B4 covers its media type instead. Schema forms the parser
+nameable schema; B4 covers its media type instead. B3 also unwraps `Option<T>`
+on the declaration: utoipa derives `required: false` from the wrapper but
+publishes `T`'s schema, so the inner type is compared. Schema forms the parser
 cannot read belong to A9, not to "verified".
 
 **B5 — parameter descriptions.** `rocket_extras` derives a parameter for every
@@ -317,9 +319,10 @@ schema or `required` change.
 
 Enforcing A9 required no backend change: no annotation in the tree uses an
 unmodeled form, and the calibration rows above held exactly — 63 handlers,
-zero findings. The fixture-tree pins moved with it: `b3_conforming.rs` no
-longer carries an `Option<…>` body (that spelling is A9's finding now), and
-the cli tree gained the two `a9_unsupported_annotation_form.rs` handlers.
+zero findings. The fixture-tree pins moved with it:
+`a9_unsupported_annotation_form.rs` carries the three unmodeled top-level
+spellings, and the `b3_optional_body_*.rs` pair covers an `Option<…>` body now
+compared by B3.
 
 ## Document-level state
 
@@ -370,12 +373,13 @@ does not model — `method(GET)`, `tags([…])`, `context_path`, a `security(…
 group, and any other `name = value` or `name(…)` spelling without a rule behind
 it — and `unsupported_annotation_form` reports each at its own line, so no
 enforced rule can be walked past by a spelling no rule reads. A `request_body =
-…` value whose schema cannot be read (`Option<…>`, `inline(…)`, a list type) is
-reported here rather than passing as verified by B3. Bare tokens are
-utoipa-rejected at compile time and are out of scope. No new spelling was added
-to support, so the failing fixture `a9_unsupported_annotation_form.rs` is the
-section's A9 fixture; the `request_body(…)` group form is read by B4 and stays
-silent, and `b3_conforming.rs` no longer carries an `Option<…>` body. No backend
+…` value whose schema cannot be read (`inline(…)`, a list type) is reported
+here rather than passing as verified by B3. `Option<T>` is supported: the
+wrapper sets `required` and B3 compares the published inner schema `T`.
+Bare tokens are utoipa-rejected at compile time and are out of scope. The
+failing fixture `a9_unsupported_annotation_form.rs` is the section's A9
+fixture; the `request_body(…)` group form is read by B4 and stays silent, and
+the `Option<…>` body is covered by its own B3 fixture pair. No backend
 annotation uses an unmodeled form: the calibration tree is unchanged at 63
 handlers with zero findings, and the fixture-tree pins moved to 66 annotated
 handlers (floor 67).

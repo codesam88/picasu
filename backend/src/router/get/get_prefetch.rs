@@ -1,7 +1,8 @@
-use crate::error::{ErrorKind, ResultExt};
+use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::model::abstract_data::AbstractData;
 use crate::model::album::ResolvedShare;
 use crate::model::expression::{AlbumFilterValue, Expression};
+use crate::model::optional_bool::OptionalBool;
 use crate::model::response::DatabaseTimestamp;
 use crate::model::response::Prefetch;
 use crate::model::response::ReducedData;
@@ -555,6 +556,17 @@ impl Drop for InFlightGuard {
 /// one. That token and timestamp are what the row, data and scroll bar
 /// operations require.
 ///
+/// Filter body: the optional JSON body is one `Expression` — either a
+/// combinator `{"And": [...]}`, `{"Or": [...]}` or `{"Not": expr}` whose
+/// children are expressions, or a leaf object: `{"Tag": "nature"}` or
+/// `{"Tag": true}`, `{"ExtType": "image"}`, `{"Ext": "jpg"}`,
+/// `{"Model": "Apple"}` or `{"Model": true}`, `{"Make": "Apple"}` or
+/// `{"Make": true}`, `{"Path": "vacation"}`, `{"Album": "<id>"}` or
+/// `{"Album": true}`, `{"RootAlbum": true}`, `{"ParentAlbum": "<id>"}`,
+/// `{"Any": "text"}` or `{"Trashed": true}`. `Tag`, `Model`, `Make` and
+/// `Album` take a string to match or a boolean to test presence; the other
+/// leaves take only the shown type.
+///
 /// Corner cases: the filter body is optional, and a body the server cannot
 /// parse is treated as absent and selects the whole tree. For a share the
 /// album filter is combined with the supplied expression, and a share that
@@ -575,7 +587,7 @@ impl Drop for InFlightGuard {
             ("include_personal" = Option<bool>, Query, description = "Opt-in flag including the caller's own personal items in the timeline"),
             ("sharer" = Option<String>, Query, description = "Sharer whose granted albums this query drills into"),
         ),
-        request_body = serde_json::Value,
+        request_body = Option<serde_json::Value>,
         security(("album_id" = [], "share_id" = []), ("cookie_jwt" = [])),
         extensions(("x-picasu-auth" = json!({
             "guards": ["GuardPresenter"],
@@ -605,7 +617,7 @@ pub async fn prefetch(
     auth_guard: GuardResult<GuardPresenter>,
     query_data: Option<Json<Expression>>,
     locate: Option<String>,
-    include_personal: Option<bool>,
+    include_personal: Option<OptionalBool>,
     sharer: Option<String>,
 ) -> AppResult<Json<PrefetchReturn>> {
     let auth_guard = auth_guard?;
@@ -617,7 +629,16 @@ pub async fn prefetch(
         // caller-owned grant to drill into.
         crate::router::auth::Role::Share(_) => (String::new(), None),
     };
-    let include_personal = include_personal.unwrap_or(false);
+    let include_personal = match include_personal {
+        Some(OptionalBool::Value(value)) => value,
+        Some(OptionalBool::Invalid) => {
+            return Err(AppError::new(
+                ErrorKind::InvalidInput,
+                "include_personal must be true or false".to_string(),
+            ));
+        }
+        None => false,
+    };
     // Combine album filter (if any) with the client‑supplied query.
     let mut combined_expression_option = query_data.map(rocket::serde::json::Json::into_inner);
     let resolved_share_option = auth_guard.claims.get_share();
