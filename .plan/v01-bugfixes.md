@@ -1,0 +1,43 @@
+---
+status: in-progress
+type: meta
+priority: medium
+area: full-stack
+---
+
+# v01-bugfixes
+
+Small, high-RoI fixes swept from the plan board and the 0.1.0 release review.
+Each item is independently committable; the numbering is the working order.
+
+## Items
+
+1. **ENOENT during indexing** (`.plan/index-move-scan-race.md`) — a file that
+   vanishes between the walk and the pipeline read logs `ERROR ... ENOENT` and
+   leaves a grey placeholder row. Treat a missing file as a clean skip plus
+   cleanup instead of an error. in-progress
+2. **`POST /get/prefetch` body schema** (`.plan/bug-prefetch-request-body.md`)
+   — `request_body = serde_json::Value` publishes an empty schema; describe
+   the filter expression grammar in the operation doc comment. open
+3. **Release gate parity** (`.plan/release-hardening.md` G10) — the release
+   workflow runs only `openapi-routes-release`; add the full
+   `just openapi-check`. open
+4. **Mark test releases prerelease** (`.github/workflows/release.yml`) —
+   `gh release create` lacks `--prerelease`. open
+5. **Sweep/intake generation race** (`.plan/sweep-intake-generation-race.md`)
+   — a deleted row can survive a rescan when intake completes concurrently;
+   fix the sweep guard. open
+6. **AUTH3 forward-denial arm** (`.plan/dylint-tighten-forward-resolution.md`)
+   — the resolution arm fires on any `request::…::Outcome`-shaped enum, not
+   just `Forward`. open
+7. **Dead frontend code** (`.plan/frontend-vue-consolidation.md`) — inline
+   `getIsolationIdByRoute` (always `'mainId'`) and delete the unused
+   `api/config.ts` `exportConfig`/`importConfig`. open
+8. **`docs/linux.md` update path** — document the tarball upgrade (replace the
+   binary), not only rebuilding from source. open
+
+## Notes
+
+Swept 2026-12-12 from the open/backlog board plus the release review. There
+are no open GitHub issues or security alerts; these are the tracked known
+gaps.
