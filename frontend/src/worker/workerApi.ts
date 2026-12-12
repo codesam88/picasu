@@ -151,22 +151,3 @@ export interface PostToDataWorker {
   fetchData: (payload: FetchDataPayload) => void
   fetchRow: (payload: FetchRowPayload) => void
 }
-
-// ================== Worker -> Main Thread ==================
-
-export interface PostFromImgWorker {
-  smallImageProcessed: (payload: SmallImageProcessedPayload) => void
-  imageProcessed: (payload: ImageProcessedPayload) => void
-  tokenExpired: (payload: { assetId: string }) => void
-  notification: (payload: NotificationPayload) => void
-}
-
-export interface PostFromDataWorker {
-  returnData: (payload: ReturnDataPayload) => void
-  fetchRowReturn: (payload: FetchRowReturnPayload) => void
-  editTagsReturn: (payload: EditTagsReturnPayload) => void
-  notification: (payload: NotificationPayload) => void
-  tokenExpired: () => void
-  refreshTimestampToken: (payload: RefreshTimestampTokenPayload) => void
-  refreshHashToken: (payload: RefreshHashTokenPayload) => void
-}

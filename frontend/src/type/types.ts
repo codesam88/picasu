@@ -1,7 +1,6 @@
 // src/type/types.ts
 import { z } from 'zod'
 import {
-  FileEntrySchema,
   tagInfoSchema,
   scrollbarDataSchema,
   displayElementSchema,
@@ -11,7 +10,6 @@ import {
   SubRowSchema,
   albumInfoSchema,
   prefetchReturnSchema,
-  ShareSchema,
   ShareInfoSchema,
   ResolvedShareSchema,
   TokenResponseSchema,
@@ -19,7 +17,6 @@ import {
 } from '@type/schemas'
 
 // Basic types
-export type FileEntry = z.infer<typeof FileEntrySchema>
 export type TagInfo = z.infer<typeof tagInfoSchema>
 export type AlbumInfo = z.infer<typeof albumInfoSchema>
 export type ScrollbarData = z.infer<typeof scrollbarDataSchema>
@@ -29,7 +26,6 @@ export type RowWithOffset = z.infer<typeof rowWithOffsetSchema>
 export type Prefetch = z.infer<typeof prefetchSchema>
 export type PrefetchReturn = z.infer<typeof prefetchReturnSchema>
 export type SubRow = z.infer<typeof SubRowSchema>
-export type Share = z.infer<typeof ShareSchema>
 export type ShareInfo = z.infer<typeof ShareInfoSchema>
 export type ResolvedShare = z.infer<typeof ResolvedShareSchema>
 export type TokenResponse = z.infer<typeof TokenResponseSchema>
@@ -54,7 +50,6 @@ export interface SlicedData {
   assetId: string
 }
 
-export type Sorting = 'ascending' | 'descending' | 'random' | 'similar'
 export type IsolationId = 'mainId' | 'subId' | 'tempId' | 'shareId'
 export type FetchDataMethod = 'batch' | 'single'
 export type MessageColor = 'error' | 'success' | 'info'

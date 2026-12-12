@@ -84,29 +84,6 @@ export async function getSubRowHeightScale(): Promise<number | null> {
   })
 }
 
-export async function deleteSubRowHeightScale(): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting subRowHeightScale')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete('subRowHeightScale')
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting subRowHeightScale')
-      resolve()
-    }
-  })
-}
-
 export async function storeShowInfo(value: boolean): Promise<void> {
   const db = await openSettingsDB()
   if (!db) {
@@ -158,28 +135,6 @@ export async function getShowInfo(): Promise<boolean | null> {
   })
 }
 
-export async function deleteShowInfo(): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting showInfo')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete('showInfo')
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting showInfo')
-      resolve()
-    }
-  })
-}
 export async function storeConcurrencyNumber(value: number): Promise<void> {
   const db = await openSettingsDB()
   if (!db) {
@@ -226,28 +181,6 @@ export async function getConcurrencyNumber(): Promise<number | null> {
     request.onerror = () => {
       console.error('Error retrieving concurrencyNumber')
       resolve(null)
-    }
-  })
-}
-
-export async function deleteConcurrencyNumber(): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting concurrencyNumber')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete('concurrencyNumber')
-
-    request.onsuccess = () => {
-      resolve()
-    }
-    request.onerror = () => {
-      console.error('Error deleting concurrencyNumber')
-      resolve()
     }
   })
 }
@@ -299,29 +232,6 @@ export async function getLimitRation(): Promise<boolean | null> {
     request.onerror = () => {
       console.error('Error retrieving limitRatio')
       resolve(null)
-    }
-  })
-}
-
-export async function deleteLimitRation(): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting limitRatio')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete('limitRatio')
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting limitRatio')
-      resolve()
     }
   })
 }
@@ -473,29 +383,6 @@ export async function getShowFilenameChip(): Promise<boolean | null> {
   })
 }
 
-export async function deleteShowFilenameChip(): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting showFilenameChip')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete('showFilenameChip')
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting showFilenameChip')
-      resolve()
-    }
-  })
-}
-
 export async function storeDisableImg(value: boolean): Promise<void> {
   const db = await openSettingsDB()
   if (!db) {
@@ -543,29 +430,6 @@ export async function getDisableImg(): Promise<boolean | null> {
     request.onerror = () => {
       console.error('Error retrieving disableImg')
       resolve(null)
-    }
-  })
-}
-
-export async function deleteDisableImg(): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting disableImg')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete('disableImg')
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting disableImg')
-      resolve()
     }
   })
 }
@@ -624,29 +488,6 @@ export async function getOnConflict(userId?: string): Promise<OnConflictMode | n
     request.onerror = () => {
       console.error('Error retrieving onConflict')
       resolve(null)
-    }
-  })
-}
-
-export async function deleteOnConflict(userId?: string): Promise<void> {
-  const db = await openSettingsDB()
-  if (!db) {
-    console.error('Failed to open database for deleting onConflict')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(SETTINGS_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(SETTINGS_STORE_NAME)
-    const request = store.delete(onConflictKey(userId))
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting onConflict')
-      resolve()
     }
   })
 }
