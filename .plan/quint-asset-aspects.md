@@ -156,7 +156,8 @@ skip optimization, liveness/fairness properties.
   contradictions are machine-detectable.
 - Existing model actions (OP-1/3/4/6/9/12) are not yet tagged with
   `@operation`; only the new aspect actions are. Add those tags before
-  requiring reverse coverage.
+  requiring reverse coverage. The tag/exemption bookkeeping itself is tracked
+  in `quint-catalog-revision.md`.
 - Event markers cover the main handlers; watcher multi-event paths and
   metadata-edit handlers remain unannotated.
 - `quint-check` and `operations-check` are precommit/check-aggregate
