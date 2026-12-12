@@ -293,3 +293,26 @@ open items.
     single-writer per cache DB skipped 2026-11-19 (effort M-L for robustness
     only; current lag ≤3 needs no queue). Residual: per-DB owner +
     guard-across-txn class still open by design, not by omission.
+
+11. **Stale-path sweep stats every row twice (added 2026-12-12).**
+    `sweep_stale_asset_paths` (`backend/src/tasks/actor/album_index.rs`, Quint
+    `OP-9`) enumerates `ASSET_BY_PATH` rows whose `path.exists()` is false,
+    then re-checks every candidate (`exists()` again, plus generation and
+    mutation lease) before pruning: two filesystem stats per stale candidate
+    on top of the walk, and the enumerate-to-recheck window is exactly where
+    the `sweep-intake-generation-race` flake lives (the intake releases its
+    generation inside it). The scan's walk already enumerates the filesystem,
+    so capture that as a set `A` of existing file paths and define the sweep
+    as `ASSET_BY_PATH rows under the root whose path is not in A`: one FS
+    pass, no per-row stat, no TOCTOU window. `A` is then reused for the
+    regular global scan, and the sweep becomes a manual/timer operation (the
+    Quint backstop trigger, ASS-7 / REQ-5,6, already anticipates it). Not
+    free: `A` is a snapshot, so a file created after the walk would be pruned
+    (the generation/lease guard must still cover in-flight submits) and a file
+    deleted after the walk slips a cycle; and at the millions-of-images
+    target, `A` plus `ASSET_BY_PATH` is O(n) memory against the current
+    chunked, streaming sweep. Measure before building: candidate counts and
+    sweep wall at set-2000/5650, and a membership-probe shape (stream DB rows,
+    test against `A`) that avoids materialising both sets. Overlaps item 5's
+    rig; separate from the correctness fix in
+    `.plan/sweep-intake-generation-race.md`.
