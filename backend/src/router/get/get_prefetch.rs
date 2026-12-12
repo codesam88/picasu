@@ -586,7 +586,7 @@ impl Drop for InFlightGuard {
             ("include_personal" = Option<bool>, Query, description = "Opt-in flag including the caller's own personal items in the timeline"),
             ("sharer" = Option<String>, Query, description = "Sharer whose granted albums this query drills into"),
         ),
-        request_body = serde_json::Value,
+        request_body = Option<serde_json::Value>,
         security(("album_id" = [], "share_id" = []), ("cookie_jwt" = [])),
         extensions(("x-picasu-auth" = json!({
             "guards": ["GuardPresenter"],
