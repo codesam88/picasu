@@ -37,7 +37,9 @@ jobs:
           persist-credentials: false
 
       - name: Read pinned tool versions
-        run: echo "JUST_VERSION=$(grep '^JUST_VERSION=' scripts/deps/versions.env | cut -d'"' -f2)" >> "$GITHUB_ENV"
+        run: |
+          echo "JUST_VERSION=$(grep '^JUST_VERSION=' scripts/deps/versions.env | cut -d'"' -f2)" >> "$GITHUB_ENV"
+          echo "QUINT_VERSION=$(grep '^QUINT_VERSION=' scripts/deps/versions.env | cut -d'"' -f2)" >> "$GITHUB_ENV"
 
       - name: Install just
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
@@ -57,6 +59,14 @@ jobs:
 
       - name: Install quint
         run: just install quint
+
+      # `quint test` fetches its Rust evaluator from GitHub on first use;
+      # caching it keeps a cold job off the unauthenticated API rate limit.
+      - name: Cache the Quint Rust evaluator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.quint/rust-evaluator-v*
+          key: quint-evaluator-${{ env.QUINT_VERSION }}-${{ runner.os }}
 
       - name: Install plan
         run: just install plan
