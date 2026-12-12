@@ -359,9 +359,14 @@ export function docCheck(args: string[]): number {
   // Plan-format the generated file so the byte comparison matches the
   // committed (plan-formatted) document.
   try {
-    spawnSync("plan", ["format", "-w", "78", generatedPath], {
+    const fmt = spawnSync("plan", ["format", "-w", "78", generatedPath], {
       stdio: "ignore",
     });
+    if (fmt.error) {
+      console.error(
+        `doc-check: could not run 'plan format' (${fmt.error.message}); install it with 'just install plan'`,
+      );
+    }
   } catch {
     // ignore
   }
