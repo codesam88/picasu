@@ -95,7 +95,7 @@ jobs:
         run: |
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" sha256sums.txt --clobber
-            gh release edit "$TAG_NAME" --notes-file release-notes.md
+            gh release edit "$TAG_NAME" --notes-file release-notes.md --prerelease
           else
-            gh release create "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" sha256sums.txt --title "$TAG_NAME" --notes-file release-notes.md
+            gh release create "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" sha256sums.txt --title "$TAG_NAME" --notes-file release-notes.md --prerelease
           fi
