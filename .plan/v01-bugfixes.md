@@ -21,9 +21,9 @@ Each item is independently committable; the numbering is the working order.
    the filter expression grammar in the operation doc comment. done
 3. **Release gate parity** (`.plan/release-hardening.md` G10) — the release
    workflow runs only `openapi-routes-release`; add the full
-   `just openapi-check`. open
+   `just openapi-check`. done
 4. **Mark test releases prerelease** (`.github/workflows/release.yml`) —
-   `gh release create` lacks `--prerelease`. open
+   `gh release create` lacks `--prerelease`. done
 5. **Sweep/intake generation race** (`.plan/sweep-intake-generation-race.md`)
    — a deleted row can survive a rescan when intake completes concurrently;
    fix the sweep guard. open
