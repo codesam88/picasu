@@ -346,7 +346,7 @@ capability manifest (`utils/snapfab/capabilities.json`).
 Video metadata is probed with `ffprobe`
 (`process::exif::generate_exif_for_video`), and video thumbnails and
 compression use `ffmpeg` — external binaries that are runtime prerequisites
-(see `docs/linux.md`).
+(see `docs/development.md`).
 
 Whenever metadata is changed via the API/frontend, the backend creates or
 updates the corresponding sidecar XMP file — an atomic temp file + rename
@@ -375,7 +375,7 @@ this backend writes.
 | ---------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Read EXIF (backend)                      | `kamadak-exif`         | Pure Rust; PRIMARY-IFD display strings become the API's `exifVec`                                                    |
 | Read and write XMP (backend)             | `xmpkit`               | Sidecars read with `XmpMeta::parse`, embedded packets with `XmpFile::open`; sidecars written with `serialize_packet` |
-| Video metadata and thumbnails (backend)  | `ffprobe` / `ffmpeg`   | External binaries spawned at runtime; install per `docs/linux.md`                                                    |
+| Video metadata and thumbnails (backend)  | `ffprobe` / `ffmpeg`   | External binaries spawned at runtime; install per `docs/development.md`                                              |
 | Write fixture metadata (`utils/snapfab`) | `exiftool`             | Dev/test tool only (`just install exiftool`); the backend never spawns it                                            |
 | Evaluated, not used                      | `xmp-writer`, `rexiv2` | Earlier candidates; neither is a dependency                                                                          |
 

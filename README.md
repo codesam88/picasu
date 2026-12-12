@@ -19,20 +19,31 @@ based on filesystem updates. This results in a few desirable features:
 [^1]: Metadata is (will be) kept in XMP sidecars, which is supported by many
 professional photo editing tools.
 
-## Quick Start
+## Installation
 
-1. Build from Source (Linux)
+Picasu is a single-file binary. Video processing needs `ffmpeg`/`ffprobe` on
+`PATH`.
 
-See [docs/linux.md](docs/linux.md).
+### Pre-built packages
 
-2. A release package
+Download the latest release from the
+[releases page](https://github.com/codesam88/picasu/releases).
 
-Every release publishes `picasu-linux-<version>.tar.gz` (the server; install
-ffmpeg from your own distribution) and
-`picasu-linux-<version>-ffmpeg.tgz` (the server plus the pinned static
-ffmpeg). See [Deploying a release](docs/linux.md#deploying-a-release).
+- `picasu-linux-<version>.tar.gz` - the server; install `ffmpeg` from your
+  distribution.
+- `picasu-linux-<version>-ffmpeg.tgz` - the server plus the pinned static
+  ffmpeg, for hosts without a package manager.
 
-3. Docker
+Verify the download and run:
+
+```bash
+sha256sum -c sha256sums.txt --ignore-missing
+tar -xzf picasu-linux-<version>.tar.gz
+cd picasu-linux
+./picasu
+```
+
+### Docker
 
 ```bash
 git clone https://github.com/codesam88/picasu.git
@@ -40,48 +51,61 @@ cd picasu
 docker compose up -d
 ```
 
-## Configuration
+### Build from source
+
+```bash
+git clone https://github.com/codesam88/picasu.git
+cd picasu
+npm ci --prefix frontend
+npm run --prefix frontend build
+cargo build -p picasu --features "embed-frontend auto-open-browser"
+```
+
+See [docs/development.md](docs/development.md) for layout, tools, and
+dependencies.
+
+## Quick Start
+
+Point Picasu at an existing image folder and bootstrap the first admin:
+
+```bash
+PICASU_IMAGE_HOME=path/to/images ./picasu --bootstrap-admin
+```
+
+The image folder is only read; the database and thumbnails are created under
+`$XDG_DATA_HOME` (override with `PICASU_DATA_HOME`).
+
+### Configuration
 
 `config.toml` is auto-created on first launch. Key settings:
 
-| Env var                  | Overrides                                |
-| ------------------------ | ---------------------------------------- |
-| `PICASU_IMAGE_HOME`      | Image root                               |
-| `PICASU_CONFIG_HOME`     | Config directory                         |
-| `PICASU_DATA_HOME`       | Data directory                           |
-| `PICASU_PORT`            | Server port                              |
-| `PICASU_READ_ONLY_MODE`  | Read-only mode                           |
-| `PICASU_BOOTSTRAP_ADMIN` | First-admin enrollment on fresh installs |
+| Env var                  | Config key                | Overrides                     |
+| ------------------------ | ------------------------- | ----------------------------- |
+| `PICASU_CONFIG_HOME`     | (location of config.toml) | Config directory              |
+| `PICASU_IMAGE_HOME`      | `gallery.image_home`      | Image root                    |
+| `PICASU_DATA_HOME`       | `gallery.data_home`       | Data directory                |
+| `PICASU_READ_ONLY_MODE`  | `gallery.read_only_mode`  | Read-only mode                |
+| `PICASU_BOOTSTRAP_ADMIN` | `gallery.bootstrap_admin` | First-time admin registration |
+| `PICASU_PORT`            | `server.port`             | Listen port (default: 5673)   |
+| `PICASU_ADDRESS`         | `server.address`          | Listen address (default: any) |
 
 See [docs/config.md](docs/config.md) for the full reference.
 
 ## Development & Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute — when to open an
-issue first and what a pull request should contain.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, and the
+[development guide](docs/development.md) for the project layout, toolchain,
+dependencies, and day-to-day commands.
 
 First-time setup on a fresh clone:
 
 ```bash
-just setup-dev    # install tooling + enable pre-commit hook
+just setup-dev    # install tooling + npm deps, enable the pre-commit hook
 ```
 
-`setup-dev` runs `install-dev` (cargo tools + npm deps) and enables the
-`.githooks/pre-commit` hook via `git config core.hooksPath .githooks`.
-The hook runs format + lint + typecheck on staged changes before every commit.
-On `main` it also runs the full test suite.
-
-Shared compile cache (optional): `just setup-dev` writes a gitignored
-`.cargo/sccache.toml` when `sccache` is on `PATH`. Install it with
-`just install sccache`, then `just setup-sccache`. Inspect with
-`sccache --show-stats`; run `sccache --stop-server` after a toolchain bump.
-Local workspace crates are usually cache misses; dependencies are shared.
-
-- `just check` — lint + format check (backend, frontend, docs)
-- `just test` — run all tests (backend cargo-nextest + frontend
-  vitest/playwright)
-- `just run` — build and launch against `sandbox/`
-- `just plan` — view the project board (see `.plan/`; needs `just install-plan`)
+`setup-dev` enables the `.githooks/pre-commit` hook via
+`git config core.hooksPath .githooks`; it runs format + lint + typecheck on
+staged changes before every commit, and the full test suite on `main`.
 
 Picasu aims to maximally leverage best practice development and validation
 infrastructure. Since everything is vibe-coded nowadays, the strategy is to
