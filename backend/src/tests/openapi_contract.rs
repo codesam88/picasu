@@ -666,9 +666,11 @@ fn the_document_sections_are_the_vocabulary() {
 // would commit the enum's variant names to the public API), so the description
 // is the contract and must stay complete when the enum changes.
 
-/// The published description must name the grammar type and every variant of
-/// `Expression` (`backend/src/model/expression.rs`). Backticks make the check
-/// exact: `Ext` must not pass merely because `ExtType` contains it.
+/// The published description must name the grammar type and show the wire key
+/// of every `Expression` variant (`backend/src/model/expression.rs`). The enum
+/// is externally tagged, so a client sends `{"Variant": value}`; checking the
+/// whole key makes `Ext` fail unless `{"Ext":` is documented, not just
+/// `{"ExtType":`.
 #[test]
 fn prefetch_description_names_every_filter_expression_variant() {
     let spec = public_spec();
@@ -676,8 +678,12 @@ fn prefetch_description_names_every_filter_expression_variant() {
         .as_str()
         .expect("POST /get/prefetch must publish a description");
 
+    assert!(
+        description.contains("`Expression`"),
+        "POST /get/prefetch description must name the `Expression` grammar; \
+         got:\n{description}"
+    );
     for variant in [
-        "Expression",
         "Or",
         "And",
         "Not",
@@ -693,10 +699,11 @@ fn prefetch_description_names_every_filter_expression_variant() {
         "Trashed",
         "Any",
     ] {
-        let named = format!("`{variant}`");
+        let wire_key = format!("{{\"{variant}\":");
         assert!(
-            description.contains(&named),
-            "POST /get/prefetch description must document `{variant}`; got:\n{description}"
+            description.contains(&wire_key),
+            "POST /get/prefetch description must show the {variant} filter key; \
+             got:\n{description}"
         );
     }
 }
