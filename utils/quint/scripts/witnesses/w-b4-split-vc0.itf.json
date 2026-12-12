@@ -1,0 +1,975 @@
+{
+  "#meta": {
+    "format": "ITF",
+    "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+    "description": "Created by Apalache on Sun Dec 06 02:07:07 UTC 2026",
+    "varTypes": {
+      "inductive_proof::pipeline_merged::assetByPath": "(Str -> Int)",
+      "inductive_proof::pipeline_merged::assetById": "(Int -> { albumId: Int, assetId: Int, contentHash: Int, isTrashed: Bool, kind: Str, path: Str })",
+      "inductive_proof::pipeline_merged::files": "(Str -> { assetHash: Int, len: Int, mtime: Int, present: Bool, sidecar: Int })",
+      "inductive_proof::pipeline_merged::albumPayload": "(Int -> { assetHash: Int, converged: Bool, fileSize: Int, hasShareList: Bool, itemCount: Int, itemSize: Int, kind: Str, modified: Int, sidecar: Int })",
+      "inductive_proof::pipeline_merged::mediaPayload": "(Int -> { assetHash: Int, converged: Bool, fileSize: Int, hasShareList: Bool, itemCount: Int, itemSize: Int, kind: Str, modified: Int, sidecar: Int })",
+      "inductive_proof::pipeline_merged::generations": "(Str -> Int)",
+      "inductive_proof::pipeline_merged::intake": "Set({ generation: Int, kind: Str, len: Int, mtime: Int, path: Str })",
+      "inductive_proof::pipeline_merged::dupeIndex": "(Int -> Set(Int))",
+      "inductive_proof::pipeline_merged::thumbPresent": "(Int -> Bool)",
+      "inductive_proof::pipeline_merged::sweepPending": "(Str -> Bool)",
+      "inductive_proof::pipeline_merged::sweepBatch": "(Str -> Int)",
+      "inductive_proof::pipeline_merged::leasedPaths": "Set(Str)",
+      "inductive_proof::pipeline_merged::unprocessable": "Set(Str)",
+      "inductive_proof::pipeline_merged::phase": "Int",
+      "inductive_proof::pipeline_merged::scannedRoots": "Set(Str)",
+      "inductive_proof::pipeline_merged::faults": "Int"
+    }
+  },
+  "vars": [
+    "inductive_proof::pipeline_merged::assetByPath",
+    "inductive_proof::pipeline_merged::assetById",
+    "inductive_proof::pipeline_merged::files",
+    "inductive_proof::pipeline_merged::albumPayload",
+    "inductive_proof::pipeline_merged::mediaPayload",
+    "inductive_proof::pipeline_merged::generations",
+    "inductive_proof::pipeline_merged::intake",
+    "inductive_proof::pipeline_merged::dupeIndex",
+    "inductive_proof::pipeline_merged::thumbPresent",
+    "inductive_proof::pipeline_merged::sweepPending",
+    "inductive_proof::pipeline_merged::sweepBatch",
+    "inductive_proof::pipeline_merged::leasedPaths",
+    "inductive_proof::pipeline_merged::unprocessable",
+    "inductive_proof::pipeline_merged::phase",
+    "inductive_proof::pipeline_merged::scannedRoots",
+    "inductive_proof::pipeline_merged::faults"
+  ],
+  "states": [
+    {
+      "#meta": {
+        "index": 0
+      },
+      "inductive_proof::pipeline_merged::albumPayload": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": true,
+              "itemCount": {
+                "#bigint": "4"
+              },
+              "itemSize": {
+                "#bigint": "6"
+              },
+              "kind": "album",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::assetById": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "albumId": {
+                "#bigint": "-1"
+              },
+              "assetId": {
+                "#bigint": "0"
+              },
+              "contentHash": {
+                "#bigint": "-1"
+              },
+              "isTrashed": false,
+              "kind": "album",
+              "path": ""
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "1"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p1"
+            }
+          ],
+          [
+            {
+              "#bigint": "2"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "2"
+              },
+              "contentHash": {
+                "#bigint": "1"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p2"
+            }
+          ],
+          [
+            {
+              "#bigint": "3"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "3"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p3"
+            }
+          ],
+          [
+            {
+              "#bigint": "4"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "4"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p1"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::assetByPath": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "1"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "2"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "3"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::dupeIndex": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "#set": [
+                {
+                  "#bigint": "1"
+                },
+                {
+                  "#bigint": "3"
+                },
+                {
+                  "#bigint": "4"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "#set": [
+                {
+                  "#bigint": "1"
+                },
+                {
+                  "#bigint": "2"
+                },
+                {
+                  "#bigint": "3"
+                },
+                {
+                  "#bigint": "4"
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::faults": {
+        "#bigint": "0"
+      },
+      "inductive_proof::pipeline_merged::files": {
+        "#map": [
+          [
+            "p1",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "0"
+              },
+              "mtime": {
+                "#bigint": "0"
+              },
+              "present": false,
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            "p2",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "2"
+              },
+              "mtime": {
+                "#bigint": "2"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "1"
+              }
+            }
+          ],
+          [
+            "p3",
+            {
+              "assetHash": {
+                "#bigint": "1"
+              },
+              "len": {
+                "#bigint": "1"
+              },
+              "mtime": {
+                "#bigint": "2"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::generations": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "0"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "6"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "7"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::intake": {
+        "#set": []
+      },
+      "inductive_proof::pipeline_merged::leasedPaths": {
+        "#set": [
+          "p1",
+          "p2"
+        ]
+      },
+      "inductive_proof::pipeline_merged::mediaPayload": {
+        "#map": [
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "1"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "2"
+            },
+            {
+              "assetHash": {
+                "#bigint": "1"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "2"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "3"
+            },
+            {
+              "assetHash": {
+                "#bigint": "1"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "2"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "2"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "4"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "2"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::phase": {
+        "#bigint": "0"
+      },
+      "inductive_proof::pipeline_merged::scannedRoots": {
+        "#set": []
+      },
+      "inductive_proof::pipeline_merged::sweepBatch": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "7"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "2"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "7"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::sweepPending": {
+        "#map": [
+          [
+            "r1",
+            true
+          ],
+          [
+            "r2",
+            true
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::thumbPresent": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            false
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            false
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::unprocessable": {
+        "#set": []
+      }
+    },
+    {
+      "#meta": {
+        "index": 1
+      },
+      "inductive_proof::pipeline_merged::albumPayload": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": true,
+              "itemCount": {
+                "#bigint": "3"
+              },
+              "itemSize": {
+                "#bigint": "4"
+              },
+              "kind": "album",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::assetById": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "albumId": {
+                "#bigint": "-1"
+              },
+              "assetId": {
+                "#bigint": "0"
+              },
+              "contentHash": {
+                "#bigint": "-1"
+              },
+              "isTrashed": false,
+              "kind": "album",
+              "path": ""
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "1"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p2"
+            }
+          ],
+          [
+            {
+              "#bigint": "2"
+            },
+            {
+              "albumId": {
+                "#bigint": "-1"
+              },
+              "assetId": {
+                "#bigint": "0"
+              },
+              "contentHash": {
+                "#bigint": "-1"
+              },
+              "isTrashed": false,
+              "kind": "absent",
+              "path": ""
+            }
+          ],
+          [
+            {
+              "#bigint": "3"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "3"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p3"
+            }
+          ],
+          [
+            {
+              "#bigint": "4"
+            },
+            {
+              "albumId": {
+                "#bigint": "0"
+              },
+              "assetId": {
+                "#bigint": "4"
+              },
+              "contentHash": {
+                "#bigint": "0"
+              },
+              "isTrashed": false,
+              "kind": "media",
+              "path": "p1"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::assetByPath": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "0"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "1"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "3"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::dupeIndex": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            {
+              "#set": [
+                {
+                  "#bigint": "1"
+                },
+                {
+                  "#bigint": "3"
+                },
+                {
+                  "#bigint": "4"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "#set": [
+                {
+                  "#bigint": "1"
+                },
+                {
+                  "#bigint": "3"
+                },
+                {
+                  "#bigint": "4"
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::faults": {
+        "#bigint": "0"
+      },
+      "inductive_proof::pipeline_merged::files": {
+        "#map": [
+          [
+            "p1",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "0"
+              },
+              "mtime": {
+                "#bigint": "0"
+              },
+              "present": false,
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            "p2",
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "len": {
+                "#bigint": "2"
+              },
+              "mtime": {
+                "#bigint": "2"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "1"
+              }
+            }
+          ],
+          [
+            "p3",
+            {
+              "assetHash": {
+                "#bigint": "1"
+              },
+              "len": {
+                "#bigint": "1"
+              },
+              "mtime": {
+                "#bigint": "2"
+              },
+              "present": true,
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::generations": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "0"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "6"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "7"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::intake": {
+        "#set": []
+      },
+      "inductive_proof::pipeline_merged::leasedPaths": {
+        "#set": []
+      },
+      "inductive_proof::pipeline_merged::mediaPayload": {
+        "#map": [
+          [
+            {
+              "#bigint": "1"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "1"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "2"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": false,
+              "fileSize": {
+                "#bigint": "0"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "absent",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "0"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "3"
+            },
+            {
+              "assetHash": {
+                "#bigint": "1"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "2"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "2"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ],
+          [
+            {
+              "#bigint": "4"
+            },
+            {
+              "assetHash": {
+                "#bigint": "0"
+              },
+              "converged": true,
+              "fileSize": {
+                "#bigint": "2"
+              },
+              "hasShareList": false,
+              "itemCount": {
+                "#bigint": "0"
+              },
+              "itemSize": {
+                "#bigint": "0"
+              },
+              "kind": "media",
+              "modified": {
+                "#bigint": "0"
+              },
+              "sidecar": {
+                "#bigint": "2"
+              }
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::phase": {
+        "#bigint": "0"
+      },
+      "inductive_proof::pipeline_merged::scannedRoots": {
+        "#set": []
+      },
+      "inductive_proof::pipeline_merged::sweepBatch": {
+        "#map": [
+          [
+            "p1",
+            {
+              "#bigint": "7"
+            }
+          ],
+          [
+            "p2",
+            {
+              "#bigint": "2"
+            }
+          ],
+          [
+            "p3",
+            {
+              "#bigint": "7"
+            }
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::sweepPending": {
+        "#map": [
+          [
+            "r1",
+            true
+          ],
+          [
+            "r2",
+            true
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::thumbPresent": {
+        "#map": [
+          [
+            {
+              "#bigint": "0"
+            },
+            false
+          ],
+          [
+            {
+              "#bigint": "1"
+            },
+            false
+          ]
+        ]
+      },
+      "inductive_proof::pipeline_merged::unprocessable": {
+        "#set": []
+      }
+    }
+  ]
+}

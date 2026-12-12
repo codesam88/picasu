@@ -16,25 +16,27 @@ closed-world audit is `just spec-check`.
 
 ## Status
 
-Computed from the catalog statuses and
-`utils/quint/pipeline/eventual-consistency.qnt`; the modeled-scope line comes
-from `utils/quint/pipeline/scope.json`.
+Computed from the catalog statuses and the `run` declarations in `merged.qnt`;
+the modeled-scope line comes from `utils/quint/pipeline/scope.json`.
 
-- Proof: 33 convergence runs + 31 asset-aspect runs (64 executed including
-  imported runs; `just quint-check`); simulator traces are advisory.
-- Goals: 4 committed, 1 queued, 1 dropped.
-- Requirements: 15 verified, 2 open (REQ-1, REQ-8).
-- Assumptions: 4 held, 2 unverified, 1 open.
+- Proof: 70 scenario runs in merged.qnt; `just quint test` executes the
+  entries and the runs they import; simulator traces are advisory.
+- Goals: 2 committed, 1 queued, 1 dropped.
+- Requirements: 16 verified, 2 open (REQ-1, REQ-8).
+- Assumptions: 3 held, 1 unverified, 2 partial.
 - Events: 21 established, 2 proposed.
 - Current modeled scope: Five paths in two roots, three content hashes, and
   small mtime/len values; intake lanes are collapsed onto one set; each worker
   step is atomic; direct API writes that bypass the intake (ApiRemove,
   ApiMove, ApiAssignDirMove, AppSidecarEdit, RotateImage, ExternalRenameDir)
   are synchronous, while ApiUpload stores the file and fire-and-forget
-  enqueues intake; crashes occur between completed durable writes; directory
-  paths are flat fixed pairs. Not modeled: watcher delivery, general liveness,
-  partial durable writes, and hierarchical directory paths. Sweep is split
-  into enumerate + per-candidate re-check/apply; move lease window is visible.
+  enqueues intake; crashes occur between completed durable writes, the request
+  phase is crash-free, and the drain admits one budgeted fault per attempt
+  that reboots into the request phase; directory paths are flat fixed pairs.
+  Not modeled: watcher delivery, general liveness, partial durable writes, and
+  hierarchical directory paths. Sweep is split into enumerate + per-candidate
+  re-check/apply, with batches accumulating across roots; move lease window is
+  visible.
 
 ## Goals
 
@@ -43,22 +45,6 @@ queued, dropped), model or code anchors, and the assumptions they rely on.
 
 Source: `utils/quint/pipeline/goals.json`.
 
-### G0: Safety floor (decision: committed)
-
-The index removes or relocates an asset only in response to an explicit user
-action; auxiliary and derived writes are atomic.
-
-Anchors:
-
-- code: `backend/src/process/thumbnail.rs:write_atomically`
-- code: `backend/src/process/sidecar_edit.rs:write_bytes_atomically`
-- code: `backend/src/process/xmp_write.rs:write_sidecar_content`
-
-Notes: Non-goal for this model: torn-byte reads are not modeled (the read path
-is an observer; API_READ_* faults track serving behavior). Byte integrity
-rests on the fs-first/DB-last crash survey plus atomic writes; transcode
-atomicity unverified.
-
 ### G1: Quiescent convergence (decision: committed)
 
 After changes stop and a full scan completes, every asset path has exactly one
@@ -66,7 +52,7 @@ correct row, no ghosts persist, and nothing stays queued.
 
 Anchors:
 
-- predicate: `eventual-consistency-goal.qnt:Converged`
+- predicate: `merged.qnt:Converged`
 
 Holds under: ASS-3, ASS-6.
 
@@ -84,7 +70,7 @@ already in flight).
 
 Anchors:
 
-- test: `eventual-consistency.qnt:boundedConvergenceTest`
+- test: `merged.qnt:boundedConvergenceTest`
 
 Holds under: ASS-3, ASS-6, ASS-7.
 
@@ -119,29 +105,6 @@ Notes: Dropped as a goal: it is a product contract, not a provable property.
 The 500-vs-404 finding stays open in API_READ_MISSING/API_READ_COMPRESSED and
 is recorded in the plan's open backlog as a contract decision.
 
-### G5: FS-primary / derived-secondary convergence roles (decision: committed)
-
-The system converges based on the filesystem as the primary truth — asset
-media bytes, the asset's stored path and its sidecar carry user-authored
-metadata. The redb tables and the thumbnail store are secondary and exist for
-speed and caching only: loss, orphaning or tearing of derived state is not a
-goal violation because convergence rebuilds it from the primary state.
-User-authored metadata lives in sidecars and survives any pipeline
-interruption window: a sidecar that exists is preserved and moved together
-with the asset file. DB-only non-derived state (share_list) is the enumerated
-exception and must be individually guarded.
-
-Anchors:
-
-- code:
-  `backend/src/router/put/assign_album.rs::move_asset_into_album (sidecar copy-before-rename)`
-
-Holds under: ASS-3.
-
-Notes: Goal-level statement of the primary/secondary roles; the underlying
-fs-first adoption axiom is ASS-3. N10 (share edit racing scan flush) is the
-first designated DB-only exception to guard.
-
 ## Assumptions
 
 World-given premises the model relies on, with owner, status, and a status
@@ -155,13 +118,6 @@ Owner: storage layer (path-keyed tables).
 
 Status note: Upheld by construction; no dedicated falsification test.
 
-### ASS-2: content identified by hash (snapshot comparison) (status: held)
-
-Owner: hash function plus skip comparison.
-
-Status note: Imposed and tested; finite model bounds allow collisions the real
-hash function must not produce.
-
 ### ASS-3: filesystem first: external FS modifications are authoritative and adopted by convergence (status: held)
 
 Owner: operationalized by watcher events (tasks/batcher/start_watcher.rs),
@@ -173,7 +129,8 @@ Status note: Design axiom, not falsifiable by a test: any external or user FS
 modification — edits, renames, deletions, restores from backup, crash residue
 — is considered authoritative over DB state and is adopted as part of
 convergence. The system converges based on the filesystem as the primary
-truth; see goal G5 for the primary/secondary contract this grounds.
+truth; redb tables and the thumbnail store are secondary and rebuildable from
+the primary state.
 
 ### ASS-4: derived store is pipeline-private (walk roots disjoint) (status: unverified)
 
@@ -186,23 +143,29 @@ store.
 
 Owner: hash stage plus snapshotMatches.
 
-Status note: Imposed and tested.
+Status note: Imposed and tested; finite model bounds allow collisions the real
+hash function must not produce.
 
-### ASS-6: quiescence (safety invariants asserted at settled state) (status: open)
+### ASS-6: quiescence (safety invariants asserted at settled state) (status: partial)
 
 Owner: n/a (methodology).
 
-Status note: Safety invariants are asserted at settled states; scheduling
-fairness is delegated to ASS-7.
+Status note: Operating premise rather than an implementable obligation: the
+claim is asserted at settled states, and whether quiescence is reached is a
+fairness question delegated to ASS-7. The trigger mechanisms exist and are
+gate-tested (REQ-6, REQ-14); the cadence and the user-enabling step are not,
+and the safety model cannot show fairness.
 
-### ASS-7: user enables backstop scans at regular intervals (status: unverified)
+### ASS-7: user enables backstop scans at regular intervals (status: partial)
 
 Owner: operator (user configuration).
 
-Status note: Assumed operating condition: the user enables the periodic
-backstop and it runs at regular intervals. Nothing verifies the setting or the
-interval. The watcher's Flag::Rescan trigger exists only while the watcher is
-enabled; with the watcher off, the backstop is the sole trigger.
+Status note: Operating condition: the user enables the periodic backstop and
+it runs at regular intervals. Mechanism and config are gate-tested (REQ-6,
+REQ-14 gates). The user-enabling step itself and full Converged/AspectsAligned
+convergence at interval cadence remain ungate-tested. The watcher's
+Flag::Rescan trigger exists only while the watcher is enabled; with the
+watcher off, the backstop is the sole trigger.
 
 ## Scope
 
@@ -213,8 +176,8 @@ Source: `utils/quint/pipeline/scope.json`.
 
 ### SCOPE-1: Initial converged state
 
-Bound: Every run starts from fully matching files and rows (initialFile,
-initialRow, init in utils/quint/pipeline/eventual-consistency-state.qnt).
+Bound: Every run starts from the fully matching initial state (init and the
+initial* record helpers in utils/quint/pipeline/merged.qnt).
 
 Why safe: Convergence is about healing divergence, so runs introduce
 divergence explicitly before asserting the heal.
@@ -224,20 +187,23 @@ Lifting: Start runs from arbitrary states (not yet modeled).
 ### SCOPE-2: Finite bounds
 
 Bound: Five paths, three content hashes, three small mtime/len values (PATHS,
-HASHES, SMALL in utils/quint/pipeline/eventual-consistency-state.qnt).
+HASHES, SMALL in utils/quint/pipeline/merged.qnt).
 
 Why safe: The properties checked (identity match, no lost intake, no permanent
 staleness) are per-path and pairwise; bounds are sized to exhibit every guard
 outcome (match, mismatch, superseded, stale, missing) and to hold one
 two-asset subtree move plus a second sweep root.
 
-Lifting: Bound-escalation runs at larger sizes (not yet modeled).
+Lifting: Bound-escalation runs at larger sizes (not yet modeled). The
+inductive convergence proof tightens this bound to PATHS = 3, HASHES = 0..1,
+SMALL = 0..2 (utils/quint/inductive/inductive-proof.qnt); that instance is the
+proof's, distinct from entry-reduced (SMALL 0..1) and entry-reduced-paths
+(HASHES 0..2).
 
 ### SCOPE-3: Collapsed intake lanes
 
 Bound: The five intake lanes ride one intake set; priority scheduling is not
-modeled (see the intake comment in
-utils/quint/pipeline/eventual-consistency.qnt).
+modeled (see the intake comment in utils/quint/pipeline/merged.qnt).
 
 Why safe: No checked property depends on lane order — guards are per-item
 (generation, snapshot), never positional.
@@ -262,11 +228,12 @@ Provisional: the safety argument is weaker than the implementation guarantee.
 ### SCOPE-5: Synchronous direct writes
 
 Bound: Actions that write the projection without the intake (ApiRemove,
-ApiMove, ApiAssignDirMove, AppSidecarEdit, RotateImage, ExternalRenameDir)
-apply in the same step as their filesystem effect, with no serial write queue
+ApiMove, ApiAssignDirMove, AppSidecarEdit, ExternalRenameDir) apply in the
+same step as their filesystem effect, with no serial write queue
 (tasks/queue/writer.rs) inbox (see the direct-write comment in
-utils/quint/pipeline/eventual-consistency.qnt). ApiUpload is excluded: it
-stores the file and fire-and-forget enqueues intake (submit_uploaded_path ->
+utils/quint/pipeline/merged.qnt). RotateWriteSidecar/RotateFinish are the
+two-phase rotate window (SCOPE-10). ApiUpload is excluded: it stores the file
+and fire-and-forget enqueues intake (submit_uploaded_path ->
 submit_watcher_index), so the projection write happens later in
 tasks/queue/worker.rs intake application.
 
@@ -299,9 +266,8 @@ Provisional: the safety argument is weaker than the implementation guarantee.
 ### SCOPE-7: Flat directory paths
 
 Bound: Path IDs carry no directory hierarchy. A directory rename is a fixed
-finite set of path pairs (SUBTREE_PAIRS in
-utils/quint/pipeline/eventual-consistency.qnt) moved atomically; arbitrary
-subtrees are not modeled.
+finite set of path pairs (SUBTREE_PAIRS in utils/quint/pipeline/merged.qnt)
+moved atomically; arbitrary subtrees are not modeled.
 
 Why safe: The property under proof is per-descendant row/path consistency plus
 all-or-nothing row updates, which a fixed two-asset pair set exhibits at the
@@ -312,11 +278,17 @@ Lifting: Hierarchical path IDs with arbitrary subtree enumeration.
 ### SCOPE-8: Sweep enumeration micro-stage
 
 Bound: SweepEnumerate(root) collects candidates = rows under root whose file
-is missing, snapshotting current generation per candidate, in one step;
+is missing, snapshotting current generation per candidate, in one step; the
+root's candidates are added to the batch accumulated from the other roots'
+submissions (paths are root-disjoint, so one path-keyed batch holds them);
 chunking/cancel are abstracted.
 
-Why safe: Enumeration only reads; the per-candidate re-check happens in
-SweepRecheck, so an interleaving between enumerate and re-check is modeled
+Why safe: Enumeration only reads, and accumulation mirrors the code:
+sweep_stale_asset_paths submits one WriteOp::SweepRemoveBatch per chunk of
+≤200 survivors to the writer queue, so submissions queue up rather than
+replacing each other. The sweep stage is entered only from the scan job's walk
+(single active job; no standalone trigger). The per-candidate re-check happens
+in SweepRecheck, so an interleaving between enumerate and re-check is modeled
 rather than hidden.
 
 Lifting: Chunked cancel/shutdown and per-chunk candidate re-check
@@ -326,9 +298,10 @@ Provisional: the safety argument is weaker than the implementation guarantee.
 
 ### SCOPE-9: Sweep re-check micro-stage
 
-Bound: SweepRecheck drains one enumerated batch, dropping candidates whose
-generation moved, whose path is now leased, or whose file reappeared;
-survivors stay in sweepBatch.
+Bound: SweepRecheck re-checks the accumulated batch (all queued per-root
+submissions), dropping candidates whose generation moved, whose path is now
+leased, or whose file reappeared; survivors stay in sweepBatch. The re-check
+is per candidate and independent of the enumerating root.
 
 Why safe: Matches sweep_stale_asset_paths inline re-checks (generation,
 is_busy, path.exists) performed in the sweep actor before submit;
@@ -356,9 +329,10 @@ Provisional: the safety argument is weaker than the implementation guarantee.
 
 ### SCOPE-11: sweep_remove_batch micro-stage
 
-Bound: SweepRemoveBatchApply drains one re-checked batch, pruning a candidate
-only if its file is still absent (exists-skip) and its row still resolves (row
-exists); no generation or lease check.
+Bound: SweepRemoveBatchApply drains the accumulated re-checked batch (one
+writer submission per chunk of ≤200 survivors, applied per path), pruning a
+candidate only if its file is still absent (exists-skip) and its row still
+resolves (row exists); no generation or lease check.
 
 Why safe: Matches flush_tree.rs::sweep_remove_batch exact-path resolution
 (path.exists skip + asset id/record resolve); prune-only.
@@ -369,48 +343,106 @@ flush_tree.rs::sweep_remove_batch (exists-skip + resolve + prune).
 
 Provisional: the safety argument is weaker than the implementation guarantee.
 
-### SCOPE-12: Album stats cascade micro-stage
-
-Bound: AlbumTaskApply(albumId) is a single step: member snapshot, stats write
-and albumPending drain happen together; album liveness re-check and re-mark
-are abstracted into the guard (album record must exist/live) plus
-MemberWrite's mark_album_for_update effect.
-
-Why safe: Matches album_task: stats are computed outside the write txn from a
-ref_data snapshot, the write txn re-checks album liveness and re-marks pending
-when an album appears between txns, and member writes re-mark pending via
-mark_album_for_update so concurrent writes surface as bounded staleness rather
-than silent loss.
-
-Lifting: Split into read-album txn + outside-txn compute + write-txn liveness
-re-check + re-mark; model the ref_data snapshot as a separate action
-(deferred).
-
-Provisional: the safety argument is weaker than the implementation guarantee.
-
 ### SCOPE-13: Nondeterministic scheduling
 
 Bound: Within a phase, any action classified for that phase may fire per tick:
 FS event, API call, fault, pipeline step, or Skip; no fairness and no ordering
 constraints inside a phase. The completion phases are the only sequencing:
-free (every action, untracked scans included), draining (work-consuming
-branches, crashes, untracked scans, then BeginScan at quiescence), scanning
-(one tracked CompleteScan per root, then work-consuming branches) — see
-stepCompletion in utils/quint/pipeline/asset-aspects-step.qnt. The phases
+free (every environment and pipeline branch, untracked scans included, no
+faults), draining (work-consuming branches, at most one budgeted fault,
+untracked scans, then BeginScan at quiescence), scanning (one tracked
+CompleteScan per root, then work-consuming branches, no faults) — see
+stepCompletion in utils/quint/pipeline/merged.qnt. A drain fault restarts the
+machine in the free phase (unclean restart: requests resume and the drain is
+retried) and the fault budget (faults < K, K=1) bounds crash churn per
+attempt, so the heal cycle between faults runs uninterrupted. The phases
 encode the G1/G2 observation premise (changes stopped and a tracked scan
 completed), not pipeline inter-locking.
 
 Why safe: The checked properties are settled-state safety properties, so
-scheduling nondeterminism only widens the reachable set. The phase machine
-narrows the observation window deliberately: the invariant is claimed only at
-phase-2 quiescence, after the tracked scan of each root has drained. API calls
-are environment events like FS events, and the model's inter-locking is
-exactly the code's (generations, path leases, same-txn writes): each action
-models the atomicity the code provides, adds no coordination, and strips no
-existing lock.
+scheduling nondeterminism only widens the reachable set. The request phase
+needs no fault branches: a crash there clears only volatile state (intake,
+sweep batch, path leases) that the heal scan regenerates, while durable rows
+and filesystem bytes survive; the one observable difference is dropped
+generation bumps, which moves work between queued and scan-rediscovered, and
+the claim already admits the scan rediscovery. The phase machine narrows the
+observation window deliberately: the invariant is claimed only at phase-2
+quiescence, after the tracked scan of each root has drained. API calls are
+environment events like FS events, and the model's inter-locking is exactly
+the code's (generations, path leases, same-txn writes): each action models the
+atomicity the code provides, adds no coordination, and strips no existing
+lock.
 
 Lifting: Fairness-aware scheduling (alongside SCOPE-3) for liveness
-properties.
+properties; a fault budget above one per attempt.
+
+### SCOPE-14: Intake item optional-identity encoding
+
+Bound: IntakeItem records carry {path, generation, kind, mtime, len} with
+mtime/len optional, encoded as ABSENT = -1; remove-kind items always carry
+(ABSENT, ABSENT).
+
+Why safe: Matches the real queue item exactly (tasks/queue/intake.rs:63-76:
+Option<SystemTime> mtime, Option<u64> len; WatcherRemove enqueues (None, None)
+at intake.rs:305-315). FileState mtime/len are non-negative (real fs stat
+values, and SMALL bounds the model's universe), so ABSENT = -1 never compares
+equal to a live snapshot: snapshotMatches (f.mtime == ii.mtime and f.len ==
+ii.len, worker.rs enqueued_identity/is_stale) treats a removed identity as
+never matching a live file, which is the Rust semantics of Option vs a
+concrete stat. No reachable state or transition behavior depends on the
+sentinel value; it is unobservable outside the equality.
+
+Lifting: None: the encoding is exact for the checked properties.
+
+### SCOPE-17: Asset-id domain (representation bound)
+
+Bound: Asset ids are unobservable handles, modelled in three forms: the
+backend's generate_random_hash (~2^64 space, never exhausts), the pipeline
+model's unbounded nextAssetId counter, and the core's finite total map over
+IDS = 0..PATHS.size()+1 (4 slots at the reduced instance; Apalache's total-map
+encoding requires setOfMaps over constant finite key sets). The finite form's
+allocation reads the smallest absent slot and is guarded on a free slot
+existing, so the overflow value (nextFreeId = PATHS.size()+2) is never
+written.
+
+Why safe: Ids are unobservable handles: the backend uses generate_random_hash
+(~2^64 space, never exhausts), the pipeline model an unbounded counter, the
+core a finite scan. The differential compares paths, not id values, and
+whitelists id-value differences (SCOPE-17 quotient notes in differential.py).
+Ghost records (stale path claims without a row) accumulate in the backend
+exactly as in the model — retract_overwritten_mapping bails on record.path !=
+path (asset_store.rs:637) and the sweep iterates ASSET_BY_PATH only
+(album_index.rs:585), so rowless ghosts are invisible to cleanup in BOTH. The
+one non-faithful class is domain exhaustion: no backend analog exists (hash
+space cannot be exhausted), which is why allocation is guarded rather than
+modeled. Ghost accumulation is backend-faithful and stays
+unmodeled-exhaustion-free only because the guard prevents the finite domain
+from filling.
+
+Lifting: Canonical-bounds re-runs lift PATHS; the guard scales (nextFreeId <=
+PATHS.size()+1). If the backend ever gains a bounded id space, this scope must
+be revisited.
+
+### SCOPE-18: Generation-token saturation (representation bound)
+
+Bound: Generation tokens are unbounded in the backend (tasks/path_epoch.rs
+GENERATIONS is a u64 counter) and in the pipeline model (merged.qnt's
+generations map); the core caps them at GEN_LIMIT = 7 with a saturating
+successor (satSucc), because Apalache's total-map encoding requires a finite
+domain. The cap lives in the core; the proof entry's G must hold the same
+value (the audit pins the two).
+
+Why safe: Saturation aliases tokens: past GEN_LIMIT logical bumps the token
+stays at GEN_LIMIT, so an item submitted after the cap carries the same token
+as an earlier item and the intake Set collapses them
+(saturatedComparisonWitness: eight submits leave seven items). The aliasing is
+benign because the worker compares by equality (it.generation ==
+generations.get(it.path)): a saturated item reads fresh and is applied as
+extra work that the backstop re-derives, never a fresh item reading older.
+
+Lifting: Canonical-bounds re-runs lift GEN_LIMIT with the instance; if the
+backend ever bounds generations (u64 exhaustion is not a practical concern),
+this scope must be revisited.
 
 ## Requirements
 
@@ -561,7 +593,7 @@ move; metadata is not separated.
 A sidecar or albuminfo write either replaces the target completely or leaves
 the previous bytes untouched; no partial content is ever visible.
 
-Derived from: G0. Owner: sidecar edit and xmp write (process/sidecar_edit.rs,
+Derived from: G1. Owner: sidecar edit and xmp write (process/sidecar_edit.rs,
 process/xmp_write.rs).
 
 Gate: Backend test: inject a failure inside the atomic helper after the temp
@@ -592,7 +624,7 @@ sidecar. The three move DB writes are additionally performed in one
 transaction to avoid stale-mapping residue and dupe-group churn (secondary;
 hygiene).
 
-Derived from: G5. Owner: assign_album.rs::move_asset_into_album /
+Derived from: G1. Owner: assign_album.rs::move_asset_into_album /
 move_album_into_album; asset_store move helper.
 
 Gate: Backend test: destination sidecar exists after a move (old sidecar
@@ -607,19 +639,35 @@ cover) are maintained by field-level deltas applied in the same transaction as
 each membership-mutating write, rather than recomputed by a deferred cascade.
 Membership truth is ASSET_BY_ALBUM, keyed by album_id.
 
-Derived from: G5. Owner: storage/asset_store.rs::apply_album_delta;
+Derived from: G1. Owner: storage/asset_store.rs::apply_album_delta;
 flush_tables; assign_album; delete.
 
 Gate: Backend tests per delta site; OP-8 marker on apply_album_delta.
 
-### REQ-17: Lock-order convention for cache mutex and tree transaction (status: verified)
+### REQ-17: Moves retract displaced ghost rows (status: verified)
+
+A move or directory move that overwrites an existing destination path mapping
+retracts the displaced asset in the same transaction: its ASSET_BY_ID record,
+METADATA_TABLE payload, DUPE_INDEX membership, album member row, and album
+aggregate delta are removed, so no row is left without a path reference.
+
+Derived from: G1. Owner: backend storage (storage/asset_store.rs move helpers;
+router/put/assign_album.rs dir move).
+
+Gate: Backend test: seed a ghost row at a destination path (file gone without
+the delete path), move another asset onto that path, then assert the
+destination maps to the mover, the displaced id is absent from
+ASSET_BY_ID/METADATA_TABLE/DUPE_INDEX, and its album aggregate was
+decremented; a dir-move variant does the same through apply_dir_move_plans.
+
+### REQ-18: Lock-order convention for cache mutex and tree transaction (status: verified)
 
 Lock acquisition follows the registered order: the DIR_ALBUM_CACHE mutex is
 acquired before any TREE.in_disk transaction, and no higher-ordered resource
 may be held when acquiring a lower-ordered one. Inversions panic under the
 runtime checker.
 
-Derived from: G0. Owner: lock_order checker (backend/src/lock_order.rs) and
+Derived from: G1. Owner: lock_order checker (backend/src/lock_order.rs) and
 tests/architecture.rs guards.
 
 Gate: Cargo test: source-level guards in tests/architecture.rs plus the
@@ -707,7 +755,6 @@ Tests:
 - `model::config::tests::index_backstop_interval_preserved_across_toml_round_trip`
 - `tests::backstop::backstop_loop_indexes_missed_file`
 - `tests::backstop::backstop_loop_disabled_returns_none`
-- `shutdown::sigterm_exits_while_backstop_scan_is_running`
 
 Limits: One loop scans both roots (`auto`); separate per-root loops are out of
 scope. Shutdown waits up to 10s for an in-flight scan before draining the
@@ -833,7 +880,6 @@ Tests:
 - `tasks::looper::backstop::tests::tick_while_idle_is_the_start_path`
 - `tasks::queue::writer::tests::completed_watermarks_never_regress`
 - `tests::backstop::backstop_loop_indexes_missed_file`
-- `shutdown::sigterm_exits_while_backstop_scan_is_running`
 
 Limits: No slow-cycle gate-hold test; completion is observed through the job's
 terminal state rather than a queue-depth probe.
@@ -878,7 +924,22 @@ Tests:
 - `tasks::queue::writer::tests::album_member_write_keeps_aggregates_exact`
 - `tasks::actor::album_index::tests::reset_rescan_reseeds_album_member_rows_and_aggregates`
 
-### REQ-17: Lock-order convention for cache mutex and tree transaction (status: verified)
+### REQ-17: Moves retract displaced ghost rows (status: verified)
+
+Implementation: retract_overwritten_mapping reads ASSET_BY_PATH[destination]
+before the overwrite and, when it names a different id whose record path is
+the destination, removes the row through remove_asset_rows_in_txn (shared with
+the flush/sweep remover) inside the move's write transaction. Wired into
+move_asset_mapping and apply_dir_move_plans.
+
+Tests:
+- `backend/src/tests/album_delta.rs::move_onto_ghost_retracts_displaced_row_and_album_delta`
+- `backend/src/router/put/assign_album.rs::dir_move_onto_ghost_retracts_displaced_row`
+
+Limits: A mapping whose record names another path is left alone (its own
+mapping still reaches it); a mapping with no record is replaced by the insert.
+
+### REQ-18: Lock-order convention for cache mutex and tree transaction (status: verified)
 
 Implementation: Thread-local acquisition-order registry
 (lock_order::acquire/release) registers DIR_ALBUM_CACHE, TREE and
@@ -928,7 +989,7 @@ Faults:
 - decode/scan failure (covered): event logged, no row added (unprocessable
   paths are never indexed)
 - create+delete race (covered): generation order decides; modeled in
-  eventual-consistency.qnt
+  merged.qnt
 
 Notes: Watcher-debounced create; the submit step is tracked separately as
 SUBMIT. Decode/scan failure: event logged, no row added (unprocessable paths
@@ -1452,12 +1513,12 @@ Faults:
   never (REQ-5, REQ-6 open)
 
 Notes: Modeled recovery: ScanRoot over the affected root queues present files
-and marks the root's sweep; ScanRoot plus SweepRoot repairs changes that
-occurred during the gap. The gap itself is the absence of events. The fairness
-owner is decided: Flag::Rescan while the watcher is enabled plus the
-user-enabled periodic backstop (ASS-7); REQ-5 and REQ-6 track the
-implementation. DB_LOSS recovery makes the rescan a defined recovery path, not
-just an optimization backstop.
+and marks the root's sweep; the scan job's walk followed by the sweep chain
+(enumerate, re-check, apply) repairs changes that occurred during the gap. The
+gap itself is the absence of events. The fairness owner is decided:
+Flag::Rescan while the watcher is enabled plus the user-enabled periodic
+backstop (ASS-7); REQ-5 and REQ-6 track the implementation. DB_LOSS recovery
+makes the rescan a defined recovery path, not just an optimization backstop.
 
 ### PROCESS_CRASH (established, actor: environment)
 

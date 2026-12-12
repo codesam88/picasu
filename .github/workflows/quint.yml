@@ -1,0 +1,74 @@
+name: Quint model checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "utils/quint/**"
+      - "justfile"
+      - "docs/eventual-consistency.md"
+  pull_request:
+    paths:
+      - "utils/quint/**"
+      - "justfile"
+      - "docs/eventual-consistency.md"
+  workflow_dispatch:
+
+# A called workflow sees the caller's name in github.workflow, so a literal
+# prefix keeps this group distinct.
+concurrency:
+  group: quint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The model gates, path-triggered so non-quint changes pay nothing. Runs
+  # alongside ci.yml rather than inside it, so `quint test` does not serialize
+  # behind the backend suite.
+  quint:
+    name: Quint (lint, check, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read pinned tool versions
+        run: echo "JUST_VERSION=$(grep '^JUST_VERSION=' scripts/deps/versions.env | cut -d'"' -f2)" >> "$GITHUB_ENV"
+
+      - name: Install just
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just@${{ env.JUST_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Install quint
+        run: just install quint
+
+      - name: Install plan
+        run: just install plan
+
+      - name: Lint (coverage types, model entries)
+        run: just quint lint
+
+      - name: Check (catalogs, tags, steps, doc drift)
+        run: just quint check
+
+      - name: Test (model simulation)
+        run: just quint test
+
+      - name: Checker self-tests
+        run: just quint selftest

@@ -236,6 +236,14 @@ pub fn move_asset_mapping(
         .begin_write()
         .context("Failed to begin write transaction for asset move")?;
     {
+        // The move guard admits only a destination with no file, so a row
+        // still mapped at `new_path` is a ghost whose sweep has not run.
+        // Retract it before the insert below overwrites its only path
+        // reference. A displaced Album cannot occur here: `new_path` is a
+        // file location, while album assets are keyed by directory paths.
+        retract_overwritten_mapping(&txn, new_key.as_str(), &updated.asset_id)
+            .with_context(|| format!("Failed to retract mapping overwritten at {new_key}"))?;
+
         let mut id_table = txn
             .open_table(ASSET_BY_ID)
             .context("Failed to open ASSET_BY_ID for write")?;
@@ -314,6 +322,252 @@ pub fn move_asset_mapping(
         }
     }
     txn.commit().context("Failed to commit asset move mapping")
+}
+
+/// Remove one asset's rows by exact identity inside the caller's write
+/// transaction: `ASSET_BY_ID`, `ASSET_BY_PATH`, its `DUPE_INDEX` group
+/// membership, `METADATA_TABLE`, and — for an album member that is not
+/// trashed — the member row plus the album aggregate delta. Thumbnail bytes
+/// stay with the caller: file deletion has its own ownership rules.
+pub(crate) fn remove_asset_rows_in_txn(
+    txn: &redb::WriteTransaction,
+    asset_id: &ArrayString<64>,
+    path: &str,
+    content_hash: &ArrayString<64>,
+    album_id: Option<&ArrayString<64>>,
+    is_trashed: bool,
+    file_size: u64,
+) -> anyhow::Result<()> {
+    use crate::storage::db::{ASSET_BY_ID, ASSET_BY_PATH, DUPE_INDEX, METADATA_TABLE};
+    use redb::ReadableTable;
+
+    // Record deletes.
+    {
+        let mut t = txn
+            .open_table(ASSET_BY_ID)
+            .context("Failed to open ASSET_BY_ID for remove")?;
+        t.remove(asset_id.as_str())
+            .context("Failed to remove ASSET_BY_ID row")?;
+    }
+
+    {
+        let mut t = txn
+            .open_table(ASSET_BY_PATH)
+            .context("Failed to open ASSET_BY_PATH for remove")?;
+        t.remove(path)
+            .context("Failed to remove ASSET_BY_PATH row")?;
+    }
+
+    // Dupe index: drop this asset from its group.
+    {
+        let mut t = txn
+            .open_table(DUPE_INDEX)
+            .context("Failed to open DUPE_INDEX for remove")?;
+        let prior: Vec<String> = t
+            .get(content_hash.as_str())
+            .context("Failed to read DUPE_INDEX group")?
+            .map_or_default(|g| serde_json::from_str(g.value()).unwrap_or_default());
+        let retained: Vec<String> = prior
+            .into_iter()
+            .filter(|id| id.as_str() != asset_id.as_str())
+            .collect();
+        if retained.is_empty() {
+            t.remove(content_hash.as_str())
+                .context("Failed to remove DUPE_INDEX group")?;
+        } else {
+            let json = serde_json::to_string(&retained)
+                .context("Failed to serialize retained dupe group")?;
+            t.insert(content_hash.as_str(), json.as_str())
+                .context("Failed to update DUPE_INDEX group")?;
+        }
+    }
+
+    // Metadata row.
+    {
+        let mut t = txn
+            .open_table(METADATA_TABLE)
+            .context("Failed to open METADATA_TABLE for remove")?;
+        t.remove(asset_id.as_str())
+            .context("Failed to remove METADATA_TABLE row")?;
+    }
+
+    // Member row + album aggregate delta.
+    if let Some(alb) = album_id
+        && !is_trashed
+    {
+        apply_album_delta(
+            txn,
+            alb.as_str(),
+            AlbumDelta {
+                count_delta: -1,
+                size_delta: -file_size.cast_signed(),
+                member: Some(*asset_id),
+                is_add: false,
+                member_timestamp: None,
+                member_size_override: Some(file_size),
+                is_update: false,
+            },
+        )
+        .with_context(|| format!("Failed to apply removal delta for album {alb}"))?;
+    }
+
+    Ok(())
+}
+
+/// Retract the row mapped at `path` when a move overwrites that mapping with a
+/// different asset. The move guard admits only destinations with no file, so a
+/// row still mapped there is a ghost whose sweep has not run; overwriting its
+/// only path reference would orphan it in `ASSET_BY_ID` forever. Runs in the
+/// caller's write transaction so the overwrite and the retraction land
+/// together. A mapping whose record names another path is left alone (its own
+/// mapping still reaches it); a mapping with no record is replaced by the
+/// insert.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn retract_overwritten_mapping(
+    txn: &redb::WriteTransaction,
+    path: &str,
+    keep_id: &ArrayString<64>,
+) -> anyhow::Result<()> {
+    use crate::storage::db::{ASSET_BY_ID, ASSET_BY_PATH};
+    use redb::ReadableTable;
+
+    // Read the displaced id currently mapped at `path`.
+    let displaced_id: Option<ArrayString<64>> = {
+        let table = txn
+            .open_table(ASSET_BY_PATH)
+            .context("Failed to open ASSET_BY_PATH for overwrite retraction")?;
+        match table
+            .get(path)
+            .context("Failed to read overwritten path mapping")?
+        {
+            Some(guard) => {
+                let id_str = guard.value();
+                Some(
+                    ArrayString::from(id_str)
+                        .map_err(|_| anyhow::anyhow!("Asset ID exceeds 64 bytes: {id_str}"))?,
+                )
+            }
+            None => None,
+        }
+    };
+    let Some(displaced_id) = displaced_id else {
+        return Ok(());
+    };
+    if displaced_id == *keep_id {
+        return Ok(());
+    }
+
+    // Read the displaced record.
+    let record = {
+        let table = txn
+            .open_table(ASSET_BY_ID)
+            .context("Failed to open ASSET_BY_ID for overwrite retraction")?;
+        match table
+            .get(displaced_id.as_str())
+            .context("Failed to read displaced ASSET_BY_ID row")?
+        {
+            Some(guard) => Some(
+                serde_json::from_str::<AssetRecord>(guard.value())
+                    .context("Failed to deserialize displaced AssetRecord")?,
+            ),
+            None => None,
+        }
+    };
+    let Some(record) = record else {
+        // A torn remove can leave a mapping without a record; the caller's
+        // insert replaces the key, so nothing else is orphaned.
+        return Ok(());
+    };
+
+    // Only retract when the record is genuinely mapped at `path`: its own
+    // (root, rel) must encode to the same key. Otherwise the record stays
+    // reachable through its own mapping and must not be deleted.
+    let record_key = AssetLocation {
+        root: record.root.clone(),
+        rel: record.path.clone(),
+    }
+    .encode_key()
+    .ok();
+    if record_key.as_deref() != Some(path) {
+        return Ok(());
+    }
+
+    // Album containers are retracted last (dir-move sorts the retraction
+    // pass so member rows land first). Before removing the container, drain
+    // every remaining member in-transaction: the move guard admits only a
+    // file-absent destination, so a displaced container's directory did not
+    // exist and its members are ghosts. Draining here keeps the member
+    // aggregate deltas inside the container's lifetime.
+    if record.kind == crate::model::asset::AssetKind::Album {
+        let members = crate::storage::asset_store::list_album_members(txn, displaced_id.as_str())
+            .context("Failed to read displaced album members")?;
+        for member_id in members {
+            let member_record = {
+                let table = txn
+                    .open_table(ASSET_BY_ID)
+                    .context("Failed to open ASSET_BY_ID for member drain")?;
+                match table
+                    .get(member_id.as_str())
+                    .context("Failed to read displaced member record")?
+                {
+                    Some(guard) => Some(
+                        serde_json::from_str::<AssetRecord>(guard.value())
+                            .context("Failed to deserialize displaced member record")?,
+                    ),
+                    None => None,
+                }
+            };
+            if let Some(mr) = member_record {
+                if mr.album_id.as_ref() != Some(&displaced_id) {
+                    // Membership residue for a record that has since moved to
+                    // another album: drop the row, leave the record alone.
+                    crate::storage::asset_store::remove_album_member(
+                        txn,
+                        displaced_id.as_str(),
+                        member_id.as_str(),
+                    )
+                    .context("Failed to remove stale member row")?;
+                    continue;
+                }
+                let member_path_key = AssetLocation {
+                    root: mr.root.clone(),
+                    rel: mr.path.clone(),
+                }
+                .encode_key()
+                .context("Failed to encode displaced member path")?;
+                let content_hash = mr.content_hash.unwrap_or(mr.asset_id);
+                remove_asset_rows_in_txn(
+                    txn,
+                    &ArrayString::from(member_id.as_str())
+                        .map_err(|_| anyhow::anyhow!("Member id exceeds 64 bytes"))?,
+                    member_path_key.as_str(),
+                    &content_hash,
+                    mr.album_id.as_ref(),
+                    mr.is_trashed,
+                    mr.file_size,
+                )
+                .with_context(|| format!("Failed to drain displaced member {member_id}"))?;
+            } else {
+                crate::storage::asset_store::remove_album_member(
+                    txn,
+                    displaced_id.as_str(),
+                    member_id.as_str(),
+                )
+                .context("Failed to remove stale member row")?;
+            }
+        }
+    }
+
+    let content_hash = record.content_hash.unwrap_or(record.asset_id);
+    remove_asset_rows_in_txn(
+        txn,
+        &displaced_id,
+        path,
+        &content_hash,
+        record.album_id.as_ref(),
+        record.is_trashed,
+        record.file_size,
+    )
 }
 
 // ── Asset by ID ──────────────────────────────────────────────────────────────

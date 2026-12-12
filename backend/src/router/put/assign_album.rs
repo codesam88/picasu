@@ -670,11 +670,54 @@ pub(crate) fn apply_dir_move_plans_with_albums(
     let fail_at: isize = -1;
     let _ = fail_at;
 
+    // Precondition: no destination held a file before the move. The request
+    // paths enforce it with their pre-rename `exists()` checks (Skip/Rename);
+    // the watcher relies on rename(2) semantics. A post-hoc existence check
+    // here would reject legitimate moves, because after the rename the moved
+    // member files do exist at their destination paths.
     let txn = TREE
         .in_disk
         .begin_write()
         .or_raise(|| (ErrorKind::Database, "Failed to begin write transaction"))?;
     {
+        // Destination paths are file-absent (the rename target did not exist),
+        // so a row still mapped at a new path is a ghost. Retract each before
+        // the rewrite overwrites its only path reference. The retraction runs
+        // in the same transaction as the prefix rewrite.
+        //
+        // Order: non-album (member/media) rows first, album containers last,
+        // so a member retraction's album aggregate delta still sees the
+        // displaced album record. Path rewrites below keep their original
+        // plan order.
+        let retract_non_album: Vec<&DirMovePlan> = plans
+            .iter()
+            .filter(|p| p.record.kind != crate::model::asset::AssetKind::Album)
+            .collect();
+        let retract_album: Vec<&DirMovePlan> = plans
+            .iter()
+            .filter(|p| p.record.kind == crate::model::asset::AssetKind::Album)
+            .collect();
+        for plan in retract_non_album
+            .into_iter()
+            .chain(retract_album.into_iter())
+        {
+            let new_key = plan
+                .new_location
+                .encode_key()
+                .or_raise(|| (ErrorKind::Database, "Failed to encode new location"))?;
+            crate::storage::asset_store::retract_overwritten_mapping(
+                &txn,
+                new_key.as_str(),
+                &plan.record.asset_id,
+            )
+            .or_raise(|| {
+                (
+                    ErrorKind::Database,
+                    "Failed to retract mapping overwritten by dir move",
+                )
+            })?;
+        }
+
         let mut path_table = txn
             .open_table(ASSET_BY_PATH)
             .or_raise(|| (ErrorKind::Database, "Failed to open ASSET_BY_PATH"))?;
@@ -1623,6 +1666,419 @@ mod tests {
             "member path must live under the destination: {}",
             moved.path
         );
+
+        std::fs::remove_dir_all(&root).ok();
+        reset_backend_state();
+    }
+    /// A directory move can land on destination paths whose rows are ghosts
+    /// (file gone, sweep not yet run). The prefix rewrite overwrites those
+    /// mappings, so it must retract the displaced rows in the same
+    /// transaction instead of orphaning their records.
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn dir_move_onto_ghost_retracts_displaced_row() {
+        use crate::model::abstract_data::AbstractData;
+        use crate::process::hash::blake3_hasher;
+        use crate::storage::asset_store;
+        use crate::tasks::batcher::flush_tree::flush_tables;
+        use crate::tests::bootstrap::{
+            TEST_ENV, album_member_ids, assert_album_aggregates_exact, lock, reset_backend_state,
+            test_image_home,
+        };
+        use snapfab::{PhotoSpec, generate_batch};
+        use std::fs::File;
+
+        let _guard = lock();
+        let _ = &*TEST_ENV;
+        reset_backend_state();
+
+        let root = test_image_home().join("dir_move_ghost");
+        let src = root.join("album");
+        let dst = root.join("moved");
+        std::fs::create_dir_all(&src).expect("create source dir");
+        std::fs::create_dir_all(&dst).expect("create ghost destination dir");
+        let src_album =
+            crate::process::dir_album::get_or_create_dir_album(src.clone()).expect("source album");
+        let dst_album =
+            crate::process::dir_album::get_or_create_dir_album(dst.clone()).expect("dest album");
+
+        // The ghost at the destination path.
+        let ghost_path = dst.join("photo.jpg");
+        generate_batch(&[PhotoSpec {
+            output: Some(ghost_path.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(4),
+            height: Some(4),
+            tags: None,
+            exif_date: None,
+            minimal: false,
+        }])
+        .expect("generate ghost photo");
+        let ghost_hash = blake3_hasher(File::open(&ghost_path).expect("open ghost photo"))
+            .expect("hash ghost photo");
+        let mut ghost_data = AbstractData::new(&ghost_path, ghost_hash).expect("build ghost data");
+        ghost_data.set_album(Some(dst_album));
+        flush_tables(&[ghost_data], &[]).expect("flush ghost member");
+        let ghost_id = asset_store::get_asset_id_by_path(&ghost_path.to_string_lossy())
+            .expect("read ghost path")
+            .expect("ghost path exists");
+        assert_album_aggregates_exact(dst_album.as_str());
+        std::fs::remove_file(&ghost_path).expect("delete ghost file");
+        std::fs::remove_dir_all(&dst).expect("remove ghost destination dir");
+
+        // The asset whose directory moves onto the ghost's path.
+        let source = src.join("photo.jpg");
+        generate_batch(&[PhotoSpec {
+            output: Some(source.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(8),
+            height: Some(8),
+            tags: None,
+            exif_date: None,
+            minimal: false,
+        }])
+        .expect("generate mover photo");
+        let mover_hash =
+            blake3_hasher(File::open(&source).expect("open mover photo")).expect("hash mover");
+        let mut mover_data = AbstractData::new(&source, mover_hash).expect("build mover data");
+        mover_data.set_album(Some(src_album));
+        flush_tables(&[mover_data], &[]).expect("flush mover");
+        let mover_id = asset_store::get_asset_id_by_path(&source.to_string_lossy())
+            .expect("read mover path")
+            .expect("mover path exists");
+
+        std::fs::rename(&src, &dst).expect("move album directory");
+        let plans = collect_dir_move_plans(&src, &dst).expect("collect dir move plans");
+        apply_dir_move_plans(&plans).expect("apply dir move plans");
+
+        // The destination path names the mover, whose record survives.
+        let moved_path = dst.join("photo.jpg").to_string_lossy().into_owned();
+        assert_eq!(
+            asset_store::get_asset_id_by_path(&moved_path).expect("read moved path"),
+            Some(mover_id),
+            "destination mapping must name the mover"
+        );
+        let stored = asset_store::get_asset_by_id(mover_id.as_str())
+            .expect("read mover record")
+            .expect("mover record exists");
+        assert!(
+            stored
+                .absolute_path()
+                .is_ok_and(|p| p == dst.join("photo.jpg")),
+            "mover record path must be rewritten"
+        );
+
+        // The displaced ghost is retracted from every table and its album.
+        assert!(
+            asset_store::get_asset_by_id(ghost_id.as_str())
+                .expect("read ghost record")
+                .is_none(),
+            "the displaced record must leave ASSET_BY_ID"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(ghost_id.as_str())
+                .expect("read ghost metadata")
+                .is_none(),
+            "the displaced payload must leave METADATA_TABLE"
+        );
+        assert!(
+            !asset_store::get_dupe_ids(ghost_hash.as_str())
+                .expect("read ghost dupe group")
+                .contains(&ghost_id),
+            "the displaced id must leave DUPE_INDEX"
+        );
+        assert_eq!(
+            album_member_ids(dst_album.as_str()),
+            Vec::<String>::new(),
+            "the ghost member row must be retracted"
+        );
+        // The displaced (empty) container is retracted too.
+        assert!(
+            asset_store::get_asset_by_id(dst_album.as_str())
+                .expect("read dst album record")
+                .is_none(),
+            "the displaced container record must leave ASSET_BY_ID"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(dst_album.as_str())
+                .expect("read dst album metadata")
+                .is_none(),
+            "the displaced container payload must leave METADATA_TABLE"
+        );
+        assert_album_aggregates_exact(src_album.as_str());
+
+        std::fs::remove_dir_all(&root).ok();
+        reset_backend_state();
+    }
+
+    /// An externally removed album directory (container + member both ghosts)
+    /// must be retracted by a directory move onto its path: the displaced
+    /// container's record and metadata leave their tables, the displaced
+    /// member's rows leave theirs, and the mover's mappings win.
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn dir_move_onto_ghost_album_container_retracts() {
+        use crate::model::abstract_data::AbstractData;
+        use crate::process::hash::blake3_hasher;
+        use crate::storage::asset_store;
+        use crate::tasks::batcher::flush_tree::flush_tables;
+        use crate::tests::bootstrap::{
+            TEST_ENV, assert_album_aggregates_exact, lock, reset_backend_state, test_image_home,
+        };
+        use snapfab::{PhotoSpec, generate_batch};
+        use std::fs::File;
+
+        let _guard = lock();
+        let _ = &*TEST_ENV;
+        reset_backend_state();
+
+        let root = test_image_home().join("dir_move_ghost_album");
+        let src = root.join("src");
+        let dst = root.join("dst");
+        std::fs::create_dir_all(&src).expect("create src dir");
+        std::fs::create_dir_all(&dst).expect("create dst dir");
+        let src_album =
+            crate::process::dir_album::get_or_create_dir_album(src.clone()).expect("src album");
+        let dst_album =
+            crate::process::dir_album::get_or_create_dir_album(dst.clone()).expect("dst album");
+
+        // Ghost member + container at destination, then externally removed.
+        let ghost_path = dst.join("photo.jpg");
+        generate_batch(&[PhotoSpec {
+            output: Some(ghost_path.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(4),
+            height: Some(4),
+            tags: None,
+            exif_date: None,
+            minimal: false,
+        }])
+        .expect("generate ghost photo");
+        let ghost_hash = blake3_hasher(File::open(&ghost_path).expect("open ghost photo"))
+            .expect("hash ghost photo");
+        let mut ghost_data = AbstractData::new(&ghost_path, ghost_hash).expect("build ghost data");
+        ghost_data.set_album(Some(dst_album));
+        flush_tables(&[ghost_data], &[]).expect("flush ghost member");
+        let ghost_id = asset_store::get_asset_id_by_path(&ghost_path.to_string_lossy())
+            .expect("read ghost path")
+            .expect("ghost path exists");
+        assert_album_aggregates_exact(dst_album.as_str());
+        std::fs::remove_file(&ghost_path).expect("delete ghost file");
+        std::fs::remove_dir_all(&dst).expect("remove ghost destination dir");
+
+        // Mover side.
+        let source = src.join("photo.jpg");
+        generate_batch(&[PhotoSpec {
+            output: Some(source.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(8),
+            height: Some(8),
+            tags: None,
+            exif_date: None,
+            minimal: false,
+        }])
+        .expect("generate mover photo");
+        let mover_hash =
+            blake3_hasher(File::open(&source).expect("open mover photo")).expect("hash mover");
+        let mut mover_data = AbstractData::new(&source, mover_hash).expect("build mover data");
+        mover_data.set_album(Some(src_album));
+        flush_tables(&[mover_data], &[]).expect("flush mover");
+        let mover_id = asset_store::get_asset_id_by_path(&source.to_string_lossy())
+            .expect("read mover path")
+            .expect("mover path exists");
+
+        std::fs::rename(&src, &dst).expect("move album directory");
+        let plans = collect_dir_move_plans(&src, &dst).expect("collect dir move plans");
+        apply_dir_move_plans(&plans).expect("apply dir move plans");
+
+        // Mover's mappings win.
+        let moved_path = dst.join("photo.jpg").to_string_lossy().into_owned();
+        assert_eq!(
+            asset_store::get_asset_id_by_path(&moved_path).expect("read moved path"),
+            Some(mover_id),
+            "destination mapping must name the mover"
+        );
+
+        // Displaced ghost member retracted.
+        assert!(
+            asset_store::get_asset_by_id(ghost_id.as_str())
+                .expect("read ghost record")
+                .is_none(),
+            "displaced member record must leave ASSET_BY_ID"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(ghost_id.as_str())
+                .expect("read ghost metadata")
+                .is_none(),
+            "displaced member payload must leave METADATA_TABLE"
+        );
+        assert!(
+            !asset_store::get_dupe_ids(ghost_hash.as_str())
+                .expect("read ghost dupe group")
+                .contains(&ghost_id),
+            "displaced member id must leave DUPE_INDEX"
+        );
+
+        // Displaced container retracted.
+        assert!(
+            asset_store::get_asset_by_id(dst_album.as_str())
+                .expect("read dst album record")
+                .is_none(),
+            "displaced container record must leave ASSET_BY_ID"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(dst_album.as_str())
+                .expect("read dst album metadata")
+                .is_none(),
+            "displaced container payload must leave METADATA_TABLE"
+        );
+
+        // Mover album aggregates stay exact.
+        assert_album_aggregates_exact(src_album.as_str());
+
+        std::fs::remove_dir_all(&root).ok();
+        reset_backend_state();
+    }
+
+    /// A displaced album container whose members are not all overwritten by
+    /// the move must still drain every member (and the container) in the
+    /// same transaction.
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn dir_move_onto_ghost_album_drains_uncovered_members() {
+        use crate::model::abstract_data::AbstractData;
+        use crate::process::hash::blake3_hasher;
+        use crate::storage::asset_store;
+        use crate::tasks::batcher::flush_tree::flush_tables;
+        use crate::tests::bootstrap::{
+            TEST_ENV, album_member_ids, assert_album_aggregates_exact, lock, reset_backend_state,
+            test_image_home,
+        };
+        use snapfab::{PhotoSpec, generate_batch};
+        use std::fs::File;
+
+        let _guard = lock();
+        let _ = &*TEST_ENV;
+        reset_backend_state();
+
+        let root = test_image_home().join("dir_move_ghost_drain");
+        let src = root.join("src");
+        let dst = root.join("dst");
+        std::fs::create_dir_all(&src).expect("create src dir");
+        std::fs::create_dir_all(&dst).expect("create dst dir");
+        let src_album =
+            crate::process::dir_album::get_or_create_dir_album(src.clone()).expect("src album");
+        let dst_album =
+            crate::process::dir_album::get_or_create_dir_album(dst.clone()).expect("dst album");
+
+        // Two ghost members at destination.
+        for name in ["photo1.jpg", "photo2.jpg"] {
+            let p = dst.join(name);
+            generate_batch(&[PhotoSpec {
+                output: Some(p.to_string_lossy().into_owned()),
+                format: Some("jpeg".into()),
+                width: Some(4),
+                height: Some(4),
+                tags: None,
+                exif_date: None,
+                minimal: false,
+            }])
+            .expect("generate ghost photo");
+            let h = blake3_hasher(File::open(&p).expect("open ghost photo")).expect("hash ghost");
+            let mut d = AbstractData::new(&p, h).expect("build ghost data");
+            d.set_album(Some(dst_album));
+            flush_tables(&[d], &[]).expect("flush ghost member");
+            std::fs::remove_file(&p).expect("delete ghost file");
+        }
+        assert_album_aggregates_exact(dst_album.as_str());
+        std::fs::remove_dir_all(&dst).expect("remove ghost destination dir");
+
+        // Mover side: only photo1.jpg (overwrites one of the two ghosts).
+        let source = src.join("photo1.jpg");
+        generate_batch(&[PhotoSpec {
+            output: Some(source.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(8),
+            height: Some(8),
+            tags: None,
+            exif_date: None,
+            minimal: false,
+        }])
+        .expect("generate mover photo");
+        let mover_hash =
+            blake3_hasher(File::open(&source).expect("open mover photo")).expect("hash mover");
+        let mut mover_data = AbstractData::new(&source, mover_hash).expect("build mover data");
+        mover_data.set_album(Some(src_album));
+        flush_tables(&[mover_data], &[]).expect("flush mover");
+        let mover_id = asset_store::get_asset_id_by_path(&source.to_string_lossy())
+            .expect("read mover path")
+            .expect("mover path exists");
+
+        // Capture ghost member ids before the move.
+        let ghost1_id =
+            asset_store::get_asset_id_by_path(&dst.join("photo1.jpg").to_string_lossy())
+                .unwrap_or(None);
+        // photo1 mapping overwritten; still readable pre-move? Already removed dir, but mapping remains.
+        let ghost2_path = dst.join("photo2.jpg");
+        let ghost2_id = asset_store::get_asset_id_by_path(&ghost2_path.to_string_lossy())
+            .expect("read ghost2 path")
+            .expect("ghost2 path exists");
+
+        std::fs::rename(&src, &dst).expect("move album directory");
+        let plans = collect_dir_move_plans(&src, &dst).expect("collect dir move plans");
+        apply_dir_move_plans(&plans).expect("apply dir move plans");
+
+        // Mover wins at photo1.
+        let moved_path = dst.join("photo1.jpg").to_string_lossy().into_owned();
+        assert_eq!(
+            asset_store::get_asset_id_by_path(&moved_path).expect("read moved path"),
+            Some(mover_id)
+        );
+
+        // Both ghost members retracted.
+        if let Some(g1) = ghost1_id {
+            assert!(
+                asset_store::get_asset_by_id(g1.as_str())
+                    .expect("read ghost1")
+                    .is_none(),
+                "ghost1 record must leave"
+            );
+            assert!(
+                crate::process::transitor::load_metadata_record(g1.as_str())
+                    .expect("read ghost1 meta")
+                    .is_none(),
+                "ghost1 payload must leave"
+            );
+        }
+        assert!(
+            asset_store::get_asset_by_id(ghost2_id.as_str())
+                .expect("read ghost2")
+                .is_none(),
+            "ghost2 record must leave"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(ghost2_id.as_str())
+                .expect("read ghost2 meta")
+                .is_none(),
+            "ghost2 payload must leave"
+        );
+
+        // Container retracted.
+        assert!(
+            asset_store::get_asset_by_id(dst_album.as_str())
+                .expect("read dst album")
+                .is_none(),
+            "container record must leave"
+        );
+        assert!(
+            crate::process::transitor::load_metadata_record(dst_album.as_str())
+                .expect("read dst album meta")
+                .is_none(),
+            "container payload must leave"
+        );
+
+        assert_eq!(album_member_ids(dst_album.as_str()), Vec::<String>::new());
+        assert_album_aggregates_exact(src_album.as_str());
 
         std::fs::remove_dir_all(&root).ok();
         reset_backend_state();
