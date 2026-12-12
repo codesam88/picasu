@@ -65,6 +65,9 @@ mod lifecycle;
 mod scan_abort;
 
 #[cfg(test)]
+mod missing_source;
+
+#[cfg(test)]
 mod rotation;
 
 #[cfg(test)]
