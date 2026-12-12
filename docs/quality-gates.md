@@ -43,33 +43,29 @@ graph LR
 
 ## Orphans (not reachable from a global rule or CI workflow)
 
-| Orphan                  | Orphan                         |
-| ----------------------- | ------------------------------ |
-| `backend-build`         | `docs-serve`                   |
-| `backend-build-release` | `format`                       |
-| `backend-format`        | `frontend-format`              |
-| `bench::battery`        | `fuzz::clean`                  |
-| `bench::clean`          | `fuzz::diff`                   |
-| `bench::compare`        | `fuzz::roles`                  |
-| `bench::extract`        | `fuzz::run`                    |
-| `bench::format`         | `gates-docs`                   |
-| `bench::lint`           | `install-dev`                  |
-| `bench::prepare`        | `quint::b5-equality`           |
-| `bench::run`            | `quint::doc-check`             |
-| `bench::seed-images`    | `quint::docs`                  |
-| `bench::server`         | `quint::format`                |
-| `bench::status`         | `quint::fulltest`              |
-| `bench::test`           | `quint::inductive-partitioned` |
-| `branches-prune`        | `quint::selftest`              |
-| `build`                 | `quint::test`                  |
-| `build-release`         | `quint::transition-map-check`  |
-| `check-tools`           | `run`                          |
-| `clean`                 | `setup-dev`                    |
-| `commit-check`          | `setup-sccache`                |
-| `distclean`             | `test-release`                 |
-| `docs-format`           | `utils-format`                 |
-| `docs-mdbook`           | `zizmor-check-online`          |
-| `docs-openapi`          |                                |
+| Orphan                  | Orphan                       |
+| ----------------------- | ---------------------------- |
+| `backend-build`         | `distclean`                  |
+| `backend-build-release` | `docs-format`                |
+| `backend-format`        | `docs-mdbook`                |
+| `bench::battery`        | `docs-openapi`               |
+| `bench::clean`          | `docs-serve`                 |
+| `bench::compare`        | `format`                     |
+| `bench::extract`        | `frontend-format`            |
+| `bench::format`         | `fuzz::clean`                |
+| `bench::lint`           | `gates-docs`                 |
+| `bench::prepare`        | `install-dev`                |
+| `bench::run`            | `quint::docs`                |
+| `bench::seed-images`    | `quint::verify-audit`        |
+| `bench::server`         | `quint::verify-differential` |
+| `bench::status`         | `quint::verify-inductive`    |
+| `bench::test`           | `run`                        |
+| `branches-prune`        | `setup-dev`                  |
+| `build`                 | `setup-sccache`              |
+| `build-release`         | `test-release`               |
+| `check-tools`           | `utils-format`               |
+| `clean`                 | `zizmor-check-online`        |
+| `commit-check`          |                              |
 
 ## Rules by group
 
@@ -228,13 +224,13 @@ graph TD
   install-dev ~~~ check-tools & install
 ```
 
-| Rule (justfile) | Description                                                       | CI Workflow                                                                                                                  | Trigger                   |
-| --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `check-tools`   | verify installed tool versions                                    | ❌️                                                                                                                           | -                         |
-| `install`       | dispatcher loops scripts/deps/*.sh                                | audit, ci, docs-check, fuzz-advisory, release-tests, zizmor, (openapi-breakcheck), (scripts-lint), (zizmor-check), (release) | PR, main, tags, scheduled |
-| `install-dev`   | install managed dev tools                                         | ❌️                                                                                                                           | -                         |
-| `setup-dev`     | install dev tools + precommit hook                                | ❌️                                                                                                                           | -                         |
-| `setup-sccache` | Generate gitignored .cargo/sccache.toml when sccache is installed | ❌️                                                                                                                           | -                         |
+| Rule (justfile) | Description                                                       | CI Workflow                                                                                                                         | Trigger                   |
+| --------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `check-tools`   | verify installed tool versions                                    | ❌️                                                                                                                                  | -                         |
+| `install`       | dispatcher loops scripts/deps/*.sh                                | audit, ci, docs-check, fuzz-advisory, quint, release-tests, zizmor, (openapi-breakcheck), (scripts-lint), (zizmor-check), (release) | PR, main, tags, scheduled |
+| `install-dev`   | install managed dev tools                                         | ❌️                                                                                                                                  | -                         |
+| `setup-dev`     | install dev tools + precommit hook                                | ❌️                                                                                                                                  | -                         |
+| `setup-sccache` | Generate gitignored .cargo/sccache.toml when sccache is installed | ❌️                                                                                                                                  | -                         |
 
 ### Global
 
@@ -325,10 +321,10 @@ graph TD
 | --------------- | ------------------------------------------------------------------- | ------------- | ------------------------- |
 | `fuzz::check`   | Tier-1 A1-A5 sweep, baseline-compared (gating; CI runs this).       | (fuzz-check)  | PR, main, tags, scheduled |
 | `fuzz::clean`   | Remove the campaign's seeded state and per-role reports.            | ❌️            | -                         |
-| `fuzz::diff`    | Differential diff across per-role reports; fails on new diffs only. | ❌️            | -                         |
+| `fuzz::diff`    | Differential diff across per-role reports; fails on new diffs only. | fuzz-advisory | scheduled                 |
 | `fuzz::matrix`  | Deterministic auth-matrix checks (gating; included in `just test`). | (fuzz-matrix) | PR, main, tags            |
-| `fuzz::roles`   | Per-role differential passes, equal budget, report-<role>.json.     | ❌️            | -                         |
-| `fuzz::run`     | Advisory stateful campaign; seeds sandbox/fuzz on first use.        | ❌️            | -                         |
+| `fuzz::roles`   | Per-role differential passes, equal budget, report-<role>.json.     | fuzz-advisory | scheduled                 |
+| `fuzz::run`     | Advisory stateful campaign; seeds sandbox/fuzz on first use.        | fuzz-advisory | scheduled                 |
 
 Note: `fuzz::check` - CI-only: the seeded sweep runtime does not belong in the
 local `test` aggregate
@@ -337,29 +333,32 @@ local `test` aggregate
 
 ```mermaid
 graph TD
-  quint__b5-equality["quint::b5-equality"]
   quint__check["quint::check"]
-  quint__doc-check["quint::doc-check"]
   quint__docs["quint::docs"]
-  quint__format["quint::format"]
-  quint__fulltest["quint::fulltest"]
-  quint__inductive-partitioned["quint::inductive-partitioned"]
   quint__lint["quint::lint"]
   quint__selftest["quint::selftest"]
   quint__test["quint::test"]
-  quint__transition-map-check["quint::transition-map-check"]
 ```
 
-| Rule (justfile)                | Description                                                                  | CI Workflow | Trigger |
-| ------------------------------ | ---------------------------------------------------------------------------- | ----------- | ------- |
-| `quint::b5-equality`           | in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06). | ❌️          | -       |
-| `quint::check`                 | named here feed the doc status line; they are the files `test` executes.     | ❌️          | -       |
-| `quint::doc-check`             | Generated-doc drift gate: regenerate + diff against the committed doc.       | ❌️          | -       |
-| `quint::docs`                  | Regenerate docs/eventual-consistency.md from the catalogs.                   | ❌️          | -       |
-| `quint::format`                | Apply formatting.                                                            | ❌️          | -       |
-| `quint::fulltest`              | Deep model runs, elevated sample counts (nightly; tens of minutes).          | ❌️          | -       |
-| `quint::inductive-partitioned` | each rung appends one verdict row to tools/runs.tsv. Not a merge gate.       | ❌️          | -       |
-| `quint::lint`                  | Static self-checks: prettier over the layer + typecheck the model entry.     | ❌️          | -       |
-| `quint::selftest`              | Checker self-tests: fixtures prove the gates fail when they should.          | ❌️          | -       |
-| `quint::test`                  | Run the model entry at the standard sample count (10k per run).              | ❌️          | -       |
-| `quint::transition-map-check`  | Transition-index map vs the rung server logs (needs the lane logs present).  | ❌️          | -       |
+| Rule (justfile)   | Description                                                           | CI Workflow | Trigger  |
+| ----------------- | --------------------------------------------------------------------- | ----------- | -------- |
+| `quint::check`    | Gate: catalog/tag/steps/operations audit and generated-doc drift.     | quint       | PR, main |
+| `quint::docs`     | Regenerate docs/eventual-consistency.md from the catalogs.            | ❌️          | -        |
+| `quint::lint`     | Gate: coverage typecheck plus every model entry (pipeline and proof). | quint       | PR, main |
+| `quint::selftest` | Gate: the checker gates fail on bad fixtures.                         | quint       | PR, main |
+| `quint::test`     | regression that pins the rebuilt value domains.                       | quint       | PR, main |
+
+### Quint-verify
+
+```mermaid
+graph TD
+  quint__verify-audit["quint::verify-audit"]
+  quint__verify-differential["quint::verify-differential"]
+  quint__verify-inductive["quint::verify-inductive"]
+```
+
+| Rule (justfile)              | Description                                                           | CI Workflow | Trigger |
+| ---------------------------- | --------------------------------------------------------------------- | ----------- | ------- |
+| `quint::verify-audit`        | Standing audit of the redesigned core's per-table rewrites (seconds). | ❌️          | -       |
+| `quint::verify-differential` | (~15 min; thousands of trace pairs).                                  | ❌️          | -       |
+| `quint::verify-inductive`    | verdict row per rung to scripts/runs.tsv.                             | ❌️          | -       |

@@ -124,6 +124,28 @@ function loadRecipes() {
 const recipes = loadRecipes();
 const recipeByName = new Map(recipes.map((r) => [r.name, r]));
 
+// Resolve `just [module] recipe` command text to loaded recipe names. Module
+// recipes are invoked as `just quint lint`, which does not match the plain
+// single-token form; prefer `module::recipe`, then a single recipe (arguments
+// follow), then the bare token.
+function justTargets(text) {
+  const out = [];
+  const re = /\bjust\s+(?:([A-Za-z_][\w:-]*)\s+)?([A-Za-z_][\w:-]*)/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const first = m[1];
+    const second = m[2];
+    if (first && recipeByName.has(`${first}::${second}`)) {
+      out.push(`${first}::${second}`);
+    } else if (first && recipeByName.has(first)) {
+      out.push(first);
+    } else if (recipeByName.has(second)) {
+      out.push(second);
+    }
+  }
+  return out;
+}
+
 // Flatten `just --json` body fragments into plain command lines.
 function flattenBody(r) {
   const out = [];
@@ -331,11 +353,8 @@ for (const wf of workflowFiles) {
       }
       const triggers = jobTriggerTokens(fileTriggers, currentJobIf);
       for (const cl of collected) {
-        const txt = cl.text;
-        const re = /\bjust\s+([A-Za-z_][\w:-]*)/g;
-        let m;
-        while ((m = re.exec(txt)) !== null) {
-          directInvocations.push({ recipe: m[1], file, triggers, jobIf: currentJobIf });
+        for (const recipe of justTargets(cl.text)) {
+          directInvocations.push({ recipe, file, triggers, jobIf: currentJobIf });
         }
       }
       continue;
@@ -392,11 +411,9 @@ while (callersChanged) {
 const precommitRecipe = recipes.find((r) => r.name === "precommit");
 if (precommitRecipe) {
   for (const text of flattenBody(precommitRecipe)) {
-    const re = /\bjust\s+([A-Za-z_][\w:-]*)/g;
-    let m;
-    while ((m = re.exec(text)) !== null) {
+    for (const recipe of justTargets(text)) {
       directInvocations.push({
-        recipe: m[1],
+        recipe,
         file: "justfile",
         triggers: ["local"],
       });

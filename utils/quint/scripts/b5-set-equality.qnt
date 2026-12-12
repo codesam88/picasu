@@ -7,7 +7,7 @@
 // compiled form is an expandable UNION of comprehensions. This test pins
 // that the rebuild changed no elements. Run with:
 //   quint test utils/quint/scripts/b5-set-equality.qnt
-//   (or `just quint b5-equality`)
+//   (or `just quint test`)
 module b5_set_equality {
   import pipeline_merged(
     PATHS = Set("p1", "p2", "p3"),
