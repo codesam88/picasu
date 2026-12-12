@@ -82,19 +82,18 @@ One recipe taxonomy, applied uniformly:
   quality-gates.md, eventual-consistency.md, auth-matrix artifacts,
   traceability.json.
 - Gate taxonomy: `check` = fast static/structural (any code change); `test` =
-  behavioral incl. model runs; PR gates = check + targeted tests; nightly/main
-  = fulltest, fuzz-matrix, audits, (optionally) a quint proof lane.
+  behavioral incl. model runs; PR gates = check + targeted tests.
 - Fuzzing: decide whether `utils/schemathesis` becomes a module like
   bench/quint (verbs: `check`, `test`/`matrix`, `serve`) or stays
-  script-driven; fuzz jobs get an explicit CI slot (PR-lane smoke vs nightly
+  script-driven; fuzz jobs get an explicit CI slot (PR-lane smoke vs scheduled
   campaign).
-- Quint proof jobs: fulltest (elevated samples) as the nightly proof lane;
-  decide explicitly whether model checking (`quint verify`) has a slot
-  (modeled in .plan/quint-proof-lane.md) and where the quint-connect MBT
-  driver runs (.plan/quint-mbt-driver.md); the schemathesis items (OpenAPI
-  links, G3 read-contract checks) belong in the fuzz-job slot above. A proof
-  lane is an opt-in scheduled job, not a gate — the modeling workflow
-  deliberately keeps verify out of the standard loop (minutes-to-hours).
+- Quint model jobs: `just quint lint/check/test/selftest` run in the
+  path-triggered Quint workflow; long verification (`verify-inductive`, hours;
+  `verify-differential`, minutes) is explicit and not scheduled. Model
+  checking (`quint verify`) has no scheduled slot by decision (2026-12-12);
+  the quint-connect MBT driver placement is tracked in
+  `.plan/quint-mbt-driver.md`; the schemathesis items (OpenAPI links, G3
+  read-contract checks) belong in the fuzz-job slot above.
 
 ## Steps
 

@@ -15,16 +15,16 @@ generation wired, no driver, no concretization mapping.
 
 ## Goal
 
-A nightly/weekly MBT lane: Quint generates ITF traces, a Rust driver (built on
-`quint-connect`, Driver trait + `#[quint_test]`/`#[quint_run]` macros) replays
-them against the backend test harness, and the implementation state is diffed
-against the spec state. Confidence in code↔spec agreement — not a proof. Merge
-gates unchanged.
-
+An explicit MBT lane (run on demand, not merge-gating): Quint generates ITF
+traces, a Rust driver (built on `quint-connect`, Driver trait +
+`#[quint_test]`/`#[quint_run]` macros) replays them against the backend test
+harness, and the implementation state is diffed against the spec state.
+Confidence in code↔spec agreement — not a proof. Merge gates unchanged.
 ## Implementation steps
 
-1. Depends on the nondeterministic `step` from the proof-lane task (shared
-   prerequisite; do not duplicate).
+1. Depends on the nondeterministic `step` in `pipeline/merged.qnt` (the
+   proof-lane prerequisite, now landed; see `quint-proof-lane.md`). Do not
+   duplicate it.
 2. Trace spike: `quint run --mbt --n-traces=N --out-itf` with fixed seeds;
    inspect the ITF format (`mbt::actionTaken`, `mbt::nondetPicks`); define the
    concretization mapping (model path/hash values → real tempdir files and
@@ -39,7 +39,7 @@ gates unchanged.
    `State::from_driver` must be evaluated at settled checkpoints (reuse the
    settle-wait patterns from existing scenario tests). This is the main
    engineering risk; resolve the design before scaling.
-5. Lane: ~50 traces, fixed seed, nightly/weekly, not merge-gating.
+5. Lane: ~50 traces, fixed seed, run explicitly, not merge-gating.
 6. Deferred: full action coverage, trace validation (production logs → model;
    acknowledged future work upstream).
 
