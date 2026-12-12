@@ -15,8 +15,15 @@ pub(crate) struct IndexOutcome {
 pub(crate) fn index_task_match(abstract_data: AbstractData) -> IndexOutcome {
     let hash = abstract_data.hash();
     let outcome = index_task(abstract_data);
+    let source_gone = !outcome
+        .data
+        .path()
+        .is_some_and(|entry| std::path::Path::new(&entry.file).exists());
     match outcome.result {
         Ok(()) => debug!("indexed {hash}"),
+        Err(ref e) if source_gone && crate::error::is_not_found(e) => {
+            debug!("index skipped {hash}: source file no longer exists");
+        }
         Err(ref e) => error!("indexing failed {hash}: {e:#}"),
     }
     outcome
@@ -46,6 +53,14 @@ fn index_task(mut abstract_data: AbstractData) -> IndexOutcome {
     // One shared pipeline for both orchestration modes: the incremental index
     // here, the filesystem rebuild in `crate::process::rebuild`.
     if let Err(e) = process_media_info(&mut abstract_data) {
+        if crate::error::is_not_found(&e) && !std::path::Path::new(&path).exists() {
+            // The file was moved or deleted after the walk reached it. The
+            // record stays unflagged; the sweep prunes the stale path.
+            return IndexOutcome {
+                data: abstract_data,
+                result: Err(e),
+            };
+        }
         debug!(
             "Failed {} data dump: {abstract_data:#?}",
             abstract_data.ext_type()
