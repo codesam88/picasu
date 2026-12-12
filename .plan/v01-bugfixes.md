@@ -15,7 +15,7 @@ Each item is independently committable; the numbering is the working order.
 1. **ENOENT during indexing** (`.plan/index-move-scan-race.md`) — a file that
    vanishes between the walk and the pipeline read logs `ERROR ... ENOENT` and
    leaves a grey placeholder row. Treat a missing file as a clean skip plus
-   cleanup instead of an error. in-progress
+   cleanup instead of an error. done
 2. **`POST /get/prefetch` body schema** (`.plan/bug-prefetch-request-body.md`)
    — `request_body = serde_json::Value` publishes an empty schema; describe
    the filter expression grammar in the operation doc comment. done
@@ -29,7 +29,7 @@ Each item is independently committable; the numbering is the working order.
    fix the sweep guard. open
 6. **AUTH3 forward-denial arm** (`.plan/dylint-tighten-forward-resolution.md`)
    — the resolution arm fires on any `request::…::Outcome`-shaped enum, not
-   just `Forward`. open
+   just `Forward`. done
 7. **Dead frontend code** (`.plan/frontend-vue-consolidation.md`) — inline
    `getIsolationIdByRoute` (always `'mainId'`) and delete the unused
    `api/config.ts` `exportConfig`/`importConfig`. open
