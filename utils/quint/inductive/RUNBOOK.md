@@ -50,13 +50,13 @@ started (the existing servers are never touched).
 ### Drivers
 
 `scripts/partitioned-typeok.sh [invariant]` is the campaign driver (the
-`just quint inductive-partitioned` recipe). It loops over the runner: one rung
-per VC in the invariant's batch table and each of the two transition
-partitions (`0:185`, `186:371`). The runner generates and validates each
-filter, classifies the verdict and appends the ledger row; the driver adds no
-verdict record of its own. It runs sequentially because the runner enforces
-one solver at a time. `apalache-server.sh` is lifecycle-only (`start`,
-`status`, `stop`, `monitor`, `find-ports`).
+`just quint verify-inductive` recipe). It loops over the runner: one rung per
+VC in the invariant's batch table and each of the two transition partitions
+(`0:185`, `186:371`). The runner generates and validates each filter,
+classifies the verdict and appends the ledger row; the driver adds no verdict
+record of its own. It runs sequentially because the runner enforces one solver
+at a time. `apalache-server.sh` is lifecycle-only (`start`, `status`, `stop`,
+`monitor`, `find-ports`).
 
 `census-typeok.sh`, `series-typeok.sh`, `series-report.sh`,
 `proof-dashboard.py` and `protocol-selftest.sh` are superseded and removed.

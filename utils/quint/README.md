@@ -26,18 +26,18 @@ checker-rung lane; `coverage/` is the TypeScript checker behind
 
 ## Running
 
-- `just quint lint` — prettier/typecheck gates over the layer.
-- `just quint check` — tag audit, catalog/schema validation, operations
-  checks, step branch coverage, generated-doc drift.
-- `just quint test` — `quint test` on the canonical pipeline entry.
-- `just quint b5-equality` — B5 fold-vs-map regression on the core.
-- `just quint selftest` — negative fixtures for the checker gates.
-- `just quint inductive-partitioned Round4` — advisory partitioned inductive
-  check; each rung appends a verdict row to `scripts/runs.tsv`. Not a merge
-  gate.
-- `python3 scripts/audit.py` — standing audit of the redesigned core.
-- `python3 scripts/differential.py` — paired forward-simulation differential
-  between `pipeline/merged.qnt` and the inductive core.
+- `just quint lint` / `just quint check` / `just quint test` /
+  `just quint selftest` — the model gates. Precommit runs them on changes
+  under `utils/quint/`; a path-triggered CI workflow runs them on pull
+  requests that touch the layer.
+- `just quint docs` — regenerate `docs/eventual-consistency.md`; CI gates
+  drift by regenerating and diffing.
+- `just quint verify-audit` — standing audit of the redesigned core.
+- `just quint verify-differential` — paired forward-simulation differential
+  between `pipeline/merged.qnt` and the inductive core (~15 min).
+- `just quint verify-inductive` — partitioned Apalache check of the inductive
+  invariant (hours); appends verdict rows to `scripts/runs.tsv`. Explicit,
+  never implicit.
 
 Exploratory simulation is `quint run` and never gates.
 

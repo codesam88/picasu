@@ -40,3 +40,6 @@ picasu-data/
 
 # Editor swap files (tooling artifact, never commit)
 *.swp
+
+# Apalache lane output written under the repo root during a run
+_apalache-out/

@@ -6,5 +6,5 @@ claim is instance-bounded, quiescent safety, model-not-backend.
 
 See [RUNBOOK.md](RUNBOOK.md) and [FINDINGS.md](FINDINGS.md).
 
-Re-verification: `just quint inductive-partitioned Round4` plus the runner
-(`utils/quint/scripts/run-rung.sh`).
+Re-verification: `just quint verify-inductive` (partitioned Apalache run) plus
+the runner (`utils/quint/scripts/run-rung.sh`).

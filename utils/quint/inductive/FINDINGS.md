@@ -160,10 +160,10 @@ content. Companion bundle (traces, decoded tables, configs, decoder) lives on
   Round-2 resolution does not yet give convergence.
 
 - Consolidation (2026-12-06): the B5 fold-vs-map equality test is committed as
-  `scripts/b5-set-equality.qnt` (run: `just quint b5-equality`);
-  `decode-itf.py` now reads both ITF variable spellings (`::` from
-  `quint verify`, `_` from a direct CLI run) and PIPELINE.md documents the
-  transition-batch coverage and the ERROR-vs-HOLD rule.
+  `scripts/b5-set-equality.qnt` (run: `just quint test`); `decode-itf.py` now
+  reads both ITF variable spellings (`::` from `quint verify`, `_` from a
+  direct CLI run) and PIPELINE.md documents the transition-batch coverage and
+  the ERROR-vs-HOLD rule.
 
 - Round-3 ladder base was stale (2026-12-06): Round3 was defined as
   `Round2 and GuardSupport`, dropping Round2b's AlbumAggregateBound. The

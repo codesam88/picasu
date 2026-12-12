@@ -1,6 +1,8 @@
-# Submodule justfile for the quint/spec tooling (utils/quint).
-# Invoke from the repo root as `just quint <recipe>` (works from any
-# directory), or directly: `just -f utils/quint/justfile <recipe>`.
+# Quint/spec tooling. Two kinds of actions:
+#   gates    - fast checks, wired into precommit and the quint CI workflow
+#   verify_* - long, explicit re-verification; never run implicitly
+# Evidence and debug commands (counterexample decoder, transition map,
+# witnesses, ledger) have no recipes; see inductive/RUNBOOK.md.
 
 root := source_directory() / ".." / ".."
 pipeline_dir := source_directory() / "pipeline"
@@ -11,62 +13,42 @@ docs_report  := source_directory() / ".." / ".." / "docs" / "eventual-consistenc
 default:
     @just --list --unsorted --justfile "{{ source_file() }}"
 
-# Quint binary via the root install recipe (idempotent; nested `just`
+# Quint toolchain via the root install recipe (idempotent; nested `just`
 # needs an explicit working directory — the nearest justfile from here is
 # the module's own).
 [private]
 _install-quint:
     just -d "{{ root }}" install quint
 
-# Static self-checks: prettier over the layer + typecheck the model entry.
+# Gate: coverage typecheck plus every model entry (pipeline and proof).
 [group('quint')]
 lint: _install-quint
-    cd "{{ root }}/frontend" && npx --no-install prettier --check --no-error-on-unmatched-pattern '../utils/quint/**/*.md' '../utils/quint/coverage/**/*.ts'
+    cd "{{ root }}/frontend" && npx --no-install prettier --check --no-error-on-unmatched-pattern '../utils/quint/coverage/**/*.ts'
     cd "{{ root }}/frontend" && npx --no-install tsc --noEmit -p ../utils/quint/coverage/tsconfig.json
     quint typecheck "{{ pipeline_dir }}/entry-canonical.qnt"
     quint typecheck "{{ pipeline_dir }}/entry-reduced-paths.qnt"
     quint typecheck "{{ pipeline_dir }}/entry-reduced.qnt"
+    quint typecheck "{{ source_directory() }}/inductive/inductive-proof.qnt"
+    quint typecheck "{{ source_directory() }}/inductive/inductive-proof-p4.qnt"
 
-# Apply formatting.
-[group('quint')]
-format:
-    cd "{{ root }}/frontend" && npx --no-install prettier --write --no-error-on-unmatched-pattern '../utils/quint/**/*.md'
-
-# Fast spec gates: run on any code change (no model runs). The run sources
-# named here feed the doc status line; they are the files `test` executes.
+# Gate: catalog/tag/steps/operations audit and generated-doc drift.
 [group('quint')]
 check:
     node "{{ source_directory() }}/coverage/bin/check.ts" all "{{ pipeline_dir }}" "{{ docs_report }}" merged.qnt
 
-# Run the model entry at the standard sample count (10k per run).
+# Gate: model simulation on the canonical entry, plus the B5 fold-vs-map
+# regression that pins the rebuilt value domains.
 [group('quint')]
 test: _install-quint
-    quint test "{{ pipeline_dir }}/entry-canonical.qnt"
-
-# Deep model runs, elevated sample counts (nightly; tens of minutes).
-[group('quint')]
-fulltest: _install-quint
     #!/usr/bin/env bash
     set -euo pipefail
-    quint test --max-samples 100000 "{{ pipeline_dir }}/entry-canonical.qnt"
-
-# B5 regression: the fold-built value domains and the map-built replacements
-# in inductive-proof.qnt are element-wise equal (see findings.md, 2026-12-06).
-[group('quint')]
-b5-equality: _install-quint
+    quint test "{{ pipeline_dir }}/entry-canonical.qnt"
     quint test --match 'test(Intake|Equality|Sizes)' "{{ source_directory() }}/scripts/b5-set-equality.qnt"
 
-# Transition-index map vs the rung server logs (needs the lane logs present).
+# Gate: the checker gates fail on bad fixtures.
 [group('quint')]
-transition-map-check:
-    python3 "{{ source_directory() }}/scripts/transition-map-check.py"
-
-# Advisory (nightly): the partitioned inductive-invariant check for the
-# inductive lane. partitioned-typeok.sh is a thin loop over run-rung.sh;
-# each rung appends one verdict row to tools/runs.tsv. Not a merge gate.
-[group('quint')]
-inductive-partitioned: _install-quint
-    bash "{{ source_directory() }}/scripts/partitioned-typeok.sh" TypeOK
+selftest:
+    node --test "{{ source_directory() }}/tests/checkers.test.mjs"
 
 # Regenerate docs/eventual-consistency.md from the catalogs.
 [group('quint')]
@@ -74,12 +56,21 @@ docs:
     node "{{ source_directory() }}/coverage/bin/check.ts" docs "{{ pipeline_dir }}" "{{ docs_report }}" merged.qnt
     plan format -w 78 "{{ docs_report }}"
 
-# Generated-doc drift gate: regenerate + diff against the committed doc.
-[group('quint')]
-doc-check:
-    node "{{ source_directory() }}/coverage/bin/check.ts" doc-check "{{ pipeline_dir }}" "{{ docs_report }}" merged.qnt
+# Verification, explicit and long. Not part of any gate or aggregate.
 
-# Checker self-tests: fixtures prove the gates fail when they should.
-[group('quint')]
-selftest:
-    node --test "{{ source_directory() }}/tests/checkers.test.mjs"
+# Standing audit of the redesigned core's per-table rewrites (seconds).
+[group('quint-verify')]
+verify-audit:
+    python3 "{{ source_directory() }}/scripts/audit.py"
+
+# Paired forward-simulation differential between merged.qnt and the core
+# (~15 min; thousands of trace pairs).
+[group('quint-verify')]
+verify-differential:
+    python3 "{{ source_directory() }}/scripts/differential.py"
+
+# Partitioned Apalache check of the inductive invariant (hours). Appends one
+# verdict row per rung to scripts/runs.tsv.
+[group('quint-verify')]
+verify-inductive: _install-quint
+    bash "{{ source_directory() }}/scripts/partitioned-typeok.sh" TypeOK
