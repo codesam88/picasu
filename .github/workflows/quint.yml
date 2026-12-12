@@ -58,6 +58,9 @@ jobs:
       - name: Install quint
         run: just install quint
 
+      - name: Install plan
+        run: just install plan
+
       - name: Lint (coverage types, model entries)
         run: just quint lint
 
