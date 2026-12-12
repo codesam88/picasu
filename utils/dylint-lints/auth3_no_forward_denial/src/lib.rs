@@ -5,8 +5,7 @@
 //! - the enclosing impl is confirmed as a `FromRequest` impl by resolved
 //!   trait, not by name; inside it, an `Outcome::Forward` path matches iff
 //!   its `qself` resolves to the `Outcome` enum (`QPath::TypeRelative`, the
-//!   shape hand-written code takes) or it resolves via its `Ctor` def to an
-//!   `Outcome` variant — or, fail closed, its spelling ends in
+//!   shape hand-written code takes) — or, fail closed, its spelling ends in
 //!   `Outcome::Forward`. Rocket-generated route shims also mention
 //!   `Outcome::Forward`, but those live outside any `FromRequest` impl and
 //!   never match.
@@ -48,11 +47,12 @@ rustc_session::declare_lint! {
     /// Detection: the enclosing impl is confirmed as a `FromRequest` impl by
     /// resolved trait, not by name; inside it, an `Outcome::Forward` path
     /// matches iff its `qself` resolves to the `Outcome` enum
-    /// (`QPath::TypeRelative`, the shape hand-written code takes) or it
-    /// resolves via its `Ctor` def to an `Outcome` variant — or, fail
-    /// closed, its spelling ends in `Outcome::Forward`. Rocket-generated
-    /// route shims also mention `Outcome::Forward`, but those live outside
-    /// any `FromRequest` impl and never match.
+    /// (`QPath::TypeRelative`, the shape hand-written code takes) — or,
+    /// fail closed, its spelling ends in `Outcome::Forward`. A fully
+    /// qualified `…::Outcome::Forward` is covered by the spelling arm; a
+    /// separate `Ctor`-resolution arm was removed as redundant with it.
+    /// Rocket-generated route shims also mention `Outcome::Forward`, but
+    /// those live outside any `FromRequest` impl and never match.
     pub AUTH3_NO_FORWARD_DENIAL,
     Warn,
     "`Outcome::Forward` used inside a `FromRequest` guard impl (denial must be `Outcome::Error`)"
@@ -123,20 +123,6 @@ fn spells_outcome_enum(tcx: TyCtxt<'_>, ty: &rustc_hir::Ty<'_>) -> bool {
     false
 }
 
-/// The path resolves to a variant of the `request::Outcome` enum.
-fn resolves_to_outcome_forward(tcx: TyCtxt<'_>, res: Res) -> bool {
-    if let Res::Def(DefKind::Ctor(..), ctor_did) = res {
-        // Ctor -> variant -> enum.
-        let variant_did = tcx.parent(ctor_did);
-        let enum_did = tcx.parent(variant_did);
-        let names = def_path_names(tcx, enum_did);
-        return names.len() >= 2
-            && names[names.len() - 2] == "request"
-            && names[names.len() - 1] == "Outcome";
-    }
-    false
-}
-
 impl<'tcx> LateLintPass<'tcx> for Auth3NoForwardDenial {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
         let ExprKind::Path(ref qpath) = expr.kind else {
@@ -146,9 +132,7 @@ impl<'tcx> LateLintPass<'tcx> for Auth3NoForwardDenial {
         // (`Outcome` as qself, `Forward` as the segment); fully-qualified
         // spellings appear as `Resolved`.
         let is_forward = match qpath {
-            QPath::Resolved(None, path) => {
-                resolves_to_outcome_forward(cx.tcx, path.res) || spells_outcome_forward(path)
-            }
+            QPath::Resolved(None, path) => spells_outcome_forward(path),
             QPath::TypeRelative(ty, seg) => {
                 seg.ident.as_str() == "Forward" && spells_outcome_enum(cx.tcx, ty)
             }

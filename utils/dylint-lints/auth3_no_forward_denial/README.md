@@ -14,9 +14,9 @@ inherent impl cannot match.
 
 Inside such an impl, an `Outcome::Forward` path matches iff its `qself`
 resolves to the `Outcome` enum (`QPath::TypeRelative` — the shape hand-written
-`Outcome::Forward(..)` takes) or it resolves via its `Ctor` def to an
-`Outcome` variant — or, fail closed, its spelling ends in `Outcome::Forward`
-even when resolution is unavailable.
+`Outcome::Forward(..)` takes) — or, fail closed, its spelling ends in
+`Outcome::Forward` even when resolution is unavailable. A fully-qualified
+`…::Outcome::Forward` is covered by the spelling arm.
 
 Rocket-generated route shims also mention `Outcome::Forward`, but those live
 outside any `FromRequest` impl and never match (verified: ~116 generated
@@ -83,6 +83,11 @@ Fixed code (silent):
   only a fully unresolvable spelling falls back to the `Outcome::Forward` name
   check. A `Forward` constructed outside a `FromRequest` impl (e.g.
   Rocket-generated route shims) never matches.
+- A `Forward` reached through a type alias of `request::Outcome`
+  (`type Alias = request::Outcome<...>; Alias::Forward(..)`) is not detected:
+  the alias resolves as `TypeRelative` with a non-enum qself and the spelling
+  is `Alias::Forward`, so neither arm matches. Pinned by
+  `ui/alias_forward.rs`.
 - `#[allow(auth3_no_forward_denial)]` / `#[deny(...)]` work as with any lint;
   use per-site `allow` with a recorded reason for any future route-variant
   exception.
