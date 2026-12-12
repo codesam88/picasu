@@ -10,9 +10,9 @@
 // - `upload` binds a `Form<…>`, which has no schema type an annotation could
 //   name, and declares its media type as B4 requires.
 //
-// An `Option<…>` declaration used to be a fifth shape here; it is now A9's
-// finding instead of a silent skip, and lives in
-// `a9_unsupported_annotation_form.rs`.
+// An `Option<…>` declaration is compared by its inner type, so it has its own
+// pair of fixtures: `b3_optional_body_conforming.rs` and
+// `b3_optional_body_the_route_does_not_parse.rs`.
 
 /// Create a directory album.
 #[utoipa::path(

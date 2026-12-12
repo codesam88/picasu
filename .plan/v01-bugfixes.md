@@ -35,6 +35,10 @@ Each item is independently committable; the numbering is the working order.
    `api/config.ts` `exportConfig`/`importConfig`. open
 8. **`docs/linux.md` update path** — document the tarball upgrade (replace the
    binary), not only rebuilding from source. open
+9. **Prefetch body flag + negative fuzz check** — `/get/prefetch` publishes
+   `requestBody.required: true` while the body is optional; mark it optional
+   and enable Schemathesis `negative_data_rejection` so this class of
+   spec-vs-server drift is caught. in-progress
 
 ## Notes
 

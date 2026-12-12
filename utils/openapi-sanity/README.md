@@ -136,15 +136,19 @@ utoipa's component names.
 
 `Value`, `serde_json::Value`, and `::serde_json::Value` declare an
 unconstrained body and are not compared. Other names—including custom names
-ending in `Value`— are concrete schemas. `Form<…>` bodies are not
-schema-compared because their `TempFile<'r>` payloads have no schema type the
-annotation can name; B4 checks the media type. Request-body assign values the
-parser cannot read — `Option<…>`, `inline(…)`, a list type — are reported by
-A9 at their own line instead of passing as verified by B3.
+ending in `Value`— are concrete schemas. A declared `Option<T>` is peeled to
+`T`: utoipa derives `required: false` from the wrapper but publishes `T`'s
+schema, so B3 compares `T`. `Form<…>` bodies are not schema-compared because
+their `TempFile<'r>` payloads have no schema type the annotation can name; B4
+checks the media type. Request-body assign values the parser still cannot read
+— `inline(…)`, a list type — are reported by A9 at their own line instead of
+passing as verified by B3.
 
 **Tests:** `a_body_the_route_does_not_parse_fails`
 (`b3_body_the_route_does_not_parse.rs`) covers mismatched schemas.
-`a_custom_type_ending_in_value_is_still_compared`
+`an_optional_body_the_route_does_not_parse_fails` and
+`an_optional_body_the_route_parses_is_accepted` cover the `Option<T>` pair
+(`b3_optional_body_*.rs`). `a_custom_type_ending_in_value_is_still_compared`
 (`b3_value_suffix_is_not_unconstrained.rs`) covers concrete names ending in
 `Value`. `a_body_the_route_parses_is_accepted` (`b3_conforming.rs`) covers
 matching, qualified names, unconstrained `Value`, and `Form` limitations.
