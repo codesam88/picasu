@@ -87,6 +87,10 @@ const QUALIFIED_OPTIONALITY: &str =
 const AGREEING_OPTIONALITY: &str = include_str!("fixtures/openapi_annotations/b2_conforming.rs");
 const UNPARSED_BODY: &str =
     include_str!("fixtures/openapi_annotations/b3_body_the_route_does_not_parse.rs");
+const UNPARSED_OPTIONAL_BODY: &str =
+    include_str!("fixtures/openapi_annotations/b3_optional_body_the_route_does_not_parse.rs");
+const OPTIONAL_BODY: &str =
+    include_str!("fixtures/openapi_annotations/b3_optional_body_conforming.rs");
 const VALUE_SUFFIX_BODY: &str =
     include_str!("fixtures/openapi_annotations/b3_value_suffix_is_not_unconstrained.rs");
 const PARSED_BODY: &str = include_str!("fixtures/openapi_annotations/b3_conforming.rs");
@@ -480,8 +484,6 @@ fn a_derived_summary_and_description_are_accepted() {
 /// read reaches no rule at all — `method`, `tags` and `context_path` are matched
 /// by utoipa's own parser beside the spellings section A reads, so an annotation
 /// carrying them would be reported checked without any rule having seen them.
-/// An `Option<…>` body is the same defect from the other side: B3 skips what it
-/// cannot compare, which leaves the declaration unreported rather than verified.
 ///
 /// Bare tokens are out of scope by construction: utoipa rejects an identifier
 /// outside its own list at compile time, so a compiling annotation cannot carry
@@ -501,13 +503,9 @@ fn an_unsupported_annotation_form_fails() {
          a9_unsupported_annotation_form.rs:13: unsupported_annotation_form: the annotation \
          passes `context_path`, a top-level argument this checker does not read; an \
          unmodeled argument reaches no rule, so a clean report would claim a check that \
-         never ran\n\
-         a9_unsupported_annotation_form.rs:27: unsupported_annotation_form: the annotation \
-         declares `request_body = Option<RenewHashToken>`, a spelling this checker cannot \
-         read a schema from; B3 skips a body it cannot compare, so the unreadable \
-         declaration would go unreported",
+         never ran",
         "each unmodeled form is a finding at the line it is written on: three top-level \
-         arguments and one body spelling, one identity"
+         arguments, one identity"
     );
 }
 
@@ -653,11 +651,38 @@ fn a_custom_type_ending_in_value_is_still_compared() {
     );
 }
 
+/// B3 unwraps a declared `Option<T>` to compare `T` with the route's bound
+/// type: the `Option` says the body may be absent, not that its schema is
+/// unconstrained. The finding is anchored at the `request_body` declaration.
+#[test]
+fn an_optional_body_the_route_does_not_parse_fails() {
+    let findings = check_source(
+        "b3_optional_body_the_route_does_not_parse.rs",
+        UNPARSED_OPTIONAL_BODY,
+    );
+
+    assert_eq!(
+        render(&findings),
+        "b3_optional_body_the_route_does_not_parse.rs:10: set_config: the annotation declares \
+         request_body = EditRatingData, but the route binds the body as Json<AppConfig>, so \
+         the document advertises a schema the route never parses",
+        "an `Option<T>` declaration is compared by its inner type, not skipped"
+    );
+}
+
+/// The conforming counterpart of the optional-body rule: `Option<T>` on both
+/// sides, so utoipa marks the body optional and B3 sees matching schema names.
+#[test]
+fn an_optional_body_the_route_parses_is_accepted() {
+    let findings = check_source("b3_optional_body_conforming.rs", OPTIONAL_BODY);
+
+    assert_eq!(render(&findings), "");
+}
+
 /// The conforming counterpart, and the shapes B3 states it does not compare:
 /// the same type spelled with a module path, `request_body = Value` as "any
 /// body", and a `Form<…>` binding, which has no schema type an annotation could
-/// name. An `Option<…>` declaration used to be a fourth shape here; it is A9's
-/// finding now, checked in `an_unsupported_annotation_form_fails`.
+/// name. An `Option<…>` declaration is compared, checked in the two tests above.
 #[test]
 fn a_body_the_route_parses_is_accepted() {
     let findings = check_source("b3_conforming.rs", PARSED_BODY);
