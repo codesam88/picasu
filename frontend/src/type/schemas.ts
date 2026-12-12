@@ -233,14 +233,6 @@ export const SubRowSchema = z.object({
   displayElements: z.array(displayElementSchema)
 })
 
-export const PublicConfigSchema = z.object({
-  limits: z.record(z.string(), z.string()), // HashMap<String, String>
-  uploadFolder: z.string(),
-  maxUploadSize: z.number(),
-  readOnlyMode: z.boolean(),
-  fsNotifyWatcher: z.boolean()
-})
-
 export const TokenResponseSchema = z.object({
   token: z.string()
 })

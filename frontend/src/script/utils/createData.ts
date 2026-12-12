@@ -12,13 +12,3 @@ export function enrichWithThumbhash(
   const thumbhashUrl = data.thumbhash ? thumbHashToDataURL(data.thumbhash) : null
   return { ...data, thumbhashUrl }
 }
-
-/**
- * Returns the appropriate filename/title for display.
- */
-export function getFilename(data: UnifiedData): string {
-  if (data.type === 'image' || data.type === 'video') {
-    return data.path?.file.split('/').pop() ?? ''
-  }
-  return data.title ?? ''
-}

@@ -100,30 +100,6 @@ export async function searchByTag(tag: string, router: Router) {
 }
 
 /**
- * Extracts the serving ID from a full URL (last path segment before the
- * extension): the content hash for compressed URLs, the asset ID for
- * original-file URLs.
- */
-export function extractServingIdFromAbsoluteUrl(url: URL): string | null {
-  const segments = url.pathname.split('/').filter(Boolean)
-  const lastSegment = segments.pop()
-
-  return lastSegment?.split('.').shift() ?? null
-}
-
-/**
- * Extracts the serving ID from a relative path (last path segment before the
- * extension): the content hash for compressed URLs, the asset ID for
- * original-file URLs.
- */
-export function extractServingIdFromPath(path: string): string | null {
-  const segments = path.split('/').filter(Boolean)
-  const lastSegment = segments.pop()
-
-  return lastSegment?.split('.').shift() ?? null
-}
-
-/**
  * Serving IDs for an album-cover fetch.
  *
  * `hash` is the cover's content hash — the segment of the content-addressed

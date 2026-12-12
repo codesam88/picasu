@@ -28,27 +28,3 @@ export async function tryWithMessageStore<T>(
     return undefined
   }
 }
-
-/**
- * Synchronous version of tryWithMessageStore
- * @param isolationId - The isolation ID for the message store (defaults to 'mainId')
- * @param tryFn - The function to execute in the try block
- * @returns T | undefined - Returns the result of tryFn if successful, undefined if error occurs
- */
-export function tryWithMessageStoreSync<T>(
-  isolationId: IsolationId = 'mainId',
-  tryFn: () => T
-): T | undefined {
-  const messageStore = useMessageStore(isolationId)
-
-  try {
-    return tryFn()
-  } catch (error: unknown) {
-    if (axios.isAxiosError(error)) {
-      return undefined
-    }
-
-    messageStore.error(errorDisplay(error))
-    return undefined
-  }
-}

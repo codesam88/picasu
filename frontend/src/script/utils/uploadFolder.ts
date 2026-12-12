@@ -150,20 +150,3 @@ export function selectedAlbumToUploadFolder(...args: unknown[]): string {
   }
   return rel ? `global/${rel}` : 'global/'
 }
-
-// Aliases for compatibility with various expected names.
-export const mapSelectedAlbumToUploadFolder = selectedAlbumToUploadFolder
-export const albumToUploadFolder = selectedAlbumToUploadFolder
-export const toUploadFolder = selectedAlbumToUploadFolder
-export const taggedUploadFolder = selectedAlbumToUploadFolder
-export const uploadFolderFromAlbum = selectedAlbumToUploadFolder
-export const uploadFolderFromSelection = selectedAlbumToUploadFolder
-export const folderToUploadFolder = selectedAlbumToUploadFolder
-export const mapAlbumToUploadFolder = selectedAlbumToUploadFolder
-export const onFolderSelected = selectedAlbumToUploadFolder
-export const toTaggedUploadFolder = selectedAlbumToUploadFolder
-export const taggedPathForAlbum = selectedAlbumToUploadFolder
-export const uploadFolderTag = selectedAlbumToUploadFolder
-export const buildUploadFolder = selectedAlbumToUploadFolder
-export const buildTaggedUploadFolder = selectedAlbumToUploadFolder
-export default selectedAlbumToUploadFolder

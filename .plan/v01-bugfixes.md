@@ -30,9 +30,9 @@ Each item is independently committable; the numbering is the working order.
 6. **AUTH3 forward-denial arm** (`.plan/dylint-tighten-forward-resolution.md`)
    — the resolution arm fires on any `request::…::Outcome`-shaped enum, not
    just `Forward`. done
-7. **Dead frontend code** (`.plan/frontend-vue-consolidation.md`) — inline
-   `getIsolationIdByRoute` (always `'mainId'`) and delete the unused
-   `api/config.ts` `exportConfig`/`importConfig`. open
+7. **Dead frontend code** (`.plan/frontend-vue-consolidation.md`) — knip sweep
+   done (`.plan/frontend-knip-gate.md`); the `getIsolationIdByRoute` inlining
+   remains (constant-folding, not dead code). in-progress
 8. **`docs/linux.md` update path** — document the tarball upgrade (replace the
    binary), not only rebuilding from source. open
 9. **Prefetch body flag + negative fuzz check** — `/get/prefetch` publishes

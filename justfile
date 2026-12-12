@@ -63,6 +63,7 @@ frontend-check:
     npm run --prefix frontend check
     npm run --prefix frontend check:node
     npm run --prefix frontend lint
+    npm run --prefix frontend knip
 
 # vitest run
 [group('frontend')]

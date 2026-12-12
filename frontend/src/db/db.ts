@@ -85,29 +85,6 @@ export async function getAssetToken(assetId: string): Promise<string | null> {
   })
 }
 
-export async function deleteAssetToken(assetId: string): Promise<void> {
-  const db = await openAssetDB()
-  if (!db) {
-    console.error('Failed to open database for deleting asset token')
-    return
-  }
-
-  return new Promise<void>((resolve) => {
-    const transaction = db.transaction(ASSET_STORE_NAME, 'readwrite')
-    const store = transaction.objectStore(ASSET_STORE_NAME)
-    const request = store.delete(assetId)
-
-    request.onsuccess = () => {
-      resolve()
-    }
-
-    request.onerror = () => {
-      console.error('Error deleting asset token')
-      resolve()
-    }
-  })
-}
-
 // Share info storage for Service Worker
 export interface ShareInfo {
   albumId: string | null

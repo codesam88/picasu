@@ -18,9 +18,8 @@ const DEFAULT_MAX = 5
 const DEFAULT_TAIL = 3
 
 /**
- * House breadcrumb shortening rule (shared by ServerFilePicker and the
- * grantor trails): a trail longer
- * than `max` keeps `head` leading crumbs and the last `tail` crumbs, folding
+ * House breadcrumb shortening rule (shared by the grantor trails): a trail
+ * longer than `max` keeps `head` leading crumbs and the last `tail` crumbs, folding
  * the middle into one overflow slot. Callers that pin more than one leading
  * crumb (the grantor trail pins "My Albums" and the sharer) pass `head`, so
  * the sharer root is never collapsed away while any sibling crumb remains.
