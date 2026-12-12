@@ -1,4 +1,5 @@
 use crate::error::{AppError, ErrorKind, ResultExt};
+use crate::model::optional_bool::OptionalBool;
 use crate::openapi_components::Unauthorized;
 use crate::process::format::{self, Detection, kind_for_extension};
 use crate::process::sanitize::{FilenameSanitize, find_unique_path, sanitize_filename};
@@ -196,7 +197,7 @@ pub async fn upload(
     mutation: GuardResult<GuardMutate>,
     presigned_album_id_opt: Option<String>,
     on_conflict: Option<String>,
-    auto_rename: Option<bool>,
+    auto_rename: Option<OptionalBool>,
     form: Result<Form<UploadForm<'_>>, Errors<'_>>,
 ) -> AppResult<Json<serde_json::Value>> {
     let GuardUser { claims } = auth?;
@@ -245,7 +246,16 @@ pub async fn upload(
         }
     };
 
-    let auto_rename = auto_rename.unwrap_or(policy.auto_rename);
+    let auto_rename = match auto_rename {
+        Some(OptionalBool::Value(value)) => value,
+        Some(OptionalBool::Invalid) => {
+            return Err(AppError::new(
+                ErrorKind::InvalidInput,
+                "auto_rename must be true or false".to_string(),
+            ));
+        }
+        None => policy.auto_rename,
+    };
 
     // Validate the single file before writing: rejected name, unsupported or
     // mismatched type, or unidentifiable bytes abort the request with a 400

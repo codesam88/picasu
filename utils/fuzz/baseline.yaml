@@ -57,12 +57,3 @@ accepted:
     bug: bug-spa-fallback-missing-param
   # (bug-invite-expiry-overflow resolved: extreme expiresInHours is now a
   # 400 via MAX_EXPIRY_HOURS + checked arithmetic, so this entry was removed.)
-  # Rocket's `Option<bool>` query guards treat an unparseable value as absent,
-  # so `include_personal=null` is accepted (200) rather than rejected. The spec
-  # cannot express that lenience; not a defect.
-  - method: POST
-    path: /get/prefetch
-    operation: "POST /get/prefetch"
-    check: negative_data_rejection
-    failure: AcceptedNegativeData
-    bug: rocket-optional-query-lenience
