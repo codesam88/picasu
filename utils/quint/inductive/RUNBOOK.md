@@ -55,8 +55,8 @@ VC in the invariant's batch table and each of the two transition partitions
 (`0:185`, `186:371`). The runner generates and validates each filter,
 classifies the verdict and appends the ledger row; the driver adds no verdict
 record of its own. It runs sequentially because the runner enforces one solver
-at a time. `apalache-server.sh` is lifecycle-only (`start`, `status`, `stop`,
-`monitor`, `find-ports`).
+at a time. The runner owns server start/stop; no separate server lifecycle
+tool is part of the lane.
 
 `census-typeok.sh`, `series-typeok.sh`, `series-report.sh`,
 `proof-dashboard.py` and `protocol-selftest.sh` are superseded and removed.
@@ -136,6 +136,11 @@ client_log  server_log_match  itf_path  notes
 is `quint=<ver>;stock=<dist>;build=<hash>;heap=<heap>;port=<port>`;
 `server_log_match` is `<server log path> :: <the line that decided the
 verdict>`; `notes` carries `rc=…;outcome=…;step1=…;client_ok=…;mem=<file>`.
+
+The committed rows come from this lane machine (8-core Intel NUC i9, 64 GB
+RAM). `model`, `client_cmd` and the log paths are absolute and
+machine-specific; rerun the runner on the machine you are checking rather than
+comparing paths.
 
 The runner starts `monitor-loop.sh <server_pid> <port> <run_log> <out_file>
 <server_log>`, which samples the server's RSS every 5 s into
