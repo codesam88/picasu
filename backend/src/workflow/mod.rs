@@ -11,7 +11,7 @@ use crate::tasks::actor::video::video_task;
 use crate::tasks::queue::bridge::{run_cpu, run_io};
 use anyhow::{Context, Result};
 use arrayvec::ArrayString;
-use log::warn;
+use log::{debug, warn};
 use path_clean::PathClean;
 use std::{fs::File, path::Path, path::PathBuf};
 
@@ -156,6 +156,19 @@ pub async fn submit_index(src: &Path, job_id: u64) -> Result<()> {
 /// serial writer (`tasks::queue::writer`), never to detached batches.
 #[quint::operation("OP-1")]
 pub async fn process_file(path: PathBuf) -> Result<()> {
+    // A file that vanished mid-scan is an expected race: skip it quietly so
+    // the worker neither logs an ERROR nor counts the job as failed. The sweep
+    // owns removal of stale rows.
+    match process_file_inner(path.clone()).await {
+        Err(err) if crate::error::is_not_found(&err) && !path.exists() => {
+            debug!("skipping vanished source {}: {err:#}", path.display());
+            Ok(())
+        }
+        other => other,
+    }
+}
+
+async fn process_file_inner(path: PathBuf) -> Result<()> {
     use crate::tasks::queue::writer::submit_flush_insert;
 
     // Per-path try-and-abort (C10): capture the generation observed at entry.
@@ -207,6 +220,18 @@ pub async fn process_file(path: PathBuf) -> Result<()> {
     }
 
     let outcome = stage_index(abstract_data).await?;
+    if let Err(err) = &outcome.result
+        && crate::error::is_not_found(err)
+        && !path.exists()
+    {
+        // No flush: a row for a file that is already gone would surface as a
+        // grey placeholder until the next sweep.
+        debug!(
+            "index skipped for {}: source file no longer exists",
+            path.display()
+        );
+        return Ok(());
+    }
     let data = outcome.data;
 
     #[cfg(test)]
