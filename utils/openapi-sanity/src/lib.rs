@@ -136,7 +136,8 @@
 //! An unreadable `request_body = …` value is the declaration-side counterpart:
 //! [`declared_body_matches_binding`] states it does not compare a schema it
 //! cannot read, and A9 reports the declaration so it cannot sit in a clean
-//! report as verified by nothing.
+//! report as verified by nothing. `Option<T>` is readable: the wrapper only
+//! decides `required`, and B3 compares the inner `T`.
 //!
 //! A3's vocabulary is [`TAGS_JSON`] (`tags.json`): one file states each tag's
 //! name and description, the guide's "Tag conventions" table and the spec's
@@ -273,17 +274,18 @@ pub struct DeclaredParameter {
 /// What a `request_body` declaration puts in the document's schema.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeclaredBody {
-    /// `request_body = Type` — the named type, which is what B3 compares with
-    /// the route's binding.
+    /// `request_body = T` or `request_body = Option<T>` — the named schema,
+    /// which is what B3 compares with the route's binding. The `Option` is
+    /// peeled: it decides the published `required`, not the schema.
     Type(String),
     /// A declaration whose schema this tool does not read: `inline(…)`, a
-    /// `[T]` array, `Option<…>`, or the `request_body(content = …)` group form.
+    /// `[T]` array, or the `request_body(content = …)` group form.
     Unreadable,
     /// A `request_body = …` value whose spelling this crate does not model —
-    /// `Option<…>`, `inline(…)`, `[T]`. Unlike [`Self::Unreadable`], which the
-    /// group form also reaches and which B4 reads a media type from, this one
-    /// is a finding of its own: A9 reports it rather than letting B3 skip a
-    /// body it never compared.
+    /// a parenthesised or bracketed expression (`inline(…)`, `[T]`). Unlike
+    /// [`Self::Unreadable`], which the group form also reaches and which B4
+    /// reads a media type from, this one is a finding of its own: A9 reports
+    /// it rather than letting B3 skip a body it never compared.
     Unsupported(String),
 }
 
@@ -542,14 +544,17 @@ impl Annotation {
                                 .get_or_insert_with(|| Located::new(value, line));
                         }
                         "tag" => annotation.tags.push(Located::new(value, line)),
-                        // `request_body = Type` names a schema; `inline(…)`, a
-                        // `[T]` array and `Option<…>` are spellings whose
-                        // schema this crate cannot read — recorded as
-                        // unsupported so A9 reports them instead of leaving B3
-                        // to skip a body it never compared.
+                        // `request_body = T` names a schema. `Option<T>` names
+                        // the same schema with `required: false`, so B3 peels
+                        // the wrapper and compares `T`. `inline(…)`, `[T]` and
+                        // other group spellings stay unsupported: A9 reports
+                        // them instead of leaving B3 to skip a body it never
+                        // compared.
                         "request_body" => {
-                            let body = if value_is_group || head_segment(&value) == "Option" {
+                            let body = if value_is_group {
                                 DeclaredBody::Unsupported(value)
+                            } else if let Some(inner) = optional_body_type(&value) {
+                                DeclaredBody::Type(inner)
                             } else {
                                 // A type path is written `serde_json :: Value`;
                                 // the spaces are the token stream's, not the
@@ -1108,6 +1113,23 @@ fn doc_comment(handler: &ItemFn) -> Vec<Located<String>> {
 /// `OptionalThing` is not.
 fn type_is_optional(text: &str) -> bool {
     head_segment(text).rsplit("::").next() == Some("Option")
+}
+
+/// The schema an `Option<T>` request body declares: `T`.
+///
+/// utoipa derives `required: false` from the wrapper but publishes `T`'s
+/// schema, so B3 has to compare `T` with the route's binding. Qualified
+/// `std::option::Option<T>` is peeled like the bare spelling, as it is for
+/// parameters. Only one layer is removed: `Option<Option<T>>` names
+/// `Option<T>`, which is the schema utoipa is handed.
+fn optional_body_type(value: &str) -> Option<String> {
+    let compact = value.replace(' ', "");
+    if !type_is_optional(&compact) {
+        return None;
+    }
+    let (_, rest) = compact.split_once('<')?;
+    let (inner, _) = rest.rsplit_once('>')?;
+    (!inner.is_empty()).then(|| inner.to_owned())
 }
 
 /// The outermost type name of a type as written: `Json<CreateAlbum>` is `Json`,
@@ -1955,10 +1977,12 @@ fn no_hand_set_prose(handler: &AnnotatedHandler) -> Vec<Finding> {
 ///
 /// A `request_body = …` value whose schema cannot be read is reported here too,
 /// where [`declared_body_matches_binding`] skips it in silence — the declaration
-/// would otherwise sit inside a clean report, compared by nothing. The
-/// `request_body(…)` group form is not a finding: its media type is read (B4
-/// checks it), and a form payload has no nameable schema to compare, which B3
-/// states as a limit rather than a verification.
+/// would otherwise sit inside a clean report, compared by nothing. `Option<T>`
+/// is read: the wrapper decides `required` while `T` is the published schema,
+/// so B3 compares the inner type. The `request_body(…)` group form is not a
+/// finding: its media type is read (B4 checks it), and a form payload has no
+/// nameable schema to compare, which B3 states as a limit rather than a
+/// verification.
 ///
 /// Bare tokens are not flagged: utoipa rejects an identifier outside its own
 /// list at compile time, so a compiling annotation cannot carry one, and that
@@ -2708,7 +2732,8 @@ fn declared_optionality_agrees(handler: &AnnotatedHandler) -> Vec<Finding> {
 /// `None` means there is nothing to compare: no route body, a non-`Json`
 /// binding (a form body has no nameable schema; B4 checks its media type), no
 /// declaration, a declaration the parser cannot read as a type name, or
-/// `request_body = Value`, which declares no constraint. Both
+/// `request_body = Value`, which declares no constraint. A declared `Option<T>`
+/// reaches this comparison as `T`, since the wrapper only sets `required`. Both
 /// [`declared_body_matches_binding`] and [`HandlerSummary::bodies_compared`]
 /// read this one function, so the check and its coverage pin cannot disagree
 /// about what counts as a comparison.
@@ -2730,6 +2755,9 @@ fn comparable_body(handler: &AnnotatedHandler) -> Option<(usize, String, String)
 /// The declaration is the document's claim and the binding is what Rocket
 /// parses; utoipa takes the declaration and never compares the two, so an
 /// annotation can advertise a body the route will reject every time.
+///
+/// A declared `Option<T>` only decides the published `required`; its schema is
+/// `T`, so B3 peels the wrapper before comparing the two.
 ///
 /// Two stated limits, both properties of utoipa's grammar rather than choices:
 ///
