@@ -2,7 +2,6 @@
 base-url = "http://127.0.0.1:8899"
 seed = 1
 hooks = "utils/fuzz/hooks_check.py"
-headers = { Cookie = "jwt=${PICASU_JWT}" }
 
 [generation]
 max-examples = 25
