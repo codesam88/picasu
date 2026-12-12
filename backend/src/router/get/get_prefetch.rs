@@ -1,7 +1,8 @@
-use crate::error::{ErrorKind, ResultExt};
+use crate::error::{AppError, ErrorKind, ResultExt};
 use crate::model::abstract_data::AbstractData;
 use crate::model::album::ResolvedShare;
 use crate::model::expression::{AlbumFilterValue, Expression};
+use crate::model::optional_bool::OptionalBool;
 use crate::model::response::DatabaseTimestamp;
 use crate::model::response::Prefetch;
 use crate::model::response::ReducedData;
@@ -616,7 +617,7 @@ pub async fn prefetch(
     auth_guard: GuardResult<GuardPresenter>,
     query_data: Option<Json<Expression>>,
     locate: Option<String>,
-    include_personal: Option<bool>,
+    include_personal: Option<OptionalBool>,
     sharer: Option<String>,
 ) -> AppResult<Json<PrefetchReturn>> {
     let auth_guard = auth_guard?;
@@ -628,7 +629,16 @@ pub async fn prefetch(
         // caller-owned grant to drill into.
         crate::router::auth::Role::Share(_) => (String::new(), None),
     };
-    let include_personal = include_personal.unwrap_or(false);
+    let include_personal = match include_personal {
+        Some(OptionalBool::Value(value)) => value,
+        Some(OptionalBool::Invalid) => {
+            return Err(AppError::new(
+                ErrorKind::InvalidInput,
+                "include_personal must be true or false".to_string(),
+            ));
+        }
+        None => false,
+    };
     // Combine album filter (if any) with the client‑supplied query.
     let mut combined_expression_option = query_data.map(rocket::serde::json::Json::into_inner);
     let resolved_share_option = auth_guard.claims.get_share();
