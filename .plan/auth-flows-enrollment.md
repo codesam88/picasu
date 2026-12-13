@@ -106,7 +106,7 @@ invite ignored not burned. 9. Knob off + invite → 200, invite burned; without
    gates from here on.
 7. CLI provisioning: delivered as `picasu-cmd` (`user list|add|mod|del|
 passwd`), built on the userdb of record and its guarded store
-   (`.plan/user-store-redb.md`); Dockerfile ships it.
+   (`.plan/user-store-redb.md`).
 8. First-create race: prove with a test whether concurrent unauthenticated
    bootstraps both land; share the bootstrap lock only if confirmed, else
    close with the negative result. Done 2026-10-16: confirmed (6/6 contenders

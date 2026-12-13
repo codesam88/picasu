@@ -43,14 +43,6 @@ cd picasu-linux
 ./picasu
 ```
 
-### Docker
-
-```bash
-git clone https://github.com/codesam88/picasu.git
-cd picasu
-docker compose up -d
-```
-
 ### Build from source
 
 ```bash
