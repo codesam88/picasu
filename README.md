@@ -83,6 +83,26 @@ The image folder is only read; the database and thumbnails are created under
 
 See [docs/config.md](docs/config.md) for the full reference.
 
+## System service (systemd)
+
+For a system install (binary in `/usr/bin`, config in `/etc/picasu`), from
+the unpacked release tarball:
+
+```bash
+sudo install -Dm 0755 picasu-linux/picasu /usr/bin/picasu
+sudo install -Dm 0644 deploy/picasu.toml /etc/picasu/config.toml
+sudo useradd --system --home-dir /var/lib/picasu --shell /usr/sbin/nologin picasu
+sudo install -d -o picasu -g picasu -m 0750 /var/lib/picasu
+sudo install -Dm 0644 deploy/picasu.service /etc/systemd/system/picasu.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now picasu
+```
+
+The unit sets `PICASU_CONFIG_HOME=/etc/picasu`, so the global `config.toml`
+is read from there, and `PICASU_DATA_HOME=/var/lib/picasu` for the database
+and thumbnails. Point `PICASU_IMAGE_HOME` (or `gallery.image_home`) at the
+photo library and add that path to the unit's `ReadWritePaths`.
+
 ## Development & Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, and the
@@ -96,8 +116,8 @@ just setup-dev    # install tooling + npm deps, enable the pre-commit hook
 ```
 
 `setup-dev` enables the `.githooks/pre-commit` hook via
-`git config core.hooksPath .githooks`; it runs format + lint + typecheck on
-staged changes before every commit, and the full test suite on `main`.
+`git config core.hooksPath .githooks`; it regenerates derived docs and runs
+format/lint plus targeted checks on the staged areas before every commit.
 
 Picasu aims to maximally leverage best practice development and validation
 infrastructure. Since everything is vibe-coded nowadays, the strategy is to

@@ -241,3 +241,6 @@ CI runs the full gate, and the audit job gates only on dependency changes. The
 `gates-check` recipe is `gates-test`/`gates-docs`, and `just test` does not
 include `fuzz-check`. The plan's `gates-check`/MSRV wording is stale; the
 pipeline goals are met.
+
+2026-12-13: the `main`-branch full-suite special case was removed; the
+precommit now runs the same targeted logic on every branch.

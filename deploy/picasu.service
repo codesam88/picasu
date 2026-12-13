@@ -1,0 +1,26 @@
+# Picasu system service. Install to /etc/systemd/system/picasu.service.
+[Unit]
+Description=Picasu — filesystem-first photo gallery
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=picasu
+Group=picasu
+Environment=PICASU_CONFIG_HOME=/etc/picasu
+Environment=PICASU_DATA_HOME=/var/lib/picasu
+Environment=PICASU_IMAGE_HOME=/mnt/nas/photos
+ExecStart=/usr/bin/picasu
+Restart=on-failure
+RestartSec=5
+# Hardening: the binary and system directories stay read-only.
+# Config, data, cache roots must be added as ReadWritePaths
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/etc/picasu /var/lib/picasu /mnt/nas/photos
+
+[Install]
+WantedBy=multi-user.target
