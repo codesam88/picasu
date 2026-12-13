@@ -6,6 +6,24 @@ is the delta from that base, not a history of the upstream project.
 
 ## [Unreleased]
 
+- Removed the Docker image and compose file: never launched, stale
+  (pre-rebrand `.dockerignore`, no workspace root), and unverifiable.
+- Debian builds for amd64/arm64 (Ubuntu 24.04, Debian 13), published with the
+  tarballs; the packages never enable the service.
+- A systemd service with a global `/etc/picasu/config.toml` and
+  `/etc/default/picasu` overrides (`PICASU_ENABLED`, `PICASU_ARGS`,
+  `PICASU_CONFIG`); `deploy/install.sh` does the same from a tarball.
+  `--config <file>` overrides the config location.
+- Revised docs: `docs/linux.md` replaced by a README quick start and
+  `docs/development.md`; the config table maps env vars to `config.toml` keys.
+- Quint: an inductive-proof baseline for the index-pipeline eventual-consistency
+  model. Features: goals/assumptions/scope/requirements catalogs, a runbook,
+  findings, pruned lane scripts, differential/audit tooling. Scope: an
+  inductive invariant implying `CompletionInvariant` at PATHS=3/4, conditional
+  on ASS-3/6/7 and SCOPE-2/6/13/17/18.
+- Pre-commit runs the same checks on every branch; the dylint crates are
+  fmt/clippy-gated; knip gates unused frontend code.
+
 ## [0.1.0] - 2026-12-11
 
 First release. Picasu rebrands urocissa and re-orients it around a
