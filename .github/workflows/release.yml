@@ -6,6 +6,7 @@ on:
       - "[0-9]*"
     branches:
       - "test"
+      - "test/*"
   workflow_dispatch:
 
 permissions:
@@ -27,8 +28,13 @@ jobs:
   # request, and a release does not get built while it is red. The
   # analysis itself is the workflow that also runs on merges into main, so
   # it has one definition.
+  # On test/* branches the PR already ran the gates; skip them so a test
+  # release only pays for the release build and the debs. The downstream
+  # jobs run when a gate succeeded or was skipped, and are skipped when it
+  # failed (so a real release is still gated).
   codeql:
     name: CodeQL
+    if: ${{ !startsWith(github.ref, 'refs/heads/test') }}
     permissions:
       actions: read
       contents: read
@@ -38,18 +44,30 @@ jobs:
   # The standard CI gates share their definition with PRs and main.
   ci:
     name: CI
+    if: ${{ !startsWith(github.ref, 'refs/heads/test') }}
     uses: $/.github/workflows/ci.yml
 
   # The release-only build, optimized-build tests and packages run once,
-  # after both gates pass.
+  # after both gates pass. On a test/* branch the gates are skipped, so
+  # `always()` is what lets these run anyway; `publish` still needs the
+  # gates, so a failed gate never reaches the release.
   release:
     name: Release tests
     needs: [codeql, ci]
+    if: ${{ always() }}
     uses: $/.github/workflows/release-tests.yml
+
+  # Needs the release build so the amd64 deb is packaged from the same
+  # artifact as the tarball.
+  deb:
+    name: Build debs
+    needs: [release]
+    if: ${{ always() }}
+    uses: $/.github/workflows/deb.yml
 
   publish:
     name: Publish
-    needs: [release]
+    needs: [codeql, ci, release, deb]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -64,6 +82,13 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: picasu-linux-package
+
+      - name: Download deb packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: debs
+          pattern: picasu-deb-*
+          merge-multiple: true
 
       # Release notes come from the curated CHANGELOG.md, not from generated
       # commit history: the project's history includes the squashed urocissa
@@ -93,9 +118,10 @@ jobs:
           ASSET_PATH: picasu-linux-${{ github.ref_name }}.tar.gz
           ASSET_PATH_FFMPEG: picasu-linux-${{ github.ref_name }}-ffmpeg.tgz
         run: |
+          # The deb glob must expand, so it is passed unquoted.
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" sha256sums.txt --clobber
+            gh release upload "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" debs/*.deb sha256sums.txt --clobber
             gh release edit "$TAG_NAME" --notes-file release-notes.md --prerelease
           else
-            gh release create "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" sha256sums.txt --title "$TAG_NAME" --notes-file release-notes.md --prerelease
+            gh release create "$TAG_NAME" "$ASSET_PATH" "$ASSET_PATH_FFMPEG" debs/*.deb sha256sums.txt --title "$TAG_NAME" --notes-file release-notes.md --prerelease
           fi

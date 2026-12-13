@@ -71,7 +71,7 @@ jobs:
 
       - name: Build Rust Backend
         working-directory: ./backend
-        run: cargo build --release --features "embed-frontend auto-open-browser"
+        run: cargo build --release --features embed-frontend
 
       # The route-set gate, run on the binary that is about to ship: every route
       # this build mounts must be in the committed spec, and an operation the
@@ -174,3 +174,11 @@ jobs:
             picasu-linux-*.tar.gz
             picasu-linux-*-ffmpeg.tgz
             sha256sums.txt
+
+      # The raw binary feeds the .deb packaging for the amd64 targets, so the
+      # deb and the tarball are built from the same artifact.
+      - name: Upload Binary Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picasu-binary-amd64
+          path: target/release/picasu

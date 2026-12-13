@@ -45,7 +45,7 @@ graph LR
 
 | Orphan                  | Orphan                       |
 | ----------------------- | ---------------------------- |
-| `backend-build`         | `commit-check`               |
+| `backend-build`         | `deb-build`                  |
 | `backend-build-release` | `distclean`                  |
 | `backend-format`        | `docs-format`                |
 | `bench::battery`        | `docs-mdbook`                |
@@ -65,6 +65,7 @@ graph LR
 | `build-release`         | `test-release`               |
 | `check-tools`           | `utils-format`               |
 | `clean`                 | `zizmor-check-online`        |
+| `commit-check`          |                              |
 
 ## Rules by group
 
@@ -132,6 +133,7 @@ graph TD
 ```mermaid
 graph TD
   commit-check
+  deb-build
   dylint-check
   dylint-lint
   env-var-check
@@ -157,12 +159,13 @@ graph TD
   openapi-regen --> openapi-check
   openapi-regen --> openapi-gen
   utils-check --> zizmor-check
-  openapi-breakcheck ~~~ commit-check & dylint-check & dylint-lint & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & scripts-lint & utils-format & utils-test & zizmor-check-online
+  openapi-breakcheck ~~~ commit-check & deb-build & dylint-check & dylint-lint & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & scripts-lint & utils-format & utils-test & zizmor-check-online
 ```
 
 | Rule (justfile)          | Description                                                          | CI Workflow                               | Trigger                   |
 | ------------------------ | -------------------------------------------------------------------- | ----------------------------------------- | ------------------------- |
 | `commit-check`           | Lint a commit message file (or HEAD when no arg)                     | ❌️                                        | -                         |
+| `deb-build`              | Build a .deb for one target (requires dpkg-deb)                      | ❌️                                        | -                         |
 | `dylint-check`           | run dylint auth lints (advisory)                                     | ci, (release)                             | PR, main, tags            |
 | `dylint-lint`            | fmt + clippy for the dylint lint crates (CI-only: pinned nightly)    | ci, (release)                             | PR, main, tags            |
 | `env-var-check`          | check PICASU_* env vars match docs/config.md                         | ci, (release)                             | PR, main, tags            |

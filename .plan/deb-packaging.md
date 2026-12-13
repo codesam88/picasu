@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 type: feature
 priority: medium
 area: devops
@@ -37,5 +37,5 @@ with dpkg-deb staging, published as GitHub release assets.
 4. `deploy/debian/{control,conffiles,postinst,prerm,postrm,build.sh}`. done
 5. `just deb-build` recipe; local `.deb` builds and stages. done
 6. CI matrix (amd64/aarch64 × ubuntu-24.04/debian-trixie) + release assets.
-   open
+   done
 7. README systemd/package section. done

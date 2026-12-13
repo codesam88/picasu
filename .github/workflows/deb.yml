@@ -1,0 +1,101 @@
+name: Build debs
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The amd64 binary comes from the release-tests build (the same artifact as
+  # the tarball); only arm64 needs its own build. Packaging is arch/distro
+  # independent, so it runs on the default runner.
+  build-arm64:
+    name: Build arm64 binary
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libssl-dev pkg-config
+
+      - name: Install Rust
+        run: |
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          . "$HOME/.cargo/env"
+          rustc --version
+
+      - name: Build
+        run: |
+          . "$HOME/.cargo/env"
+          npm ci --prefix frontend
+          npm run --prefix frontend build
+          cargo build --release --features embed-frontend --manifest-path backend/Cargo.toml
+
+      - name: Upload arm64 binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picasu-binary-arm64
+          path: target/release/picasu
+
+  package:
+    name: Package ${{ matrix.distro }} ${{ matrix.arch }}
+    needs: build-arm64
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu-24.04, debian-trixie]
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # amd64 comes from the release-tests artifact (same run); arm64 from the
+      # build-arm64 job above.
+      - name: Download ${{ matrix.arch }} binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: picasu-binary-${{ matrix.arch }}
+          path: target/release
+
+      - name: Resolve package version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            CARGO="$(grep -m1 '^version = ' backend/Cargo.toml | sed -E 's/^version = "([^"]+)"/\1/')"
+            V="${CARGO}~${GITHUB_REF_NAME//\//-}"
+          fi
+          echo "value=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Build deb
+        env:
+          PICASU_DEB_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev
+          deploy/debian/build.sh --binary target/release/picasu --version "$PICASU_DEB_VERSION" --arch "${{ matrix.arch }}" --out target/deb
+
+      - name: Upload deb
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picasu-deb-${{ matrix.distro }}-${{ matrix.arch }}
+          path: target/deb/*.deb
