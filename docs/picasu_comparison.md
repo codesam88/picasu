@@ -22,14 +22,14 @@ reflect a surveyed baseline.
 
 ## Architecture
 
-| Attribute       | Picasu                                                                                                            | Immich                                          |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Stack           | Rust (Rocket) single binary + Vue 3 SPA                                                                           | Node (NestJS) + SvelteKit + Flutter + Python ML |
-| Source of truth | Filesystem; DB is a rebuildable cache/index                                                                       | Postgres + Redis                                |
-| Deploy          | Single binary with `ffmpeg` helper. Dockerfile and compose.yaml exist; Docker deployment is not covered by tests. | Docker Compose, four containers                 |
-| Database        | redb index/cache (Rust native); separate user store file                                                          | Postgres                                        |
-| Mobile client   | Responsive web app                                                                                                | Native mobile apps (Flutter)                    |
-| License         | MIT                                                                                                               | AGPL-3.0                                        |
+| Attribute       | Picasu                                                                     | Immich                                          |
+| --------------- | -------------------------------------------------------------------------- | ----------------------------------------------- |
+| Stack           | Rust (Rocket) single binary + Vue 3 SPA                                    | Node (NestJS) + SvelteKit + Flutter + Python ML |
+| Source of truth | Filesystem; DB is a rebuildable cache/index                                | Postgres + Redis                                |
+| Deploy          | Single binary with `ffmpeg` helper; release tarballs or build from source. | Docker Compose, four containers                 |
+| Database        | redb index/cache (Rust native); separate user store file                   | Postgres                                        |
+| Mobile client   | Responsive web app                                                         | Native mobile apps (Flutter)                    |
+| License         | MIT                                                                        | AGPL-3.0                                        |
 
 ## Feature comparison
 

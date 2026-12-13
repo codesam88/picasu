@@ -1,9 +1,15 @@
 ---
-status: backlog
+status: blocked
 type: chore
 priority: low
 area: devops
 ---
+
+Dropped 2026-12-13: the Docker build/compose was never launched and had gone
+stale (pre-rebrand `.dockerignore`, missing workspace root, wrong npm script,
+unpublished image). `Dockerfile`, `compose.yaml`, `.dockerignore`, and
+`.github/workflows/docker-build.yml` were removed. Revisit only with a CI
+`docker build` check so the build is verified.
 
 Docker deployment items:
 
