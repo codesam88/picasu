@@ -255,7 +255,7 @@ scripts-lint: (install "shellcheck")
     #!/usr/bin/env bash
     set -euo pipefail
     export PATH="$HOME/.local/bin:$PATH"
-    find utils/ scripts/ .githooks/ -type f \
+    find utils/ scripts/ .githooks/ deploy/ -type f \
         \( -name '*.sh' -o -name 'pre-commit' -o -name 'commit-msg' \) -print0 \
         | xargs -0 -n 1 shellcheck
 
@@ -403,6 +403,11 @@ build: frontend-build backend-build
 # Release build with embedded assets
 [group('global')]
 build-release: frontend-build backend-build-release
+
+# Build a .deb for one target (requires dpkg-deb)
+[group('utils')]
+deb-build binary version arch="amd64":
+    deploy/debian/build.sh --binary "{{binary}}" --version "{{version}}" --arch "{{arch}}" --out {{justfile_directory()}}/target/deb
 
 # build + test release (webroot embedded)
 [group('global')]

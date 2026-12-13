@@ -252,6 +252,17 @@ The following env vars override the config file on every launch:
 | `PICASU_OBSERVER_STATS`                | env-only opt-in (exact `1` enables per-scan drain table + wrap lines; breach warnings unaffected) |
 | `PICASU_CASCADE_CAPACITY`              | env-only repro aid (positive integer overrides cascade channel bound; unset keeps 1024)           |
 
+### Service overrides (`/etc/default/picasu`)
+
+The systemd unit reads `/etc/default/picasu`. These are service-level switches
+consumed by the unit, not backend env vars:
+
+| Variable         | Meaning                                      | Default                   |
+| ---------------- | -------------------------------------------- | ------------------------- |
+| `PICASU_ENABLED` | `true` to serve; `false` makes the unit exit | `false`                   |
+| `PICASU_ARGS`    | extra command-line args passed to the binary | (empty)                   |
+| `PICASU_CONFIG`  | global config file passed via `--config`     | `/etc/picasu/config.toml` |
+
 ## Runtime changes via the API
 
 `PUT /put/admin/config` accepts only runtime-safe knobs. Host-only knobs are

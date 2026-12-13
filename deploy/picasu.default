@@ -1,0 +1,11 @@
+# Picasu service overrides, read by the unit via EnvironmentFile.
+# Install to /etc/default/picasu.
+
+# Set to true to serve; false (the default) makes the unit exit immediately.
+PICASU_ENABLED=false
+
+# Extra command-line arguments passed to the binary.
+PICASU_ARGS=
+
+# Global config file.
+PICASU_CONFIG=/etc/picasu/config.toml
