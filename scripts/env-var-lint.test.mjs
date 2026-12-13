@@ -104,6 +104,15 @@ test('commented-out lookups do not count as reads', (t) => {
   assert.match(r.out, /PICASU_A/)
 })
 
+test('service override tokens are ignored in README and config tables', (t) => {
+  const r = withFixture(t, {
+    rs: 'fn f() {}\n',
+    config: tableHeader + '| `PICASU_ENABLED` | service switch |\n',
+    readme: '| `PICASU_ENABLED` | service switch |\n',
+  })
+  assert.equal(r.code, 0, r.out)
+})
+
 test('README alone does not satisfy documentation', (t) => {
   const r = withFixture(t, {
     rs: 'fn f() { let _ = std::env::var("PICASU_A").ok(); }\n',

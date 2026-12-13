@@ -85,23 +85,37 @@ See [docs/config.md](docs/config.md) for the full reference.
 
 ## System service (systemd)
 
-For a system install (binary in `/usr/bin`, config in `/etc/picasu`), from
-the unpacked release tarball:
+`.deb` packages for amd64/arm64 (Ubuntu 24.04, Debian 13) are published with
+each release. They install `/usr/bin/picasu`, the global config
+`/etc/picasu/config.toml`, the override file `/etc/default/picasu`, and the
+systemd unit — but do not enable or start the service.
+
+To enable and run it:
 
 ```bash
-sudo install -Dm 0755 picasu-linux/picasu /usr/bin/picasu
-sudo install -Dm 0644 deploy/picasu.toml /etc/picasu/config.toml
-sudo useradd --system --home-dir /var/lib/picasu --shell /usr/sbin/nologin picasu
-sudo install -d -o picasu -g picasu -m 0750 /var/lib/picasu
-sudo install -Dm 0644 deploy/picasu.service /etc/systemd/system/picasu.service
-sudo systemctl daemon-reload
+sudo sed -i 's/^PICASU_ENABLED=.*/PICASU_ENABLED=true/' /etc/default/picasu
 sudo systemctl enable --now picasu
 ```
 
-The unit sets `PICASU_CONFIG_HOME=/etc/picasu`, so the global `config.toml`
-is read from there, and `PICASU_DATA_HOME=/var/lib/picasu` for the database
-and thumbnails. Point `PICASU_IMAGE_HOME` (or `gallery.image_home`) at the
-photo library and add that path to the unit's `ReadWritePaths`.
+`/etc/default/picasu` carries the overrides the unit reads:
+
+| Var             | Meaning                                              | Default                    |
+| --------------- | ---------------------------------------------------- | -------------------------- |
+| `PICASU_ENABLED` | `true` to serve; `false` exits immediately          | `false`                    |
+| `PICASU_ARGS`    | extra command-line args passed to the binary        | (empty)                    |
+| `PICASU_CONFIG`  | global config file                                  | `/etc/picasu/config.toml`  |
+
+Without a package, the same layout installs from the unpacked release
+tarball:
+
+```bash
+sudo deploy/install.sh --binary picasu-linux/picasu
+```
+
+`deploy/install.sh` puts the binary in `/usr/bin`, the config and override
+file in `/etc`, and the unit in `/usr/lib/systemd/system`, and creates the
+`picasu` user and `/var/lib/picasu`. Point `gallery.image_home` at the photo
+library and add that path to the unit's `ReadWritePaths`.
 
 ## Development & Contributing
 

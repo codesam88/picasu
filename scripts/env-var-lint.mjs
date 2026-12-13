@@ -33,6 +33,15 @@
 // PICASU_STORE_TEST_CHILD / _PATH / _READY (cross-process user-store tests),
 // PICASU_TEST_INDEX_TIMEOUT_MS (test-only index-wait timeout).
 //
+// Service-level switches read by the systemd unit from /etc/default/picasu,
+// not by the backend. They are documented in config.md and the README but
+// must not be treated as backend env reads.
+const SERVICE_TOKENS = new Set([
+  'PICASU_ENABLED',
+  'PICASU_ARGS',
+  'PICASU_CONFIG',
+])
+
 // Failures (exit 1): read not documented, documented with no read, README
 // token missing from the config.md table, unverifiable dynamic lookup.
 //
@@ -215,7 +224,7 @@ function tokensOf(path, { tableRowsOnly }) {
   for (const line of text.split('\n')) {
     if (tableRowsOnly && !line.trim().startsWith('|')) continue
     for (const m of line.matchAll(TOKEN_RE)) {
-      if (m[0] === PREFIX_TOKEN) continue
+      if (m[0] === PREFIX_TOKEN || SERVICE_TOKENS.has(m[0])) continue
       tokens.add(m[0])
     }
   }

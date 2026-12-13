@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        if ! getent group picasu >/dev/null; then
+            addgroup --system picasu
+        fi
+        if ! getent passwd picasu >/dev/null; then
+            adduser --system --ingroup picasu --home /var/lib/picasu \
+                --shell /usr/sbin/nologin picasu
+        fi
+        install -d -o picasu -g picasu -m 0750 /var/lib/picasu
+        # The unit is installed but not enabled (disabled by default).
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload || true
+        fi
+        ;;
+esac
+
+exit 0

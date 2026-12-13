@@ -1,0 +1,12 @@
+Package: picasu
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Picasu Contributors <picasu@users.noreply.github.com>
+Depends: ffmpeg
+Section: net
+Priority: optional
+Homepage: https://github.com/codesam88/picasu
+Description: Filesystem-first self-hosted photo gallery
+ Picasu treats your filesystem as the source of truth and serves a web
+ gallery from it. The server is a single binary with an embedded frontend;
+ ffmpeg provides video thumbnails and metadata.

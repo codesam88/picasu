@@ -7,8 +7,17 @@ use std::sync::OnceLock;
 
 pub static DATA_PATH: OnceLock<PathBuf> = OnceLock::new();
 pub static CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
+/// Explicit `--config <file>` override. Set once at startup, before the first
+/// config access; later calls are ignored.
+pub static CONFIG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 const CONFIG_FILE_NAME: &str = "config.toml";
+
+/// Override the config file path (`--config <file>`). Must run before the
+/// first call to [`get_config_path`]; a later call is ignored.
+pub fn set_config_file(path: PathBuf) {
+    let _ = CONFIG_FILE.set(path);
+}
 
 /// Where a root directory comes from, before it is created.
 enum RootSource {
@@ -107,9 +116,12 @@ pub fn resolve_root(
 }
 
 /// Returns the path to `config.toml`. See [`get_config_dir`] for how the
-/// containing directory is resolved.
+/// containing directory is resolved; a `--config` override wins over it.
 pub fn get_config_path() -> PathBuf {
-    get_config_dir().join(CONFIG_FILE_NAME)
+    CONFIG_FILE
+        .get()
+        .cloned()
+        .unwrap_or_else(|| get_config_dir().join(CONFIG_FILE_NAME))
 }
 
 /// Directory holding `config.toml`. Override with `PICASU_CONFIG_HOME`;
@@ -124,9 +136,12 @@ pub fn get_config_dir() -> &'static PathBuf {
 
 /// Path of `config.toml`, resolved like [`get_config_path`] but without
 /// creating directories: the offline CLI reads the file and must leave no
-/// trace behind.
+/// trace behind. A `--config` override wins.
 pub fn config_path_readonly() -> PathBuf {
-    resolve_root_path("PICASU_CONFIG_HOME", |p| p.config_dir().to_path_buf()).join(CONFIG_FILE_NAME)
+    CONFIG_FILE.get().cloned().unwrap_or_else(|| {
+        resolve_root_path("PICASU_CONFIG_HOME", |p| p.config_dir().to_path_buf())
+            .join(CONFIG_FILE_NAME)
+    })
 }
 
 /// Directory holding `db/` and the `object/` derivative cache (`thumb/`,

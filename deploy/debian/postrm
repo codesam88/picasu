@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    purge)
+        # Leave the picasu user and /var/lib/picasu in place: the data is the
+        # admin's index/thumbnails, not disposable package state.
+        ;;
+esac
+
+exit 0

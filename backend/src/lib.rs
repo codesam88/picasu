@@ -31,6 +31,12 @@ pub use model::config::{configured_data_home, configured_trivial_passwords};
 pub use router::builder::build_rocket_with_config;
 pub use storage::files::DATA_PATH;
 
+/// Override the config file path for this process (`--config <file>`). Must be
+/// called before [`run`], which initializes the config.
+pub fn set_config_file(path: std::path::PathBuf) {
+    storage::files::set_config_file(path);
+}
+
 use crate::init::initialize;
 use crate::init::initialize_logger;
 use crate::process::dir_album::init_dir_album_cache;

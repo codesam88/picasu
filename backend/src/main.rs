@@ -50,6 +50,10 @@ struct Cli {
     /// Equivalent to `PICASU_OBSERVER_STATS=1`.
     #[arg(long)]
     observer_stats: bool,
+
+    /// Path to the config file. Overrides `PICASU_CONFIG_HOME/config.toml`.
+    #[arg(long, value_name = "PATH")]
+    config: Option<PathBuf>,
 }
 
 fn main() {
@@ -65,6 +69,10 @@ fn main() {
     if cli.dump_openapi {
         print!("{}", picasu::openapi_public::public_json());
         return;
+    }
+
+    if let Some(config) = cli.config {
+        picasu::set_config_file(config);
     }
 
     let overrides = picasu::CliOverrides {
@@ -93,6 +101,7 @@ mod tests {
         assert!(!cli.bootstrap_admin);
         assert!(!cli.observer_stats);
         assert!(cli.check_openapi.is_none());
+        assert!(cli.config.is_none());
     }
 
     #[test]
@@ -109,6 +118,12 @@ mod tests {
         assert!(cli.bootstrap_admin);
         assert!(!cli.dump_openapi);
         assert!(!cli.trivial_passwords);
+    }
+
+    #[test]
+    fn config_flag_parses() {
+        let cli = parse(&["--config", "/etc/picasu/config.toml"]);
+        assert_eq!(cli.config, Some(PathBuf::from("/etc/picasu/config.toml")));
     }
 
     #[test]
@@ -129,6 +144,7 @@ mod tests {
             "--trivial-passwords",
             "--bootstrap-admin",
             "--observer-stats",
+            "--config",
         ] {
             assert!(text.contains(flag), "help lists {flag}");
         }

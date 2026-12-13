@@ -60,6 +60,12 @@ Optional shared compile cache: `just setup-dev` writes a gitignored
 `sccache --show-stats` and stop it with `sccache --stop-server` after a
 toolchain bump.
 
+## Packaging
+
+`just deb-build <binary> <version> <arch>` builds a `.deb` with `dpkg-deb` via
+`deploy/debian/build.sh`, which stages the payload with `deploy/install.sh`.
+The release matrix builds amd64/arm64 packages for Ubuntu 24.04 and Debian 13.
+
 ## Updating a source checkout
 
 ```bash

@@ -1,4 +1,4 @@
-# Picasu system service. Install to /etc/systemd/system/picasu.service.
+# Picasu system service. Install to /usr/lib/systemd/system/picasu.service.
 [Unit]
 Description=Picasu — filesystem-first photo gallery
 After=network-online.target
@@ -8,19 +8,20 @@ Wants=network-online.target
 Type=simple
 User=picasu
 Group=picasu
-Environment=PICASU_CONFIG_HOME=/etc/picasu
-Environment=PICASU_DATA_HOME=/var/lib/picasu
-Environment=PICASU_IMAGE_HOME=/mnt/nas/photos
-ExecStart=/usr/bin/picasu
+EnvironmentFile=-/etc/default/picasu
+# /etc/default/picasu: PICASU_ENABLED, PICASU_ARGS, PICASU_CONFIG.
+# PICASU_ENABLED=false (the default) exits immediately without serving.
+ExecStart=/bin/sh -c '[ "$${PICASU_ENABLED}" = true ] || exit 0; exec /usr/bin/picasu --config "$${PICASU_CONFIG}" $${PICASU_ARGS}'
 Restart=on-failure
 RestartSec=5
-# Hardening: the binary and system directories stay read-only.
-# Config, data, cache roots must be added as ReadWritePaths
+# Hardening: system directories stay read-only; the config, data, image
+# library, and personal-users roots are writable. Keep ReadWritePaths in
+# sync with gallery.image_home and gallery.users_home.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/etc/picasu /var/lib/picasu /mnt/nas/photos
+ReadWritePaths=/etc/picasu /var/lib/picasu /mnt/nas/photos/public /mnt/nas/photos/users
 
 [Install]
 WantedBy=multi-user.target
