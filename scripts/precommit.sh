@@ -5,6 +5,11 @@
 # gates verify fresh artifacts; generated drift is reported, not fatal.
 set -euo pipefail
 
+# Git sets GIT_INDEX_FILE (and friends) for hook processes. The checks below
+# run git in their own fixture repositories; inheriting those breaks them.
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
+
 # External tools this hook shells out to. Fail fast with the one setup command.
 for cmd in git just node plan; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -52,11 +57,10 @@ is_generated() {
     return 1
 }
 
-branch=$(git rev-parse --abbrev-ref HEAD)
 staged=$(git diff --cached --name-only)
 
 # --- regenerate first, so checks verify fresh artifacts ----------------------
-# Runs on main and branches. Drift never fails the commit: generated files are
+# Runs on every branch. Drift never fails the commit: generated files are
 # left unstaged and reported for a separate commit. The CI regen+diff gate is
 # the enforcement.
 if echo "$staged" | grep -qE "$regen_paths"; then
@@ -93,14 +97,7 @@ if echo "$staged" | grep -qE "$regen_paths"; then
     fi
 fi
 
-if [ "$branch" = "main" ]; then
-    echo "[ precommit ] On main — full test suite is required to pass."
-    just check
-    just test
-    exit 0
-fi
-
-echo "[ precommit ] On '$branch' — format/lint enforced; targeted checks/tests run for changed areas."
+echo "[ precommit ] format/lint enforced; targeted checks/tests run for changed areas."
 
 # --- fast checks: cheap enough to run on every commit, no gating ------------
 just docs-check

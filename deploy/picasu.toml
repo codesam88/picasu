@@ -1,0 +1,16 @@
+# Picasu system configuration. Install to /etc/picasu/config.toml; the
+# systemd unit sets PICASU_CONFIG_HOME=/etc/picasu so this file is read.
+
+[server]
+address = "0.0.0.0"
+port = 5673
+max_upload_size = "100MiB"
+
+[gallery]
+data_home = "/var/lib/picasu"
+image_home = "/var/lib/picasu/images"
+upload_folder = "uploads"
+read_only_mode = false
+
+[secrets]
+# password, auth_key only present if configured
