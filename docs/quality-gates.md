@@ -160,28 +160,28 @@ graph TD
   openapi-breakcheck ~~~ commit-check & dylint-check & dylint-lint & env-var-check & fuzz-check & fuzz-matrix & gates-test & openapi-routes-release & scripts-lint & utils-format & utils-test & zizmor-check-online
 ```
 
-| Rule (justfile)          | Description                                                                       | CI Workflow                               | Trigger                   |
-| ------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------- |
-| `commit-check`           | Lint a commit message file (or HEAD when no arg)                                  | ❌️                                        | -                         |
-| `dylint-check`           | run dylint auth lints (advisory)                                                  | ci, (release)                             | PR, main, tags            |
-| `dylint-lint`            | fmt + clippy for the dylint lint crates (CI-only: pinned nightly)                 | ci, (release)                             | PR, main, tags            |
-| `env-var-check`          | check PICASU_* env vars match docs/config.md                                      | ci, (release)                             | PR, main, tags            |
-| `fuzz-check`             | Deprecated: CI invokes this name; use `just fuzz check`.                          | ci, fuzz-advisory, (release)              | PR, main, tags, scheduled |
-| `fuzz-matrix`            | Deprecated: CI invokes this name; use `just fuzz matrix`.                         | ci, (release)                             | PR, main, tags            |
-| `gates-test`             | ensure all test/check rules are called from CI and global rules                   | ci, docs-check, (release)                 | PR, main, tags            |
-| `openapi-breakcheck`     | Fail on breaking OpenAPI changes                                                  | (openapi-check)                           | PR, main, tags            |
-| `openapi-check`          | Run all OpenAPI checks.                                                           | release-tests, (openapi-regen), (release) | PR, main, tags            |
-| `openapi-gen`            | Generate openapi.json from utopia annotations                                     | (openapi-regen)                           | PR, main, tags            |
-| `openapi-lint`           | Lint the OpenAPI document (errors fail)                                           | (openapi-check)                           | PR, main, tags            |
-| `openapi-regen`          | Regenerate OpenAPI spec, docs, and run checks                                     | ci, (release)                             | PR, main, tags            |
-| `openapi-routes-release` | Run the already-built release binary's route-set gate against the committed spec. | release-tests, (release)                  | tags                      |
-| `openapi-sanity`         | check OpenAPI annotation conventions                                              | (openapi-check)                           | PR, main, tags            |
-| `scripts-lint`           | Lint shell scripts with shellcheck (utils/, scripts/, .githooks/)                 | ci, (release)                             | PR, main, tags            |
-| `utils-check`            | utils fmt + clippy (all targets)                                                  | ci, (release)                             | PR, main, tags            |
-| `utils-format`           | cargo fmt on utils/ crates                                                        | ❌️                                        | -                         |
-| `utils-test`             | cargo test utils/ + Schemathesis derivations                                      | ci, (release)                             | PR, main, tags            |
-| `zizmor-check`           | audit workflows/deps offline (no GH_TOKEN)                                        | zizmor, (utils-check)                     | PR, main, tags            |
-| `zizmor-check-online`    | e.g. --format=sarif                                                               | ❌️                                        | -                         |
+| Rule (justfile)          | Description                                                          | CI Workflow                               | Trigger                   |
+| ------------------------ | -------------------------------------------------------------------- | ----------------------------------------- | ------------------------- |
+| `commit-check`           | Lint a commit message file (or HEAD when no arg)                     | ❌️                                        | -                         |
+| `dylint-check`           | run dylint auth lints (advisory)                                     | ci, (release)                             | PR, main, tags            |
+| `dylint-lint`            | fmt + clippy for the dylint lint crates (CI-only: pinned nightly)    | ci, (release)                             | PR, main, tags            |
+| `env-var-check`          | check PICASU_* env vars match docs/config.md                         | ci, (release)                             | PR, main, tags            |
+| `fuzz-check`             | Deprecated: CI invokes this name; use `just fuzz check`.             | ci, fuzz-advisory, (release)              | PR, main, tags, scheduled |
+| `fuzz-matrix`            | Deprecated: CI invokes this name; use `just fuzz matrix`.            | ci, (release)                             | PR, main, tags            |
+| `gates-test`             | ensure all test/check rules are called from CI and global rules      | ci, docs-check, (release)                 | PR, main, tags            |
+| `openapi-breakcheck`     | Fail on breaking OpenAPI changes                                     | (openapi-check)                           | PR, main, tags            |
+| `openapi-check`          | Run all OpenAPI checks.                                              | release-tests, (openapi-regen), (release) | PR, main, tags            |
+| `openapi-gen`            | Generate openapi.json from utopia annotations                        | (openapi-regen)                           | PR, main, tags            |
+| `openapi-lint`           | Lint the OpenAPI document (errors fail)                              | (openapi-check)                           | PR, main, tags            |
+| `openapi-regen`          | Regenerate OpenAPI spec, docs, and run checks                        | ci, (release)                             | PR, main, tags            |
+| `openapi-routes-release` | Compare mounted Rocket routes with documented OpenAPI spec (release) | release-tests, (release)                  | tags                      |
+| `openapi-sanity`         | check OpenAPI annotation conventions                                 | (openapi-check)                           | PR, main, tags            |
+| `scripts-lint`           | Lint shell scripts with shellcheck (utils/, scripts/, .githooks/)    | ci, (release)                             | PR, main, tags            |
+| `utils-check`            | utils fmt + clippy (all targets)                                     | ci, (release)                             | PR, main, tags            |
+| `utils-format`           | cargo fmt on utils/ crates                                           | ❌️                                        | -                         |
+| `utils-test`             | cargo test utils/ + Schemathesis derivations                         | ci, (release)                             | PR, main, tags            |
+| `zizmor-check`           | audit workflows/deps offline (no GH_TOKEN)                           | zizmor, (utils-check)                     | PR, main, tags            |
+| `zizmor-check-online`    | e.g. --format=sarif                                                  | ❌️                                        | -                         |
 
 Note: `dylint-check` - needs nightly-2026-08-01 toolchain+rDylint; CI-only by
 decision 2026-11-05
@@ -204,15 +204,15 @@ graph TD
   docs-regen ~~~ docs-check & docs-format & docs-openapi & docs-serve & gates-docs
 ```
 
-| Rule (justfile) | Description                                                                           | CI Workflow               | Trigger        |
-| --------------- | ------------------------------------------------------------------------------------- | ------------------------- | -------------- |
-| `docs-check`    | check plans and docs (plan lint; plan format)                                         | ci, docs-check, (release) | PR, main, tags |
-| `docs-format`   | format plans and docs (plan format)                                                   | ❌️                        | -              |
-| `docs-mdbook`   | Build mdBook site at target/docs/                                                     | ❌️                        | -              |
-| `docs-openapi`  | Generate OpenAPI reference doc from the committed spec (regenerated by openapi-regen) | ❌️                        | -              |
-| `docs-regen`    | Regenerate ALL autogenerated docs (entry point)                                       | ci, (release)             | PR, main, tags |
-| `docs-serve`    | Serve mdbook documentation                                                            | ❌️                        | -              |
-| `gates-docs`    | Regenerate the gates doc                                                              | ❌️                        | -              |
+| Rule (justfile) | Description                                            | CI Workflow               | Trigger        |
+| --------------- | ------------------------------------------------------ | ------------------------- | -------------- |
+| `docs-check`    | check plans and docs (plan lint; plan format)          | ci, docs-check, (release) | PR, main, tags |
+| `docs-format`   | format plans and docs (plan format)                    | ❌️                        | -              |
+| `docs-mdbook`   | Build mdBook site at target/docs/                      | ❌️                        | -              |
+| `docs-openapi`  | Generate OpenAPI reference doc from the committed spec | ❌️                        | -              |
+| `docs-regen`    | Regenerate ALL autogenerated docs (entry point)        | ci, (release)             | PR, main, tags |
+| `docs-serve`    | Serve mdbook documentation                             | ❌️                        | -              |
+| `gates-docs`    | Regenerate the gates doc                               | ❌️                        | -              |
 
 ### Deps
 

@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 type: meta
 priority: medium
 area: full-stack
@@ -26,7 +26,7 @@ Each item is independently committable; the numbering is the working order.
    `gh release create` lacks `--prerelease`. done
 5. **Sweep/intake generation race** (`.plan/sweep-intake-generation-race.md`)
    — a deleted row can survive a rescan when intake completes concurrently;
-   fix the sweep guard. open
+   fix the sweep guard. pass
 6. **AUTH3 forward-denial arm** (`.plan/dylint-tighten-forward-resolution.md`)
    — the resolution arm fires on any `request::…::Outcome`-shaped enum, not
    just `Forward`. done
