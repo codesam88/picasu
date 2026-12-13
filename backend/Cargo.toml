@@ -52,7 +52,7 @@ jsonwebtoken = { version = "11.0.0", default-features = false, features = ["aws_
 kamadak-exif = "0.6.1"
 log = { version = "0.4.29", features = ["kv"] }
 mini_executor = "2.0.3"
-notify = "8.2.0"
+notify = "9.0.0"
 path-clean = "1.0.1"
 rand = "0.10.1"
 rayon = "1.12.0"
