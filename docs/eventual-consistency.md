@@ -299,14 +299,20 @@ Provisional: the safety argument is weaker than the implementation guarantee.
 ### SCOPE-9: Sweep re-check micro-stage
 
 Bound: SweepRecheck re-checks the accumulated batch (all queued per-root
-submissions), dropping candidates whose generation moved, whose path is now
-leased, or whose file reappeared; survivors stay in sweepBatch. The re-check
+submissions), dropping candidates whose generation moved to a different
+current submit, whose path is now leased, or whose file reappeared; survivors
+stay in sweepBatch. A generation release (Some -> None) is completion, not
+supersession, so a completed submit does not drop its candidate. The re-check
 is per candidate and independent of the enumerating root.
 
-Why safe: Matches sweep_stale_asset_paths inline re-checks (generation,
-is_busy, path.exists) performed in the sweep actor before submit;
-sweep_remove_batch checks only path.exists skip + asset-id/record resolution
-(no generation/lease re-check).
+Why safe: Matches sweep_stale_asset_paths inline re-checks
+(generation_superseded, is_busy, path.exists) performed in the sweep actor
+before submit; sweep_remove_batch checks only path.exists skip +
+asset-id/record resolution (no generation/lease re-check). The model's
+generations is the last submitted generation and never releases, so it drops a
+candidate on any submit after enumeration, while the code drops only when a
+different generation is still current; the model is conservative, which the
+settled-state properties admit.
 
 Lifting: Per-chunk cancel/shutdown and interleaving between re-check and
 sweep_remove_batch apply (absorbed window).
@@ -443,6 +449,34 @@ extra work that the backstop re-derives, never a fresh item reading older.
 Lifting: Canonical-bounds re-runs lift GEN_LIMIT with the instance; if the
 backend ever bounds generations (u64 exhaustion is not a practical concern),
 this scope must be revisited.
+
+### SCOPE-19: Parallel handler execution
+
+Bound: Three levels of parallelism are in scope. (1) FS and API events can
+overlap; the observed sequence of events is taken as intended, and external
+overlaps that lose intermediate data are the user's responsibility (upload
+only into the upload folder, avoid concurrent unsafe modifications). (2) Given
+a set of events, some handlers run as async background tasks, notably the
+image index; they execute out of sync and may overlap other events and their
+handlers, so every operation must be safe under that overlap. (3) Each
+operation may be interrupted by a crash, so operations are arranged so a
+consistent state is restorable from any set of interrupted in-flight
+operations.
+
+Why safe: The model's guards are per-item and non-positional (SCOPE-3):
+generations and path leases, never lane order. The implementation keeps the
+handlers order-independent: a removal re-checks the filesystem before pruning,
+and the sweep treats a generation release as completion rather than
+supersession. One window remains: the watcher-remove lane checks path.exists
+in the handler but the flush apply does not, so a re-create between the two
+can still prune (narrow; the re-create's own index re-heals it).
+
+Lifting: Model the debounce delay explicitly (arm vs fire) and the mint-time
+ordering of generations; close the handle-to-flush exists window;
+fairness-aware liveness. The sweep release rule is pinned by the path_epoch
+unit test, not an end-to-end gate.
+
+Provisional: the safety argument is weaker than the implementation guarantee.
 
 ## Requirements
 
@@ -1077,8 +1111,9 @@ Effects (settled state assuming quiescence after the event):
 Faults:
 
 - event missed (covered): ghost row until sweep marks sweepPending
-- delete+recreate race (covered): generation order decides; stale remove
-  superseded (modeled)
+- delete+recreate race (covered): generation order decides and the handler
+  re-checks path.exists; a stale remove is a no-op, with a narrow
+  handle-to-flush window the flush apply does not re-check (modeled)
 
 Notes: Watcher-observed deletion prunes the row directly via the remove lane
 (record kept only if other paths remain, else the row is removed); ghosts and

@@ -230,6 +230,12 @@ pub(crate) enum RemovalAction {
 pub(crate) fn handle_removed_file(removed: &Path) -> Option<RemovalAction> {
     use crate::process::path::prune_asset_path;
 
+    // A removal processed after the file came back is stale. The filesystem is
+    // authoritative (ASS-3), so leave the live file and its row alone.
+    if removed.exists() {
+        return None;
+    }
+
     // Scan in-memory tree to find the record that owns this path.
     let matching: Option<AbstractData> = {
         // Short watcher-side scan on the blocking pool; no Rayon work is
@@ -957,6 +963,49 @@ mod tests {
                 .unwrap_or_default()
                 .iter()
                 .any(|(_, aid)| *aid == id)
+        );
+
+        clear_asset_tables();
+    }
+
+    #[test]
+    #[allow(clippy::items_after_statements)]
+    fn handle_removed_file_keeps_a_path_that_is_back() {
+        let _guard = crate::tests::bootstrap::lock();
+        let _ = &*crate::tests::bootstrap::TEST_ENV;
+        let _client = crate::tests::bootstrap::setup_image_home();
+        clear_asset_tables();
+
+        use crate::model::asset::{AssetKind, AssetRecord};
+        use crate::storage::asset_store;
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let path = image_home.join("restored.jpg");
+        std::fs::write(&path, b"jpg").expect("write media file");
+
+        let record = AssetRecord::new_media(
+            AssetKind::Image,
+            crate::storage::asset_path::AssetLocation::from_absolute(&path).expect("location"),
+            None,
+            10,
+            "jpg".into(),
+            0,
+        );
+        let id = record.asset_id;
+        asset_store::insert_asset(&record).expect("insert test asset");
+        crate::storage::tree_view::mark_tree_dirty();
+
+        // A removal processed after the file came back must be a no-op.
+        assert!(
+            handle_removed_file(&path).is_none(),
+            "a removal racing a re-create must not prune the live row"
+        );
+        assert!(path.exists(), "a stale removal must not delete a live file");
+        assert!(
+            asset_store::get_asset_id_by_path(&path.to_string_lossy())
+                .ok()
+                .flatten()
+                .is_some_and(|found| found == id),
+            "the live row must survive a stale removal"
         );
 
         clear_asset_tables();
