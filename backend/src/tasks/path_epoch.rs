@@ -121,6 +121,16 @@ pub(crate) fn superseded(baseline: Option<u64>, busy: bool, current: Option<u64>
     busy || current != baseline
 }
 
+/// Whether `path`'s generation moved to a different current submit, relative
+/// to the generation `observed` at sweep enumeration.
+///
+/// A release (`Some -> None`) is completion, not supersession: the observed
+/// submit has finished, so the sweep may prune. Only a live, different
+/// generation means a newer submit owns the path.
+pub(crate) fn generation_superseded(path: &Path, observed: Option<u64>) -> bool {
+    current_generation(path).is_some_and(|current| Some(current) != observed)
+}
+
 /// Whether `path` has a live mutation. A subtree lease on any ancestor
 /// counts.
 pub(crate) fn is_busy(path: &Path) -> bool {
@@ -204,6 +214,29 @@ mod tests {
         // Busy aborts regardless of generation.
         assert!(super::superseded(None, true, None));
         assert!(super::superseded(Some(5), true, Some(6)));
+    }
+
+    #[test]
+    fn generation_superseded_truth_table() {
+        let path = PathBuf::from("/photos/superseded.jpg");
+        // Idle on both sides.
+        assert!(!super::generation_superseded(&path, None));
+        // The observed submit is still in flight.
+        let observed = next_generation(&path);
+        assert!(!super::generation_superseded(&path, Some(observed)));
+        // A newer submit owns the path.
+        let newer = next_generation(&path);
+        assert!(super::generation_superseded(&path, Some(observed)));
+        // The newer submit completed and released: the path is idle again, so
+        // the observed generation is not superseded.
+        release_generation(&path, newer);
+        assert!(!super::generation_superseded(&path, Some(observed)));
+        assert!(!super::generation_superseded(&path, None));
+        // A submit arrived after enumeration from idle.
+        let late = next_generation(&path);
+        assert!(super::generation_superseded(&path, None));
+        release_generation(&path, late);
+        assert!(!super::generation_superseded(&path, None));
     }
 
     #[test]

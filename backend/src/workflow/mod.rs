@@ -220,24 +220,21 @@ async fn process_file_inner(path: PathBuf) -> Result<()> {
     }
 
     let outcome = stage_index(abstract_data).await?;
-    if let Err(err) = &outcome.result
-        && crate::error::is_not_found(err)
-        && !path.exists()
-    {
-        // No flush: a row for a file that is already gone would surface as a
-        // grey placeholder until the next sweep.
-        debug!(
-            "index skipped for {}: source file no longer exists",
-            path.display()
-        );
-        return Ok(());
-    }
     let data = outcome.data;
 
     #[cfg(test)]
     crate::workflow::scan_gate::pause().await;
 
-    if aborted() {
+    if aborted() || !path.exists() {
+        // No flush: a concurrent mutation bumped the generation, or the source
+        // vanished before the flush. A raw external delete carries no
+        // generation bump, so the try-and-abort alone cannot catch it; a row
+        // for a gone file would surface as a grey placeholder until the next
+        // sweep, which owns removal.
+        debug!(
+            "index skipped for {}: source is stale or no longer exists",
+            path.display()
+        );
         return Ok(());
     }
 

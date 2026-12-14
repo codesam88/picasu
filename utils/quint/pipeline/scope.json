@@ -70,8 +70,8 @@
   {
    "id": "SCOPE-9",
    "title": "Sweep re-check micro-stage",
-   "bound": "SweepRecheck re-checks the accumulated batch (all queued per-root submissions), dropping candidates whose generation moved, whose path is now leased, or whose file reappeared; survivors stay in sweepBatch. The re-check is per candidate and independent of the enumerating root.",
-   "why_safe": "Matches sweep_stale_asset_paths inline re-checks (generation, is_busy, path.exists) performed in the sweep actor before submit; sweep_remove_batch checks only path.exists skip + asset-id/record resolution (no generation/lease re-check).",
+   "bound": "SweepRecheck re-checks the accumulated batch (all queued per-root submissions), dropping candidates whose generation moved to a different current submit, whose path is now leased, or whose file reappeared; survivors stay in sweepBatch. A generation release (Some -> None) is completion, not supersession, so a completed submit does not drop its candidate. The re-check is per candidate and independent of the enumerating root.",
+   "why_safe": "Matches sweep_stale_asset_paths inline re-checks (generation_superseded, is_busy, path.exists) performed in the sweep actor before submit; sweep_remove_batch checks only path.exists skip + asset-id/record resolution (no generation/lease re-check). The model's generations is the last submitted generation and never releases, so it drops a candidate on any submit after enumeration, while the code drops only when a different generation is still current; the model is conservative, which the settled-state properties admit.",
    "lifting": "Per-chunk cancel/shutdown and interleaving between re-check and sweep_remove_batch apply (absorbed window).",
    "provisional": true
   },
@@ -120,6 +120,14 @@
    "bound": "Generation tokens are unbounded in the backend (tasks/path_epoch.rs GENERATIONS is a u64 counter) and in the pipeline model (merged.qnt's generations map); the core caps them at GEN_LIMIT = 7 with a saturating successor (satSucc), because Apalache's total-map encoding requires a finite domain. The cap lives in the core; the proof entry's G must hold the same value (the audit pins the two).",
    "why_safe": "Saturation aliases tokens: past GEN_LIMIT logical bumps the token stays at GEN_LIMIT, so an item submitted after the cap carries the same token as an earlier item and the intake Set collapses them (saturatedComparisonWitness: eight submits leave seven items). The aliasing is benign because the worker compares by equality (it.generation == generations.get(it.path)): a saturated item reads fresh and is applied as extra work that the backstop re-derives, never a fresh item reading older.",
    "lifting": "Canonical-bounds re-runs lift GEN_LIMIT with the instance; if the backend ever bounds generations (u64 exhaustion is not a practical concern), this scope must be revisited."
+  },
+  {
+   "id": "SCOPE-19",
+   "title": "Parallel handler execution",
+   "bound": "Three levels of parallelism are in scope. (1) FS and API events can overlap; the observed sequence of events is taken as intended, and external overlaps that lose intermediate data are the user's responsibility (upload only into the upload folder, avoid concurrent unsafe modifications). (2) Given a set of events, some handlers run as async background tasks, notably the image index; they execute out of sync and may overlap other events and their handlers, so every operation must be safe under that overlap. (3) Each operation may be interrupted by a crash, so operations are arranged so a consistent state is restorable from any set of interrupted in-flight operations.",
+   "why_safe": "The model's guards are per-item and non-positional (SCOPE-3): generations and path leases, never lane order. The implementation keeps the handlers order-independent: a removal re-checks the filesystem before pruning, the sweep treats a generation release as completion rather than supersession, and a scan drops its snapshot when the source is gone at the flush boundary (a raw delete carries no generation bump, so the try-and-abort alone cannot catch it). One window remains: the watcher-remove lane checks path.exists in the handler but the flush apply does not, so a re-create between the two can still prune (narrow; the re-create's own index re-heals it).",
+   "lifting": "Model the debounce delay explicitly (arm vs fire) and the mint-time ordering of generations; close the handle-to-flush exists window; fairness-aware liveness. The sweep release rule is pinned by the path_epoch unit test, not an end-to-end gate.",
+   "provisional": true
   }
  ]
 }

@@ -118,3 +118,58 @@ fn scan_superseded_by_edit_keeps_the_edit() {
         "the edit must not change the path-primary asset identity"
     );
 }
+
+/// A scan that has already built its snapshot must drop it when the source
+/// vanishes without a generation bump (a raw external delete, which the
+/// watcher-less test harness and a missed inotify event both produce). The
+/// sweep owns removal, so the scan must not flush a row for a gone file.
+#[test]
+fn scan_dropped_when_source_vanishes() {
+    let _guard = lock();
+    let _client = setup_image_home();
+    let dir = test_image_home().join("scan_vanish");
+    fs::create_dir_all(&dir).expect("create dir");
+    let photo = dir.join("vanish.jpg");
+    snapfab::generate_batch(&[snapfab::PhotoSpec {
+        output: Some(photo.to_string_lossy().into_owned()),
+        format: Some("jpeg".into()),
+        width: Some(8),
+        height: Some(8),
+        tags: None,
+        exif_date: None,
+        minimal: true,
+    }])
+    .expect("generate photo");
+    assert!(photo.exists(), "photo must exist before the scan");
+
+    crate::workflow::scan_gate::arm();
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let job_id = 9_002_001;
+    rt.block_on(crate::tasks::queue::submit_scan(photo.clone(), job_id))
+        .expect("submit scan");
+    rt.block_on(async {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            crate::workflow::scan_gate::reached(),
+        )
+        .await
+    })
+    .expect("scan must reach the post-metadata flush gate");
+
+    // The file vanishes with no generation bump (raw external delete).
+    fs::remove_file(&photo).expect("remove photo");
+    assert!(!photo.exists(), "photo must be gone before release");
+
+    crate::workflow::scan_gate::release();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    rt.block_on(crate::tasks::queue::drain_intake(job_id, &cancel));
+    rt.block_on(crate::tasks::queue::writer::barrier());
+    crate::workflow::scan_gate::disarm();
+
+    assert!(
+        crate::storage::asset_store::get_asset_id_by_path(&photo.to_string_lossy())
+            .expect("read path mapping")
+            .is_none(),
+        "a scan whose source vanished must not flush a row"
+    );
+}

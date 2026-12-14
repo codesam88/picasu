@@ -131,7 +131,7 @@
         },
         {
           "fault": "delete+recreate race",
-          "consequence": "generation order decides; stale remove superseded (modeled)",
+          "consequence": "generation order decides and the handler re-checks path.exists; a stale remove is a no-op, with a narrow handle-to-flush window the flush apply does not re-check (modeled)",
           "status": "covered"
         }
       ],
