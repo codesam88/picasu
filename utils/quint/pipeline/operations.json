@@ -34,6 +34,7 @@
       ],
       "guards": [
         "process_file try-and-abort (path_epoch::superseded over baseline/current generation and is_busy)",
+        "process_file drops the snapshot when the source is gone at the flush boundary",
         "path_epoch per-path lease"
       ],
       "properties": [

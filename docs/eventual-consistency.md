@@ -466,10 +466,12 @@ operations.
 Why safe: The model's guards are per-item and non-positional (SCOPE-3):
 generations and path leases, never lane order. The implementation keeps the
 handlers order-independent: a removal re-checks the filesystem before pruning,
-and the sweep treats a generation release as completion rather than
-supersession. One window remains: the watcher-remove lane checks path.exists
-in the handler but the flush apply does not, so a re-create between the two
-can still prune (narrow; the re-create's own index re-heals it).
+the sweep treats a generation release as completion rather than supersession,
+and a scan drops its snapshot when the source is gone at the flush boundary (a
+raw delete carries no generation bump, so the try-and-abort alone cannot catch
+it). One window remains: the watcher-remove lane checks path.exists in the
+handler but the flush apply does not, so a re-create between the two can still
+prune (narrow; the re-create's own index re-heals it).
 
 Lifting: Model the debounce delay explicitly (arm vs fire) and the mint-time
 ordering of generations; close the handle-to-flush exists window;
