@@ -4,7 +4,7 @@ import * as path from 'path'
 import type { Page, Locator } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { UiWhenItem, UiAssertItem, UiStep } from './types'
-import { GivenContext } from './executeGiven'
+import { GivenContext, qualifyPath } from './executeGiven'
 import { CoverageTracer, assertionTarget } from './tracer'
 
 // Tiered action timeouts (ms). The E2E harness sets PICASU_WEAK_PWHASH=1, so
@@ -238,6 +238,18 @@ export async function executeWhen(
         await page.waitForTimeout(1000)
       }
       if (!settled) throw new Error('Index step did not settle within 60s')
+    } else if ('fs_remove' in step) {
+      // External delete on the real image home: the e2e backend's watcher
+      // observes it and delivers a removal, which the in-process backend
+      // harness cannot exercise.
+      const qualified = qualifyPath(interpolate(step['fs_remove'], ctx.vars), ctx.namespace)
+      fs.rmSync(path.join(ctx.imageHome, qualified), { force: true })
+    } else if ('fs_move' in step) {
+      const spec = step['fs_move']
+      const fromQualified = qualifyPath(interpolate(spec.from, ctx.vars), ctx.namespace)
+      const toQualified = qualifyPath(interpolate(spec.to, ctx.vars), ctx.namespace)
+      fs.mkdirSync(path.dirname(path.join(ctx.imageHome, toQualified)), { recursive: true })
+      fs.renameSync(path.join(ctx.imageHome, fromQualified), path.join(ctx.imageHome, toQualified))
     } else if ('reload' in step) {
       await page.reload()
     } else if ('capture' in step) {
@@ -263,7 +275,7 @@ export async function executeWhen(
     } else {
       throw new Error(
         `Unknown when verb in step ${JSON.stringify(step)}. ` +
-          `Expected one of: navigate, click, fill, select, submit, keyboard, wait.ms, browser.back, click.text, click.icon, click.first, click.testid, click.select_first, click.select_text, upload.files, login, index, reload, capture, click.menu`
+          `Expected one of: navigate, click, fill, select, submit, keyboard, wait.ms, browser.back, click.text, click.icon, click.first, click.testid, click.select_first, click.select_text, upload.files, login, index, fs_remove, fs_move, reload, capture, click.menu`
       )
     }
   }
@@ -370,123 +382,146 @@ export async function executeAssert(
       const url = interpolate(spec.url, ctx.vars)
       const method = spec.method ?? 'GET'
       const full = url.startsWith('http') ? url : `${ctx.backendUrl}${url}`
-      const response =
-        method === 'GET'
-          ? await page.request.fetch(full, {
-              headers: interpolateDeep(spec.headers, ctx.vars) as any
-            })
-          : await page.request.fetch(full, {
-              method,
-              headers: interpolateDeep(spec.headers, ctx.vars) as any,
-              data: interpolateDeep(spec.body, ctx.vars) as any
-            })
-      const expected = Array.isArray(spec.status) ? spec.status : [spec.status]
-      expect(expected).toContain(response.status())
-      if (spec.header) {
-        const value = response.headers()[spec.header.name.toLowerCase()]
-        if (value === undefined) {
-          throw new Error(
-            `api.response: response missing header "${spec.header.name}" (url: ${url})`
-          )
+      const run = async (): Promise<void> => {
+        const response =
+          method === 'GET'
+            ? await page.request.fetch(full, {
+                headers: interpolateDeep(spec.headers, ctx.vars) as any
+              })
+            : await page.request.fetch(full, {
+                method,
+                headers: interpolateDeep(spec.headers, ctx.vars) as any,
+                data: interpolateDeep(spec.body, ctx.vars) as any
+              })
+        const expected = Array.isArray(spec.status) ? spec.status : [spec.status]
+        expect(expected).toContain(response.status())
+        if (spec.header) {
+          const value = response.headers()[spec.header.name.toLowerCase()]
+          if (value === undefined) {
+            throw new Error(
+              `api.response: response missing header "${spec.header.name}" (url: ${url})`
+            )
+          }
+          if (spec.header.equals !== undefined) {
+            expect(String(value)).toEqual(String(spec.header.equals))
+          }
+          if (spec.header.gt !== undefined) {
+            expect(Number(value)).toBeGreaterThan(spec.header.gt)
+          }
         }
-        if (spec.header.equals !== undefined) {
-          expect(String(value)).toEqual(String(spec.header.equals))
-        }
-        if (spec.header.gt !== undefined) {
-          expect(Number(value)).toBeGreaterThan(spec.header.gt)
+        // Lazily parse the body only when a json/json_absent check is present,
+        // so status/header-only probes never pay the parse cost or fail on a
+        // non-JSON body.
+        if (spec.json !== undefined || spec.json_absent !== undefined) {
+          let body: unknown
+          try {
+            body = await response.json()
+          } catch (err) {
+            throw new Error(
+              `api.response: response body is not JSON (url: ${url}): ${String(err)}`,
+              { cause: err }
+            )
+          }
+          // Returns found=false when any segment along the path is missing, so
+          // callers can distinguish "path absent" from "path present with value
+          // null/undefined-ish".
+          const navigate = (path: string): { found: boolean; value: unknown } => {
+            const segments = path.split('.')
+            let current: unknown = body
+            let found = true
+            for (const seg of segments) {
+              if (seg === '') continue
+              if (seg.startsWith('[') && seg.endsWith(']')) {
+                const idx = Number(seg.slice(1, -1))
+                if (!Array.isArray(current) || idx >= current.length) {
+                  found = false
+                  return { found, value: undefined }
+                }
+                current = current[idx]
+              } else {
+                if (
+                  current === null ||
+                  typeof current !== 'object' ||
+                  !Object.prototype.hasOwnProperty.call(current as Record<string, unknown>, seg)
+                ) {
+                  found = false
+                  return { found, value: undefined }
+                }
+                current = (current as Record<string, unknown>)[seg]
+              }
+            }
+            return { found, value: current }
+          }
+          const deepEqual = (a: unknown, b: unknown): boolean => {
+            if (a === b) return true
+            if (typeof a !== typeof b) return false
+            if (a === null || b === null) return a === b
+            if (Array.isArray(a) || Array.isArray(b)) {
+              if (!Array.isArray(a) || !Array.isArray(b)) return false
+              if (a.length !== b.length) return false
+              return a.every((v, i) => deepEqual(v, b[i]))
+            }
+            if (typeof a === 'object' && typeof b === 'object') {
+              const ka = Object.keys(a as object)
+              const kb = Object.keys(b as object)
+              if (ka.length !== kb.length) return false
+              return ka.every((k) =>
+                deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
+              )
+            }
+            return false
+          }
+          if (spec.json) {
+            for (const [path, expected] of Object.entries(spec.json)) {
+              const resolvedPath = interpolate(path, ctx.vars)
+              const result = navigate(resolvedPath)
+              if (!result.found) {
+                throw new Error(
+                  `api.response: response body missing path "${resolvedPath}" (url: ${url})`
+                )
+              }
+              const expectedValue = interpolateDeep(expected, ctx.vars)
+              if (!deepEqual(result.value, expectedValue)) {
+                throw new Error(
+                  `api.response: json mismatch at "${resolvedPath}" (url: ${url}): expected ${JSON.stringify(
+                    expectedValue
+                  )}, got ${JSON.stringify(result.value)}`
+                )
+              }
+            }
+          }
+          if (spec.json_absent !== undefined) {
+            const resolvedPath = interpolate(spec.json_absent, ctx.vars)
+            const result = navigate(resolvedPath)
+            if (result.found) {
+              throw new Error(
+                `api.response: path "${resolvedPath}" must be absent but was present (value: ${JSON.stringify(
+                  result.value
+                )}) (url: ${url})`
+              )
+            }
+          }
         }
       }
-      // Lazily parse the body only when a json/json_absent check is present,
-      // so status/header-only probes never pay the parse cost or fail on a
-      // non-JSON body.
-      if (spec.json !== undefined || spec.json_absent !== undefined) {
-        let body: unknown
-        try {
-          body = await response.json()
-        } catch (err) {
-          throw new Error(`api.response: response body is not JSON (url: ${url}): ${String(err)}`, {
-            cause: err
-          })
-        }
-        // Returns found=false when any segment along the path is missing, so
-        // callers can distinguish "path absent" from "path present with value
-        // null/undefined-ish".
-        const navigate = (path: string): { found: boolean; value: unknown } => {
-          const segments = path.split('.')
-          let current: unknown = body
-          let found = true
-          for (const seg of segments) {
-            if (seg === '') continue
-            if (seg.startsWith('[') && seg.endsWith(']')) {
-              const idx = Number(seg.slice(1, -1))
-              if (!Array.isArray(current) || idx >= current.length) {
-                found = false
-                return { found, value: undefined }
-              }
-              current = current[idx]
-            } else {
-              if (
-                current === null ||
-                typeof current !== 'object' ||
-                !Object.prototype.hasOwnProperty.call(current as Record<string, unknown>, seg)
-              ) {
-                found = false
-                return { found, value: undefined }
-              }
-              current = (current as Record<string, unknown>)[seg]
-            }
-          }
-          return { found, value: current }
-        }
-        const deepEqual = (a: unknown, b: unknown): boolean => {
-          if (a === b) return true
-          if (typeof a !== typeof b) return false
-          if (a === null || b === null) return a === b
-          if (Array.isArray(a) || Array.isArray(b)) {
-            if (!Array.isArray(a) || !Array.isArray(b)) return false
-            if (a.length !== b.length) return false
-            return a.every((v, i) => deepEqual(v, b[i]))
-          }
-          if (typeof a === 'object' && typeof b === 'object') {
-            const ka = Object.keys(a as object)
-            const kb = Object.keys(b as object)
-            if (ka.length !== kb.length) return false
-            return ka.every((k) =>
-              deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
-            )
-          }
-          return false
-        }
-        if (spec.json) {
-          for (const [path, expected] of Object.entries(spec.json)) {
-            const resolvedPath = interpolate(path, ctx.vars)
-            const result = navigate(resolvedPath)
-            if (!result.found) {
-              throw new Error(
-                `api.response: response body missing path "${resolvedPath}" (url: ${url})`
-              )
-            }
-            const expectedValue = interpolateDeep(expected, ctx.vars)
-            if (!deepEqual(result.value, expectedValue)) {
-              throw new Error(
-                `api.response: json mismatch at "${resolvedPath}" (url: ${url}): expected ${JSON.stringify(
-                  expectedValue
-                )}, got ${JSON.stringify(result.value)}`
-              )
-            }
+      if (spec.poll) {
+        // Asynchronous delivery (a watcher-observed delete pruning a row): a
+        // single fetch would race the backend, so retry until it settles.
+        const deadline = Date.now() + LARGE_TIMEOUT_MS
+        let lastError: unknown
+        for (;;) {
+          try {
+            await run()
+            lastError = undefined
+            break
+          } catch (err) {
+            lastError = err
+            if (Date.now() >= deadline) break
+            await page.waitForTimeout(200)
           }
         }
-        if (spec.json_absent !== undefined) {
-          const resolvedPath = interpolate(spec.json_absent, ctx.vars)
-          const result = navigate(resolvedPath)
-          if (result.found) {
-            throw new Error(
-              `api.response: path "${resolvedPath}" must be absent but was present (value: ${JSON.stringify(
-                result.value
-              )}) (url: ${url})`
-            )
-          }
-        }
+        if (lastError) throw lastError
+      } else {
+        await run()
       }
     } else if ('api.statuses' in assertion) {
       const spec = assertion['api.statuses']

@@ -590,6 +590,7 @@ fn internal_subtree_roots() -> Vec<PathBuf> {
 async fn sweep_stale_asset_paths(root: &Path, cancel: &AtomicBool) {
     const CHUNK: usize = 200;
     use crate::storage::asset_store;
+    use crate::tasks::path_epoch;
 
     // File assets: source candidates from the primary ASSET_BY_PATH table,
     // not the in-memory tree view.
@@ -616,7 +617,7 @@ async fn sweep_stale_asset_paths(root: &Path, cancel: &AtomicBool) {
         }
         let mut survivors: Vec<PathBuf> = Vec::new();
         for (path, generation_at_enum) in chunk {
-            if crate::tasks::path_epoch::current_generation(path) != *generation_at_enum {
+            if path_epoch::generation_superseded(path, *generation_at_enum) {
                 continue;
             }
             if crate::tasks::path_epoch::is_busy(path) {
@@ -675,7 +676,7 @@ async fn sweep_stale_asset_paths(root: &Path, cancel: &AtomicBool) {
         if dir_path.exists() {
             continue;
         }
-        if crate::tasks::path_epoch::current_generation(&dir_path) != generation_at_enum {
+        if path_epoch::generation_superseded(&dir_path, generation_at_enum) {
             continue;
         }
         if crate::tasks::path_epoch::is_busy(&dir_path) {

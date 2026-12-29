@@ -1,0 +1,38 @@
+name: Watcher-observed external delete removes the photo without a rescan
+# The e2e backend runs the filesystem watcher (the in-process backend harness
+# never starts it), so this covers the delivery path: an inotify remove event
+# submits a removal that prunes the row. No rescan runs, so the row must
+# disappear through the removal lane alone.
+covers:
+  api:
+    - POST /get/prefetch
+  ui:
+    - .desktop-small-image
+given:
+  - user:
+      user_id: admin
+      password: e2e_test_pwd
+  - photo: watcher-delete/photo.jpg
+  - index: '/'
+steps:
+  - when:
+      - login:
+          user: admin
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /timeline
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 1
+  - when:
+      - fs_remove: watcher-delete/photo.jpg
+      # The remove event is delivered asynchronously; the wait only has to
+      # outlast inotify delivery plus the removal lane, and the count assert
+      # auto-waits for the reloaded grid.
+      - wait.ms: 2500
+      - reload: true
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 0

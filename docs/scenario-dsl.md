@@ -415,8 +415,15 @@ text/icon-based verbs below.
 | `set.auto_rename: <bool>`                 | Set the auto-rename switch in the upload-options dialog                                         |
 | `login: {user, password}`                 | Fill the login form and require landing on `/timeline`                                          |
 | `index: <album>`                          | Index `<album>` (`POST /post/index/album`) and wait for idle/completed                          |
+| `fs_remove: <path>`                       | Unlink a file under the image home (external delete; the watcher observes it)                   |
+| `fs_move: {from, to}`                     | Rename a file within the image home (external move; the watcher observes it)                    |
 | `reload: true`                            | Reload the page (proves the session survives reload)                                            |
 | `click.menu: <text>`                      | Click an overlay menu item by its exact visible text (roles are unreliable in teleported menus) |
+
+The `fs_*` verbs mutate the real image home mid-scenario, which only the e2e
+harness can do meaningfully: it runs the filesystem watcher, so the change is
+delivered as an inotify event. The in-process backend harness never starts the
+watcher, so it cannot exercise that delivery.
 
 New interactions → extend the vocabulary with a new verb. No raw-TypeScript
 escape hatch.
@@ -439,14 +446,17 @@ escape hatch.
 | `ui.modal: open                                                                 | closed` — Modal dialog state |                                                                          |
 | `ui.route: <pattern>`                                                                                          | Current URL matches pattern                                              |
 | `ui.aria_snapshot: <name>`                                                                                     | Compare ARIA role/name/state tree against committed snapshot             |
-| `api.response: url, status[, method, body, headers, header, json, json_absent]`                                | Backend API call returns expected status code (default `GET`)            |
+| `api.response: url, status[, method, body, headers, header, json, json_absent, poll]`                          | Backend API call returns expected status code (default `GET`)            |
 | `api.statuses: url, equals: [int,...]`                                                                         | Ordered HTTP statuses of browser-driven responses whose path matches url |
 
 `headers: { "<name>": "<value>" }` sends request-side headers (e.g.
 `X-Picasu-Password` for re-auth scenarios); distinct from the response-side
 `header` assertion. `json: { "<dot.path>": <value> }` pins response-body
 fields (dot paths with `[n]` array indices; `${var}` interpolated);
-`json_absent: "<dot.path>"` pins a path is absent.
+`json_absent: "<dot.path>"` pins a path is absent. `poll: true` re-fetches and
+re-asserts until the check passes or the timeout hits, for asynchronous
+delivery (e.g. a watcher-observed delete pruning a row) where a single fetch
+would race the backend.
 
 New assertions → extend the vocabulary with a new verb. No raw-TypeScript
 escape hatch.

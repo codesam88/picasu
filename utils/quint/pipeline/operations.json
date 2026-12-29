@@ -1,6 +1,14 @@
 {
   "version": 1,
   "description": "Implementation-tracking catalog for the four-aspect slice (asset file, sidecar, thumbnail/derived, DB asset row): maps operation ids OP-1..OP-12 to their implementing functions, events, aspect reads/writes, guards, nodes and status. Out of catalog scope by design: the read-model invalidation advance (mark_tree_dirty_background in backend/src/tasks/queue/writer.rs) and the dir-album sweep lane (handle_sweep_dir_albums) are not anchored here; tree-epoch modeling is deferred (node N5 / the full aspect boundary).",
+  "parallel_handler_strategy": {
+    "levels": [
+      "FS and API events can overlap; the observed sequence of events is taken as intended. External overlaps that lose intermediate data are outside the system's responsibility: upload only into the upload folder and avoid concurrent unsafe modifications.",
+      "Some handlers run as async background tasks, notably the image index. They execute out of sync and may overlap other events and their handlers, so every operation must be safe under that overlap.",
+      "Any operation may be interrupted by a crash; operations are arranged so a consistent state is restorable from any set of interrupted in-flight operations."
+    ],
+    "ordering_rule": "Handlers do not rely on generation mint order. A removal re-checks the filesystem before pruning, and the sweep treats a generation release as completion, not supersession. The watcher-remove handle-to-flush window remains: the flush apply does not re-check path.exists, so a re-create in that window can still prune (narrow; the re-create's own index re-heals it)."
+  },
   "operations": [
     {
       "id": "OP-1",
@@ -26,6 +34,7 @@
       ],
       "guards": [
         "process_file try-and-abort (path_epoch::superseded over baseline/current generation and is_busy)",
+        "process_file drops the snapshot when the source is gone at the flush boundary",
         "path_epoch per-path lease"
       ],
       "properties": [
@@ -323,7 +332,7 @@
         "thumbnail"
       ],
       "guards": [
-        "sweep_stale_asset_paths inline generation/lease/fs re-checks",
+        "sweep_stale_asset_paths inline generation_superseded/lease/fs re-checks",
         "sweep_remove_batch exact-path resolution with path.exists skip",
         "path_epoch::is_busy"
       ],
@@ -417,6 +426,7 @@
       "guards": [
         "submit_watcher_remove bumps the path generation",
         "process_watcher_remove checks is_superseded and path_epoch::is_busy",
+        "handle_removed_file re-checks path.exists (a stale removal is a no-op)",
         "handle_removed_file restores the exact path for sweep_remove_batch resolution"
       ],
       "properties": [

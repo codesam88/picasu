@@ -320,6 +320,30 @@
       "required": ["click.menu"],
       "additionalProperties": false
     },
+    "uiWhenFsRemove": {
+      "type": "object",
+      "properties": {
+        "fs_remove": { "type": "string", "minLength": 1 }
+      },
+      "required": ["fs_remove"],
+      "additionalProperties": false
+    },
+    "uiWhenFsMove": {
+      "type": "object",
+      "properties": {
+        "fs_move": {
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "minLength": 1 },
+            "to": { "type": "string", "minLength": 1 }
+          },
+          "required": ["from", "to"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["fs_move"],
+      "additionalProperties": false
+    },
     "uiWhenLogin": {
       "type": "object",
       "properties": {
@@ -363,7 +387,9 @@
         { "$ref": "#/definitions/uiWhenIndex" },
         { "$ref": "#/definitions/uiWhenReload" },
         { "$ref": "#/definitions/uiWhenCapture" },
-        { "$ref": "#/definitions/uiWhenClickMenu" }
+        { "$ref": "#/definitions/uiWhenClickMenu" },
+        { "$ref": "#/definitions/uiWhenFsRemove" },
+        { "$ref": "#/definitions/uiWhenFsMove" }
       ]
     },
     "uiAssertVisible": {
@@ -446,6 +472,7 @@
             "body": true,
             "json": { "type": "object" },
             "json_absent": { "type": "string" },
+            "poll": { "type": "boolean" },
             "header": {
               "type": "object",
               "properties": {

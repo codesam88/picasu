@@ -421,6 +421,15 @@
         "merged.qnt:MoveLeaseAcquire",
         "merged.qnt:SubmitScan"
       ]
+    },
+    {
+      "id": "SCOPE-19",
+      "kind": "SCOPE",
+      "title": "Parallel handler execution",
+      "refs": [
+        "merged.qnt:SweepRecheck",
+        "merged.qnt:WorkerRemoveApply"
+      ]
     }
   ]
 }
