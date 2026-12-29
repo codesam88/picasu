@@ -6,6 +6,13 @@
 //! filesystem + redb) and asserts the converged state against a tiny
 //! in-test model: present/absent per path plus row-exists.
 //!
+//! Harness scope: the in-process Rocket runs the real intake lanes, writer
+//! and sweep, but never starts the filesystem-watcher task. An external
+//! change is delivered by the next rescan's sweep (or a direct lane submit),
+//! not by an inotify event, so these tests pin the pipeline's convergence
+//! rules. Watcher delivery itself is covered by the Playwright e2e
+//! scenarios under `frontend/tests/playwright/scenarios/`.
+//!
 //! Contract mapping (model predicates: `utils/quint/pipeline/eventual-consistency-assumptions.qnt`;
 //! implementation obligations: `utils/quint/pipeline/requirements.json`):
 //! - `upload_modify_rescan_converges`: `[NoLostUpload]` inline upload bumps

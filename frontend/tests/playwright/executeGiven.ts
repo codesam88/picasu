@@ -80,7 +80,10 @@ function sanitizeNamespace(name: string): string {
     .replace(/^-|-$/g, '')
 }
 
-function qualifyPath(relativePath: string, ns?: string): string {
+/// Resolve a scenario-relative image path under the optional namespace prefix.
+/// Shared by the `given:` seeding and the mid-scenario `fs_*` verbs so both
+/// address the same file.
+export function qualifyPath(relativePath: string, ns?: string): string {
   if (!ns) return relativePath
   const prefix = sanitizeNamespace(ns)
   return path.join(prefix, relativePath)

@@ -299,6 +299,28 @@ export const UiWhenClickMenu = z
   })
   .strict()
 
+/// Mid-scenario external filesystem mutation: unlink a file under the image
+/// home. The e2e backend runs the filesystem watcher, so the delete is
+/// delivered as an inotify event — the delivery path the in-process backend
+/// harness cannot exercise.
+export const UiWhenFsRemove = z
+  .object({
+    fs_remove: z.string().min(1)
+  })
+  .strict()
+
+/// Mid-scenario external rename within the image home (watcher `Name` event).
+export const UiWhenFsMove = z
+  .object({
+    fs_move: z
+      .object({
+        from: z.string().min(1),
+        to: z.string().min(1)
+      })
+      .strict()
+  })
+  .strict()
+
 export const UiWhenItem = z.union([
   UiWhenNavigate,
   UiWhenClick,
@@ -319,7 +341,9 @@ export const UiWhenItem = z.union([
   UiWhenIndex,
   UiWhenReload,
   UiWhenCapture,
-  UiWhenClickMenu
+  UiWhenClickMenu,
+  UiWhenFsRemove,
+  UiWhenFsMove
 ])
 
 export const UiAssertVisible = z
@@ -391,7 +415,11 @@ export const UiAssertApiResponse = z
         json: z
           .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
           .optional(),
-        json_absent: z.string().optional()
+        json_absent: z.string().optional(),
+        /// Re-fetch and re-assert until the check passes or the timeout hits.
+        /// For asynchronous delivery (e.g. a watcher-observed delete pruning a
+        /// row) where a single fetch would race the backend.
+        poll: z.boolean().optional()
       })
       .strict()
   })

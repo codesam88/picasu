@@ -1151,7 +1151,9 @@ module pipeline_merged {
   }
 
   // @operation OP-8
+  // @operation OP-12
   // @assumes ASS-3
+  // @scope SCOPE-19
   action WorkerRemoveApply: bool = {
     nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "remove", mtime: ABSENT, len: ABSENT }))
     all {
@@ -1159,6 +1161,7 @@ module pipeline_merged {
       it.kind == "remove",
       it.generation == generations.get(it.path),
       not(files.get(it.path).present),
+      not(it.path.in(leasedPaths)),
       // Album-liveness re-check: apply_album_delta no-ops without the album row.
       metadataPayload.keys().contains(0),
       assetById' = if (assetByPath.keys().contains(it.path)) { assetById.keys().exclude(Set(assetByPath.get(it.path))).mapBy(k => assetById.get(k)) } else { assetById },
@@ -1771,7 +1774,8 @@ module pipeline_merged {
 
   // @operation OP-9
   // @scope SCOPE-9
-  // SweepRecheck maps to the inline re-check loop of sweep_stale_asset_paths (generation unchanged + path_epoch::is_busy + path.exists, pre-submit).
+  // @scope SCOPE-19
+  // SweepRecheck maps to the inline re-check loop of sweep_stale_asset_paths (generation_superseded + path_epoch::is_busy + path.exists, pre-submit). generations is the last submitted generation and never releases, so a completed submit still drops its candidate; the code keeps it when the generation has released. The model is conservative here.
   // The batch may hold several roots' queued submissions; the re-check is
   // per candidate (generation, lease, exists) and does not depend on which
   // root enumerated it.

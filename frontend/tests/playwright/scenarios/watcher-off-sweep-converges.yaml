@@ -1,0 +1,40 @@
+name: With the watcher disabled an external delete is pruned by the next rescan
+# Complement to watcher-external-delete-converges: the watcher is off, so the
+# external delete is not delivered and the sweep (run by a rescan) is the only
+# thing that can prune the row. This is the pipeline convergence the backend
+# harness also pins, here end to end against the real server.
+covers:
+  api:
+    - POST /post/index/album
+    - POST /get/prefetch
+  ui:
+    - .desktop-small-image
+given:
+  - user:
+      user_id: admin
+      password: e2e_test_pwd
+  - photo: watcher-off-delete/photo.jpg
+  - config:
+      fs_notify_watcher: false
+  - index: '/'
+steps:
+  - when:
+      - login:
+          user: admin
+          password: e2e_test_pwd
+    assert:
+      - ui.route: /timeline
+  - when:
+      - navigate: /timeline
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 1
+  # No watcher: the delete is invisible until a rescan sweeps it. The index
+  # step polls to completion, so the reload observes the pruned grid.
+  - when:
+      - fs_remove: watcher-off-delete/photo.jpg
+      - index: '/'
+      - reload: true
+    assert:
+      - ui.count: .desktop-small-image
+        equals: 0
