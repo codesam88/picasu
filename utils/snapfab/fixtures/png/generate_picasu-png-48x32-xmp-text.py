@@ -12,7 +12,7 @@ depends only on this source and the standard library — the same argument the
 TIFF fixture's provenance makes.
 
 Why a script and not ExifTool: ExifTool writes an XMP packet into a PNG as an
-*uncompressed* `iTXt` chunk (measured on ExifTool 13.59: the compression flag
+*uncompressed* `iTXt` chunk (measured on ExifTool 13.72: the compression flag
 after the `XML:com.adobe.xmp` keyword is 0), and it does not write `tEXt` chunks
 of its own choosing. The compressed form is the case the capability claim is
 about, so the fixture is built here instead.

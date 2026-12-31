@@ -1434,7 +1434,7 @@ mod tests {
             (
                 "jpeg-48x32-iptc",
                 "exiftool -overwrite_original",
-                "ExifTool 13.59",
+                "ExifTool 13.72",
             ),
             (
                 "png-48x32-xmp-text",
@@ -1444,7 +1444,7 @@ mod tests {
             (
                 "png-48x32-xmp-plain",
                 "exiftool -overwrite_original",
-                "ExifTool 13.59",
+                "ExifTool 13.72",
             ),
         ] {
             let pinned = manifest

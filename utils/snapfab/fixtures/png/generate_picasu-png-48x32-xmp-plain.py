@@ -15,7 +15,7 @@ Run from the repository root in two steps:
 and compare the SHA-256 with the one `utils/snapfab/capabilities.json` records.
 
 The script writes only IHDR, IDAT and IEND — no text chunks, no XMP — so the
-packet in the final file is whatever ExifTool writes, and ExifTool 13.59 writes
+packet in the final file is whatever ExifTool writes, and ExifTool 13.72 writes
 a PNG's XMP into an *uncompressed* `iTXt` chunk (measured: the compression flag
 after the `XML:com.adobe.xmp` keyword is 0). That uncompressed form is the one
 xmpkit reads (Iteration 0 of `.plan/exif-xmp-rs-engine.md`), which makes this
