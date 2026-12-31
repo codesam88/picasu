@@ -22,7 +22,10 @@
         "FS_RENAME_DIR",
         "FS_SIDECAR_CREATE",
         "FS_SIDECAR_MODIFY",
-        "FS_SIDECAR_DELETE"
+        "FS_SIDECAR_DELETE",
+        "FS_ALBUM_SIDECAR_CREATE",
+        "FS_ALBUM_SIDECAR_MODIFY",
+        "FS_ALBUM_SIDECAR_DELETE"
       ],
       "reads": [
         "asset_file",
@@ -49,6 +52,10 @@
         {
           "model": "aspectsScanSupersedesEditTest",
           "test": "backend/src/tests/scan_abort.rs::scan_superseded_by_edit_keeps_the_edit"
+        },
+        {
+          "model": "albumSidecarRehydrateTest",
+          "test": "backend/src/tasks/batcher/start_watcher.rs::album_sidecar_events_rehydrate_create_modify_remove"
         }
       ],
       "status": "guarded",

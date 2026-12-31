@@ -3,7 +3,9 @@ use crate::model::abstract_data::AbstractData;
 use crate::model::media::{MediaOutcome, classify_media_file, is_valid_media_file};
 use crate::storage::files::get_resolved_image_home;
 use crate::storage::files::get_resolved_users_home;
-use crate::tasks::queue::{submit_watcher_index, submit_watcher_remove};
+use crate::tasks::queue::{
+    submit_watcher_album_rehydrate, submit_watcher_index, submit_watcher_remove,
+};
 use crate::tasks::runtime::spawn;
 use anyhow::Result;
 use log::{debug, error, info, warn};
@@ -185,18 +187,32 @@ fn submit_to_debounce_pool(path: PathBuf) {
             || get_resolved_users_home().is_some_and(|r| path.starts_with(&r));
 
         if should_run && watcher_still_enabled && under_root {
-            match classify_media_file(&path) {
-                MediaOutcome::Index => {
-                    if let Err(e) = submit_watcher_index(path).await {
-                        handle_error(e);
-                    }
+            if path.is_dir() {
+                if let Err(e) = submit_watcher_album_rehydrate(path).await {
+                    handle_error(e);
                 }
-                MediaOutcome::Skip(reason) => {
-                    debug!("Ignoring unrecognized file {}: {reason:?}", path.display());
+            } else {
+                match classify_media_file(&path) {
+                    MediaOutcome::Index => {
+                        if let Err(e) = submit_watcher_index(path).await {
+                            handle_error(e);
+                        }
+                    }
+                    MediaOutcome::Skip(reason) => {
+                        debug!("Ignoring unrecognized file {}: {reason:?}", path.display());
+                    }
                 }
             }
         }
     });
+}
+
+/// Whether `path` is an album metadata sidecar describing its parent
+/// directory.
+fn is_album_sidecar(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case(".albuminfo.xmp"))
 }
 
 /// Whether `path` is a per-asset `.xmp` sidecar (not the album's
@@ -206,11 +222,7 @@ fn is_asset_sidecar(path: &Path) -> bool {
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    let is_album_info = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case(".albuminfo.xmp"));
-    is_xmp && !is_album_info
+    is_xmp && !is_album_sidecar(path)
 }
 
 /// The media file a `.xmp` sidecar describes: the same stem with a supported
@@ -232,6 +244,15 @@ fn sibling_media(sidecar: &Path) -> Option<PathBuf> {
 fn submit_sibling_media_index(sidecar: &Path) {
     if let Some(media) = sibling_media(sidecar) {
         submit_to_debounce_pool(media);
+    }
+}
+
+/// An `.albuminfo.xmp` create/modify/remove is metadata for its parent
+/// directory's album: re-hydrate that album's row, debounced like a media
+/// event.
+fn submit_album_sidecar_rehydrate(sidecar: &Path) {
+    if let Some(parent) = sidecar.parent() {
+        submit_to_debounce_pool(parent.to_path_buf());
     }
 }
 
@@ -448,15 +469,19 @@ pub(crate) fn handle_paired_rename(old: Option<PathBuf>, new: Option<PathBuf>) {
             }
         });
     } else {
-        if let Some(old) = old
-            && is_valid_media_file(&old)
-        {
-            submit_removal_to_watcher(old);
+        if let Some(old) = old {
+            if is_valid_media_file(&old) {
+                submit_removal_to_watcher(old);
+            } else if is_album_sidecar(&old) {
+                submit_album_sidecar_rehydrate(&old);
+            }
         }
-        if let Some(new) = new
-            && is_valid_media_file(&new)
-        {
-            submit_to_debounce_pool(new);
+        if let Some(new) = new {
+            if is_valid_media_file(&new) {
+                submit_to_debounce_pool(new);
+            } else if is_album_sidecar(&new) {
+                submit_album_sidecar_rehydrate(&new);
+            }
         }
     }
 }
@@ -548,6 +573,8 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             for path in path_list {
                 if is_valid_media_file(&path) {
                     submit_to_debounce_pool(path);
+                } else if is_album_sidecar(&path) {
+                    submit_album_sidecar_rehydrate(&path);
                 } else if is_asset_sidecar(&path) {
                     submit_sibling_media_index(&path);
                 }
@@ -615,12 +642,16 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
                         for p in path_list {
                             if is_valid_media_file(&p) {
                                 submit_to_debounce_pool(p);
+                            } else if is_album_sidecar(&p) {
+                                submit_album_sidecar_rehydrate(&p);
                             } else if is_asset_sidecar(&p) {
                                 submit_sibling_media_index(&p);
                             }
                         }
                     } else if is_valid_media_file(path) {
                         submit_to_debounce_pool(path.clone());
+                    } else if is_album_sidecar(path) {
+                        submit_album_sidecar_rehydrate(path);
                     } else if is_asset_sidecar(path) {
                         submit_sibling_media_index(path);
                     }
@@ -641,6 +672,8 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             for path in path_list {
                 if is_valid_media_file(&path) {
                     submit_to_debounce_pool(path);
+                } else if is_album_sidecar(&path) {
+                    submit_album_sidecar_rehydrate(&path);
                 } else if is_asset_sidecar(&path) {
                     submit_sibling_media_index(&path);
                 }
@@ -651,6 +684,8 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             for path in event.paths {
                 if is_valid_media_file(&path) {
                     submit_removal_to_watcher(path);
+                } else if is_album_sidecar(&path) {
+                    submit_album_sidecar_rehydrate(&path);
                 } else if is_asset_sidecar(&path) {
                     submit_sibling_media_index(&path);
                 }
@@ -1184,6 +1219,162 @@ mod tests {
         }
 
         clear_asset_tables();
+    }
+
+    fn album_sidecar_xmp(
+        title: &str,
+        description: &str,
+        trashed: bool,
+        cover: Option<&str>,
+    ) -> String {
+        let trashed = if trashed {
+            "<picasu:Trashed>True</picasu:Trashed>"
+        } else {
+            ""
+        };
+        let cover = cover.map_or_else(String::new, |id| {
+            format!("<picasu:CoverAssetId>{id}</picasu:CoverAssetId>")
+        });
+        format!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:picasu="http://picasu.app/xmp/1.0/">
+<dc:title><rdf:Alt><rdf:li xml:lang="x-default">{title}</rdf:li></rdf:Alt></dc:title>
+<dc:description><rdf:Alt><rdf:li xml:lang="x-default">{description}</rdf:li></rdf:Alt></dc:description>
+<dc:subject><rdf:Bag><rdf:li>hiking</rdf:li></rdf:Bag></dc:subject>
+<xmp:Rating>4</xmp:Rating>
+{trashed}
+{cover}
+</rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>"#
+        )
+    }
+
+    fn wait_for_album_state(
+        album_id: &arrayvec::ArrayString<64>,
+        what: &str,
+        predicate: impl Fn(&crate::model::metadata_record::AlbumPayload) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let payload = crate::tests::bootstrap::read_album_payload(album_id.as_str());
+            if predicate(&payload) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{what}: album row stayed stale: title={:?} custom_title={:?} description={:?} tags={:?} rating={:?} is_trashed_ok={:?}",
+                payload.title,
+                payload.custom_title,
+                payload.description,
+                payload.tags,
+                payload.rating,
+                payload.title,
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn album_sidecar_events_rehydrate_create_modify_remove() {
+        let _guard = crate::tests::bootstrap::lock();
+        let _ = &*crate::tests::bootstrap::TEST_ENV;
+        let _client = crate::tests::bootstrap::setup_image_home();
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let dir = image_home.join("album_sidecar_rehydrate");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create album dir");
+        let album_id = crate::process::dir_album::get_or_create_dir_album(dir.clone())
+            .expect("create dir album");
+        let sidecar = dir.join(".albuminfo.xmp");
+
+        // Create: an external sidecar appears after the album was hydrated.
+        std::fs::write(
+            &sidecar,
+            album_sidecar_xmp("First Title", "First desc", false, None),
+        )
+        .expect("write sidecar");
+        let event =
+            Event::new(EventKind::Create(notify::event::CreateKind::Any)).add_path(sidecar.clone());
+        handle_event(event, &image_home, None);
+        wait_for_album_state(&album_id, "create", |p| {
+            p.title.as_deref() == Some("First Title")
+                && p.custom_title.as_deref() == Some("First Title")
+                && p.description.as_deref() == Some("First desc")
+                && p.tags == std::collections::HashSet::from(["hiking".to_string()])
+                && p.rating == Some(4)
+                && p.manual_cover.is_none()
+        });
+
+        // Modify: an external editor rewrites the sidecar, including trash
+        // and manual-cover markers.
+        std::fs::write(
+            &sidecar,
+            album_sidecar_xmp("Second Title", "Second desc", true, Some("cover-xyz")),
+        )
+        .expect("rewrite sidecar");
+        let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(sidecar.clone());
+        handle_event(event, &image_home, None);
+        wait_for_album_state(&album_id, "modify", |p| {
+            p.title.as_deref() == Some("Second Title")
+                && p.custom_title.as_deref() == Some("Second Title")
+                && p.description.as_deref() == Some("Second desc")
+                && p.cover.as_deref() == Some("cover-xyz")
+                && p.manual_cover.as_deref() == Some("cover-xyz")
+        });
+        assert!(
+            crate::storage::asset_store::get_asset_by_id(album_id.as_str())
+                .expect("read album record")
+                .expect("album record exists")
+                .is_trashed,
+            "the sidecar trash marker must reach the album identity record"
+        );
+
+        // A repeat re-hydrate against the now-matching row is a no-op: it
+        // does not rewrite the sidecar (Picasu's own edit echo settles here).
+        let sidecar_bytes = std::fs::read(&sidecar).expect("read normalized sidecar");
+        assert!(
+            !crate::router::put::edit_album::rehydrate_dir_album(&dir)
+                .expect("idempotent rehydrate"),
+            "re-hydrating a row that already matches its sidecar must be a no-op"
+        );
+        assert_eq!(
+            std::fs::read(&sidecar).expect("read sidecar after no-op"),
+            sidecar_bytes,
+            "a no-op re-hydrate must not rewrite the sidecar"
+        );
+
+        // Remove: the row resets to the directory-derived defaults.
+        std::fs::remove_file(&sidecar).expect("remove sidecar");
+        let event =
+            Event::new(EventKind::Remove(notify::event::RemoveKind::Any)).add_path(sidecar.clone());
+        handle_event(event, &image_home, None);
+        wait_for_album_state(&album_id, "remove", |p| {
+            p.title.as_deref() == Some("Album Sidecar Rehydrate")
+                && p.custom_title.is_none()
+                && p.description.is_none()
+                && p.tags.is_empty()
+                && p.rating.is_none()
+                && p.cover.is_none()
+                && p.manual_cover.is_none()
+        });
+        assert!(
+            !sidecar.exists(),
+            "re-hydrating from an absent sidecar must not recreate the file"
+        );
+
+        let _ = crate::tests::bootstrap::TEST_ENV;
+        let album_record = crate::storage::asset_store::get_asset_by_id(album_id.as_str())
+            .expect("read album record")
+            .expect("album record exists");
+        assert!(
+            !album_record.is_trashed,
+            "removing the sidecar clears the trash marker"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+        crate::tests::bootstrap::reset_backend_state();
     }
 
     #[test]

@@ -302,6 +302,99 @@
       "notes": "Resubmit the sibling media path; reprocessing must drop the sidecar-derived state. The model carries sidecar identity in the row and the submit snapshot (ExternalSidecarDelete), which forces reprocess and converges; the current code reprocesses and drops the stale state. The deferred hash short-circuit would need sidecar identity either in the submit snapshot (no schema change) or stored on the row (schema change), so a bare resubmit does not skip (REQ-1). See ASS-3."
     },
     {
+      "name": "FS_ALBUM_SIDECAR_CREATE",
+      "status": "established",
+      "description": "An album metadata sidecar (.albuminfo.xmp) newly appears in a watched directory; the directory's album row must adopt its managed fields.",
+      "actor": "watcher",
+      "target": "album sidecar path",
+      "preconditions": [
+        "album sidecar newly present on disk"
+      ],
+      "affected_state": [
+        "files",
+        "rows"
+      ],
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate",
+      "effects": [
+        "The album row is re-hydrated from the sidecar: custom_title/title (directory-name fallback), description, tags, rating, manual cover, and is_trashed; a no-op when the row already matches."
+      ],
+      "faults": [
+        {
+          "fault": "album directory has no registered album row",
+          "consequence": "re-hydrate is a no-op; the next scan/index creates the album from the same sidecar",
+          "status": "covered"
+        },
+        {
+          "fault": "watcher event missed",
+          "consequence": "the row stays stale until the next scan re-hydrates every directory album or a later sidecar event arrives",
+          "status": "covered"
+        }
+      ],
+      "notes": "Watcher maps .albuminfo.xmp create to submit_album_sidecar_rehydrate (debounced on the parent directory), which enqueues IntakeKind::WatcherAlbumRehydrate and applies read_albuminfo through the shared album writer path. Sidecar is not rewritten by re-hydrate beyond the shared commit for a present sidecar; a repeated event with a matching row is a no-op. Scan re-hydrate heals missed events (album_index.rs dir pass). Modeled: ExternalAlbumSidecarChange / RehydrateAlbum, with ScanRoot clearing the pending marker."
+    },
+    {
+      "name": "FS_ALBUM_SIDECAR_MODIFY",
+      "status": "established",
+      "description": "An existing album metadata sidecar (.albuminfo.xmp) changes on disk, for example when an external editor rewrites the album title or description.",
+      "actor": "watcher",
+      "target": "album sidecar path",
+      "preconditions": [
+        "album sidecar present on disk"
+      ],
+      "affected_state": [
+        "files",
+        "rows"
+      ],
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate",
+      "effects": [
+        "The album row converges to the sidecar's managed fields; changed fields are stored through the album writer path, matching rows are a no-op (so Picasu's own edit echo settles without looping)."
+      ],
+      "faults": [
+        {
+          "fault": "Picasu's own album-edit sidecar write echoes back as a modify event",
+          "consequence": "re-hydrate compares the row with the sidecar and returns without writing when they match",
+          "status": "covered"
+        },
+        {
+          "fault": "watcher event missed",
+          "consequence": "the row stays stale until the next scan re-hydrates the directory album",
+          "status": "covered"
+        }
+      ],
+      "notes": "Same handling as create. The watcher debounces on the parent directory and enqueues an album re-hydrate; the equality check makes it idempotent. The shared writer path rewrites the present sidecar through commit_metadata_edits only when the row changed; the next modify echo finds equality and stops. Modeled: ExternalAlbumSidecarChange / RehydrateAlbum."
+    },
+    {
+      "name": "FS_ALBUM_SIDECAR_DELETE",
+      "status": "established",
+      "description": "An album metadata sidecar (.albuminfo.xmp) is removed from a watched directory; the album row must reset the metadata derived from it to defaults.",
+      "actor": "watcher",
+      "target": "album sidecar path",
+      "preconditions": [
+        "album sidecar removed on disk"
+      ],
+      "affected_state": [
+        "files",
+        "rows"
+      ],
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate",
+      "effects": [
+        "The album row resets custom_title to none and title to the directory-derived default, clears description/tags/rating/cover and the trashed flag, and leaves the removed sidecar absent."
+      ],
+      "faults": [
+        {
+          "fault": "re-hydrate writes the sidecar back",
+          "consequence": "an external delete resurrects the file; the row store skips the sidecar write when the sidecar is absent",
+          "status": "covered"
+        },
+        {
+          "fault": "watcher event missed",
+          "consequence": "the row keeps sidecar-derived metadata until the next scan re-hydrates the directory album",
+          "status": "covered"
+        }
+      ],
+      "notes": "An absent sidecar reads as defaults; the re-hydrate stores the reset row without recreating .albuminfo.xmp. Modeled: ExternalAlbumSidecarChange / RehydrateAlbum."
+    },
+    {
       "name": "API_UPLOAD",
       "status": "established",
       "description": "A client uploads a new asset over HTTP. The file is placed atomically (tmp written into the target dir, mtime set, then atomic rename to the final name) and then enqueued for background indexing via the watcher intake lane (submit_uploaded_path -> submit_watcher_index in backend/src/router/post/post_upload.rs); the request returns 200 on storage, not on indexing.",
