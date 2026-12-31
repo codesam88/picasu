@@ -32,7 +32,7 @@ use std::path::Path;
 /// (`process::sidecar_edit`).
 ///
 /// `mutate` returns whether it changed the album. A `false` return skips the
-/// sidecar write and the store, so re-hydrating a row that already matches its
+/// sidecar write and the store, so reindexing a row that already matches its
 /// `.albuminfo.xmp` is a no-op (and does not echo another sidecar write back
 /// into the filesystem).
 fn update_album(
@@ -92,7 +92,7 @@ fn update_album(
                 .map(|_previous| ())
                 .or_raise(|| (ErrorKind::Database, "Failed to update album"))?;
             // Album trash lives on the identity record, not the metadata
-            // payload; keep it in step when a re-hydrate flips it.
+            // payload; keep it in step when a reindex flips it.
             if let AbstractData::Album(album) = data
                 && album.metadata.is_trashed != record.is_trashed
             {
@@ -121,15 +121,10 @@ fn update_album(
 }
 
 /// Re-read `.albuminfo.xmp` for the dir-album at `dir_path` and apply its
-/// managed values to the album row through [`update_album`]: custom title
-/// (with the directory-name title fallback), description, tags, rating,
-/// manual cover, and the trashed flag. An absent sidecar resets those fields
-/// to their defaults. Returns whether the row changed.
-///
-/// A sidecar written by Picasu's own edit endpoints produces a watcher echo;
-/// the row already holds those values, so the comparison makes the re-hydrate
-/// a no-op rather than writing the sidecar again in a loop.
-pub(crate) fn rehydrate_dir_album(dir_path: &Path) -> Result<bool, AppError> {
+/// managed values to the album row through [`update_album`]; an absent
+/// sidecar resets them to defaults. Returns whether the row changed.
+/// The field set is described in `docs/metadata.md`.
+pub(crate) fn reindex_dir_album(dir_path: &Path) -> Result<bool, AppError> {
     let album_id = crate::process::dir_album::get_album_id_for_dir(dir_path).or_else(|| {
         crate::storage::asset_store::get_asset_id_by_path(&dir_path.to_string_lossy())
             .ok()

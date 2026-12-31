@@ -142,7 +142,7 @@ async fn dispatch_item(item: IntakeItem) {
         IntakeKind::Scan { job_id } => process_scan_item(item, job_id).await,
         IntakeKind::WatcherIndex => process_watcher_index(item).await,
         IntakeKind::WatcherRemove => process_watcher_remove(item).await,
-        IntakeKind::WatcherAlbumRehydrate => process_watcher_album_rehydrate(item).await,
+        IntakeKind::WatcherAlbumReindex => process_watcher_album_reindex(item).await,
         IntakeKind::ExpireCheck => process_expire_check().await,
         IntakeKind::InteractiveAlbum { reply, .. } => {
             // Album aggregates are maintained by deltas at write time; no
@@ -247,9 +247,8 @@ async fn apply_removal(path: std::path::PathBuf) {
 /// Run one watcher-debounced index item. Same pipeline as the scan lane,
 /// without job-barrier accounting.
 ///
-/// When the path is gone the item performs the removal cleanup instead of
-/// indexing: a newer submit can suppress the queued removal, and the cleanup
-/// must not depend on which of the two runs.
+/// When the path is gone the item performs the removal cleanup (shared with
+/// the remove lane) instead of indexing.
 async fn process_watcher_index(item: IntakeItem) {
     if is_superseded(&item) {
         return;
@@ -269,11 +268,11 @@ async fn process_watcher_index(item: IntakeItem) {
     path_epoch::release_generation(&item.path, item.generation);
 }
 
-/// Run one watcher-observed `.albuminfo.xmp` change: re-hydrate the album row
+/// Run one watcher-observed `.albuminfo.xmp` change: reindex the album row
 /// for the directory from its sidecar. A newer submit for the same directory
 /// supersedes this item; a held mutation lease on the directory skips it (the
 /// mutation owns the row until it finishes).
-async fn process_watcher_album_rehydrate(item: IntakeItem) {
+async fn process_watcher_album_reindex(item: IntakeItem) {
     if is_superseded(&item) {
         return;
     }
@@ -283,7 +282,7 @@ async fn process_watcher_album_rehydrate(item: IntakeItem) {
     }
     let dir = item.path.clone();
     match run_io(move || {
-        crate::router::put::edit_album::rehydrate_dir_album(&dir)
+        crate::router::put::edit_album::reindex_dir_album(&dir)
             .map_err(|err| anyhow::anyhow!("{err}"))
     })
     .await
@@ -291,7 +290,7 @@ async fn process_watcher_album_rehydrate(item: IntakeItem) {
         Ok(true) => crate::storage::tree_view::tree_changed(),
         Ok(false) => {}
         Err(err) => warn!(
-            "album sidecar rehydrate failed for {}: {err:#}",
+            "album sidecar reindex failed for {}: {err:#}",
             item.path.display()
         ),
     }

@@ -6,13 +6,8 @@ use std::path::Path;
 /// persisted), `false` once the path is gone.
 ///
 /// A watcher-observed removal is metadata-only: the filesystem is
-/// authoritative and has already changed. The media file is gone (that is
-/// what fired the event) and the `.xmp` sidecar is deliberately left in
-/// place — a media file re-created at the same path (delete + add) must
-/// inherit it, and a sidecar with no media is an orphan the index/sweep
-/// surfaces rather than something the removal guesses about. The serial
-/// writer owns the thumbnail and DB removal. Albums (no path) return
-/// `false`.
+/// authoritative and has already changed, so the `.xmp` sidecar is left for
+/// a re-created media file to inherit. See `docs/design.md`.
 #[quint::operation("OP-12")]
 pub fn clear_asset_path(data: &mut AbstractData, target: &Path) -> bool {
     // The wire path is root-relative; compare the rebuilt absolute form to the

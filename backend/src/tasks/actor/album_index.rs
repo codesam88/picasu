@@ -254,7 +254,7 @@ pub(crate) fn start_index_job(src: &str, clear: bool, root: Option<&str>) -> App
                 crate::process::dir_album::get_or_create_dir_album(dir_clone.clone())?;
                 // A scan heals album metadata from its `.albuminfo.xmp` as
                 // well as media rows, so a missed watcher event converges.
-                if crate::router::put::edit_album::rehydrate_dir_album(&dir_clone)
+                if crate::router::put::edit_album::reindex_dir_album(&dir_clone)
                     .map_err(|err| anyhow::anyhow!("{err}"))?
                 {
                     crate::storage::tree_view::tree_changed();

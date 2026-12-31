@@ -139,7 +139,7 @@ module pipeline_merged {
   // leasedPaths maps to EXACT_LEASES/SUBTREE_LEASES in tasks/path_epoch.rs.
   var leasedPaths: Set[str]
   // albumSidecarPending is model-only: the album row is stale relative to its
-  // `.albuminfo.xmp` (a watcher event or scan has not re-hydrated it yet).
+  // `.albuminfo.xmp` (a watcher event or scan has not reindexd it yet).
   var albumSidecarPending: bool
   // nextAssetId models asset-id allocation via generate_random_hash in model/asset.rs (AssetRecord::new_media/new_album) and flush_tree.rs; code uses random hashes, not a counter.
   var nextAssetId: int
@@ -380,7 +380,7 @@ module pipeline_merged {
   //   FS_RENAME_DIR -> ExternalRenameDir / ApiAssignDirMove
   //   FS_SIDECAR_CREATE / FS_SIDECAR_MODIFY -> ExternalSidecarCreate / ExternalSidecarModify
   //   FS_SIDECAR_DELETE -> ExternalSidecarDelete
-  //   FS_ALBUM_SIDECAR_CREATE / FS_ALBUM_SIDECAR_MODIFY / FS_ALBUM_SIDECAR_DELETE -> ExternalAlbumSidecarChange / RehydrateAlbum
+  //   FS_ALBUM_SIDECAR_CREATE / FS_ALBUM_SIDECAR_MODIFY / FS_ALBUM_SIDECAR_DELETE -> ExternalAlbumSidecarChange / ReindexAlbum
   //   FS_MODIFY_INFLIGHT -> ForceModify
   //   API_UPLOAD -> ApiUpload
   //   API_DELETE -> ApiRemove
@@ -687,7 +687,7 @@ module pipeline_merged {
   // @assumes ASS-3
   // @assumes ASS-6
   // @scope SCOPE-3
-  action RehydrateAlbum: bool = all {
+  action ReindexAlbum: bool = all {
       albumSidecarPending,
       albumSidecarPending' = false,
       files' = files,
@@ -1308,7 +1308,7 @@ module pipeline_merged {
   // @scope SCOPE-3
   // @step-universe ExternalModify, ExternalDelete, ExternalRenameFile, ExternalRenameDir,
   // @step-universe ExternalSidecarCreate, ExternalSidecarModify, ExternalSidecarDelete,
-  // @step-universe ExternalAlbumSidecarChange, RehydrateAlbum,
+  // @step-universe ExternalAlbumSidecarChange, ReindexAlbum,
   // @step-universe ForceModify, MarkUnprocessable, RestoreIndexed, ProcessCrash, LoseThumbs,
   // @step-universe DbLoss, AppSidecarEdit, RotateWriteSidecar, RotateFinish, ApiUpload,
   // @step-universe ApiRemove, ApiMove, ApiAssignDirMove, SubmitScan, SubmitWatcherIndex,
@@ -1327,7 +1327,7 @@ module pipeline_merged {
     ExternalSidecarCreate("p1"), ExternalSidecarCreate("p2"), ExternalSidecarCreate("p3"), ExternalSidecarCreate("p4"), ExternalSidecarCreate("p5"),
     ExternalSidecarModify("p1"), ExternalSidecarModify("p2"), ExternalSidecarModify("p3"), ExternalSidecarModify("p4"), ExternalSidecarModify("p5"),
     ExternalSidecarDelete("p1"), ExternalSidecarDelete("p2"), ExternalSidecarDelete("p3"), ExternalSidecarDelete("p4"), ExternalSidecarDelete("p5"),
-    ExternalAlbumSidecarChange, RehydrateAlbum,
+    ExternalAlbumSidecarChange, ReindexAlbum,
     ForceModify("p1"), ForceModify("p2"), ForceModify("p3"), ForceModify("p4"), ForceModify("p5"),
     MarkUnprocessable("p1"), MarkUnprocessable("p2"), MarkUnprocessable("p3"), MarkUnprocessable("p4"), MarkUnprocessable("p5"),
     RestoreIndexed("p1"), RestoreIndexed("p2"), RestoreIndexed("p3"), RestoreIndexed("p4"), RestoreIndexed("p5"),
@@ -1578,13 +1578,13 @@ module pipeline_merged {
     .then(all { assert(Converged and NoLostUpload and NoPermanentStale), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, nextAssetId' = nextAssetId, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths, albumSidecarPending' = albumSidecarPending })
 
   // Album `.albuminfo.xmp` create/modify/delete marks the album row stale;
-  // the re-hydrate action (and a scan) converges it.
+  // the reindex action (and a scan) converges it.
   // @assumes ASS-3
   // @assumes ASS-6
-  run albumSidecarRehydrateTest = init
+  run albumSidecarReindexTest = init
     .then(ExternalAlbumSidecarChange)
     .then(all { assert(not(Converged) and albumSidecarPending), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, nextAssetId' = nextAssetId, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths, albumSidecarPending' = albumSidecarPending })
-    .then(RehydrateAlbum)
+    .then(ReindexAlbum)
     .then(all { assert(Converged and NoLostUpload and NoPermanentStale and not(albumSidecarPending)), files' = files, generations' = generations, intake' = intake, assetById' = assetById, assetByPath' = assetByPath, dupeIndex' = dupeIndex, metadataPayload' = metadataPayload, thumbPresent' = thumbPresent, sweepPending' = sweepPending, nextAssetId' = nextAssetId, unprocessable' = unprocessable, sweepBatch' = sweepBatch, leasedPaths' = leasedPaths, albumSidecarPending' = albumSidecarPending })
 
   // @assumes ASS-1
@@ -2761,7 +2761,7 @@ module pipeline_merged {
   //     WorkerRemoveApply       tasks/queue/worker.rs remove branch
   //     UploadIndexed           tasks/queue/worker.rs intake apply (index path)
   //     IntakePickupFileGone    tasks/queue/worker.rs gone-file outcome
-  //     RehydrateAlbum          watcher/scan album sidecar rehydrate (edit_album.rs)
+  //     ReindexAlbum          watcher/scan album sidecar reindex (edit_album.rs)
   //     SweepEnumerate          album_index.rs::sweep_stale_asset_paths enumeration
   //     SweepRecheck            sweep_stale_asset_paths inline re-check
   //     SweepRemoveBatchApply   flush_tree.rs::sweep_remove_batch
@@ -3032,7 +3032,7 @@ module pipeline_merged {
   // @scope SCOPE-13
   // @step-universe ExternalModify, ExternalDelete, ExternalRenameFile, ExternalRenameDir,
   // @step-universe ExternalSidecarCreate, ExternalSidecarModify, ExternalSidecarDelete,
-  // @step-universe ExternalAlbumSidecarChange, RehydrateAlbum,
+  // @step-universe ExternalAlbumSidecarChange, ReindexAlbum,
   // @step-universe ForceModify, MarkUnprocessable, RestoreIndexed, AppSidecarEdit,
   // @step-universe RotateWriteSidecar, RotateFinish, ApiUpload,
   // @step-universe ApiRemove, ApiMove, ApiAssignDirMove, SubmitScan, SubmitWatcherIndex,
@@ -3292,7 +3292,7 @@ module pipeline_merged {
     // Untracked ScanRoot branches model the rescan/backstop triggers mixing
     // into the drain; their intake and sweepPending must drain before BeginScan
     // is enabled.
-    all { phase == 1, Stay(RehydrateAlbum) },
+    all { phase == 1, Stay(ReindexAlbum) },
     all { phase == 1, Stay(WorkerApplySuccess) },
     all { phase == 1, Stay(WorkerSkipSuperseded) },
     all { phase == 1, Stay(WorkerSkipStale) },
@@ -3371,7 +3371,7 @@ module pipeline_merged {
     // watermark records the final cycle.
     CompleteScan("r1"),
     CompleteScan("r2"),
-    all { phase == 2, Stay(RehydrateAlbum) },
+    all { phase == 2, Stay(ReindexAlbum) },
     all { phase == 2, Stay(WorkerApplySuccess) },
     all { phase == 2, Stay(WorkerSkipSuperseded) },
     all { phase == 2, Stay(WorkerSkipStale) },

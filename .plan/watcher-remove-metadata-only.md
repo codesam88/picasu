@@ -24,9 +24,9 @@ media file or a sidecar:
 - case 2 (media removed, sidecar remains): the row goes; the sidecar is left
   (a finding, later).
 - case 3a (media replaced): the sidecar must survive so the re-created media
-  inherits it. `prune_asset_path` deletes it, and the `exists` guard added on
-  this branch returns `None` — both lose the sidecar or contaminate the new
-  asset with the old metadata.
+  inherits it. `prune_asset_path` deletes it, and an earlier draft's `exists`
+  guard returned `None` — both lose the sidecar or contaminate the new asset
+  with the old metadata.
 
 And the index x remove pair must be idempotent: a newer submit can suppress
 the queued removal, so the index item must perform the same cleanup when it
@@ -35,8 +35,8 @@ row survives until a backstop.
 
 ## Changes
 
-1. `handle_removed_file` (`start_watcher.rs`): drop the `exists` guard and
-   `prune_asset_path`; clear the record's path via `clear_asset_path`
+1. `handle_removed_file` (`start_watcher.rs`): drop the earlier `exists` guard
+   and `prune_asset_path`; clear the record's path via `clear_asset_path`
    (`process/path.rs`), keep the `Insert`/`Remove` decision, touch no FS
    object. Remove `prune_asset_path` / `remove_asset_file` (only caller).
 2. Shared cleanup: `apply_removal` (`tasks/queue/worker.rs`) resolves the

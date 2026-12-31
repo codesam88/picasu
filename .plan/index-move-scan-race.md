@@ -37,8 +37,9 @@ scan finishes is fine.
   `generate_dynamic_image` → `std::fs::read` with no retry/tolerance.
 - `router/put/assign_album.rs:119-180,186-274:244` — `fs::rename` of file +
   sidecar; no check against index IN_PROGRESS; no requeue of in-flight rows.
-- `tasks/batcher/start_watcher.rs:184-215,261-267` — Remove event prunes the
-  matching row (`handle_removed_file` / `prune_asset_path`).
+- `tasks/batcher/start_watcher.rs:184-215,261-267` — Remove event clears the
+  matching row's path (`handle_removed_file` / `clear_asset_path`); the writer
+  prunes the row and derived state.
 - `tasks/actor/album_index.rs:270-278,604-621` — per-file errors do not abort
   the scan; `increment_failed`.
 - `tasks/actor/album_index.rs:504-573` — sweep prunes stale asset paths after.

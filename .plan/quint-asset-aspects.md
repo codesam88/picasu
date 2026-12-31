@@ -308,14 +308,11 @@ first.
   by REQ-8 (checksum). Derived bytes are secondary under G5, so a residual
   race (asset deleted between the two lookups) is not a goal violation; no new
   requirement opened.]
-- N7 sidecar-only watcher events dropped (`.xmp` filtered) — delayed metadata
-  until media rescan. [scoped assumption 2026-11-14: the media gate
-  (model/media.rs::classify_media_file returns Skip(UnsupportedExtension) for
-  .xmp) drops sidecar-only events by design; delayed metadata heals via rescan
-  (watcher Flag::Rescan + backstop scan, handle_event rescan arm) and the
-  model already carries DroppedSidecarModify with convergence runs. Parked
-  enhancement: a sidecar-only watcher lane that resubmits the sibling media
-  path (specified, not implemented).]
+- N7 sidecar-only watcher events reindex the sibling media (`.xmp` is filtered
+  by the media gate, then mapped to the sibling media path) — implemented
+  2026-12-31 on `fix/ordering-independent-handlers`; delayed metadata still
+  heals via rescan (watcher Flag::Rescan + backstop scan) and the model
+  carries DroppedSidecarModify with convergence runs.
 - N8 upload 200-before-visibility. [modeled 2026-11-13 (step 9):
   store-and-return + fire-and-forget intake enqueue;
   UploadStoredOnly/UploadIndexed/IntakePickupFileGone actions +

@@ -7,7 +7,7 @@
       "Some handlers run as async background tasks, notably the image index. They execute out of sync and may overlap other events and their handlers, so every operation must be safe under that overlap.",
       "Any operation may be interrupted by a crash; operations are arranged so a consistent state is restorable from any set of interrupted in-flight operations."
     ],
-    "ordering_rule": "Handlers do not rely on generation mint order. A removal re-checks the filesystem before pruning, and the sweep treats a generation release as completion, not supersession. The watcher-remove handle-to-flush window remains: the flush apply does not re-check path.exists, so a re-create in that window can still prune (narrow; the re-create's own index re-heals it)."
+    "ordering_rule": "Handlers do not rely on generation mint order. The sweep treats a generation release as completion, not supersession, and the index lane performs the removal cleanup when it finds its path gone, so a removal suppressed by a newer submit still happens."
   },
   "operations": [
     {
@@ -54,8 +54,8 @@
           "test": "backend/src/tests/scan_abort.rs::scan_superseded_by_edit_keeps_the_edit"
         },
         {
-          "model": "albumSidecarRehydrateTest",
-          "test": "backend/src/tasks/batcher/start_watcher.rs::album_sidecar_events_rehydrate_create_modify_remove"
+          "model": "albumSidecarReindexTest",
+          "test": "backend/src/tasks/batcher/start_watcher.rs::album_sidecar_events_reindex_create_modify_remove"
         }
       ],
       "status": "guarded",

@@ -465,18 +465,16 @@ operations.
 
 Why safe: The model's guards are per-item and non-positional (SCOPE-3):
 generations and path leases, never lane order. The implementation keeps the
-handlers order-independent: a removal re-checks the filesystem before pruning,
-the sweep treats a generation release as completion rather than supersession,
-and a scan drops its snapshot when the source is gone at the flush boundary (a
-raw delete carries no generation bump, so the try-and-abort alone cannot catch
-it). One window remains: the watcher-remove lane checks path.exists in the
-handler but the flush apply does not, so a re-create between the two can still
-prune (narrow; the re-create's own index re-heals it).
+handlers order-independent: the sweep treats a generation release as
+completion rather than supersession; a scan drops its snapshot when the source
+is gone at the flush boundary (a raw delete carries no generation bump, so the
+try-and-abort alone cannot catch it); and an index item performs the removal
+cleanup when it finds its path gone, so a removal suppressed by a newer submit
+still happens.
 
 Lifting: Model the debounce delay explicitly (arm vs fire) and the mint-time
-ordering of generations; close the handle-to-flush exists window;
-fairness-aware liveness. The sweep release rule is pinned by the path_epoch
-unit test, not an end-to-end gate.
+ordering of generations; fairness-aware liveness. The sweep release rule is
+pinned by the path_epoch unit test, not an end-to-end gate.
 
 Provisional: the safety argument is weaker than the implementation guarantee.
 
@@ -1116,7 +1114,7 @@ Effects (settled state assuming quiescence after the event):
 Faults:
 
 - event missed (covered): ghost row until sweep marks sweepPending
-- delete+recreate race (covered): the remove and a newer re-index share one
+- delete+recreate race (covered): the remove and a newer reindex share one
   cleanup; whichever runs, the row goes (an index item that finds the path
   gone performs the same cleanup)
 
@@ -1314,7 +1312,7 @@ An album metadata sidecar (.albuminfo.xmp) newly appears in a watched
 directory; the directory's album row must adopt its managed fields.
 
 Target: album sidecar path. Code anchor:
-`backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate`.
+`backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_reindex`.
 
 Preconditions: album sidecar newly present on disk.
 
@@ -1322,25 +1320,25 @@ Touches: files, rows.
 
 Effects (settled state assuming quiescence after the event):
 
-- The album row is re-hydrated from the sidecar: custom_title/title
+- The album row is reindexd from the sidecar: custom_title/title
   (directory-name fallback), description, tags, rating, manual cover, and
   is_trashed; a no-op when the row already matches.
 
 Faults:
 
-- album directory has no registered album row (covered): re-hydrate is a
-  no-op; the next scan/index creates the album from the same sidecar
+- album directory has no registered album row (covered): reindex is a no-op;
+  the next scan/index creates the album from the same sidecar
 - watcher event missed (covered): the row stays stale until the next scan
-  re-hydrates every directory album or a later sidecar event arrives
+  reindexs every directory album or a later sidecar event arrives
 
-Notes: Watcher maps .albuminfo.xmp create to submit_album_sidecar_rehydrate
+Notes: Watcher maps .albuminfo.xmp create to submit_album_sidecar_reindex
 (debounced on the parent directory), which enqueues
-IntakeKind::WatcherAlbumRehydrate and applies read_albuminfo through the
-shared album writer path. Sidecar is not rewritten by re-hydrate beyond the
-shared commit for a present sidecar; a repeated event with a matching row is a
-no-op. Scan re-hydrate heals missed events (album_index.rs dir pass). Modeled:
-ExternalAlbumSidecarChange / RehydrateAlbum, with ScanRoot clearing the
-pending marker.
+IntakeKind::WatcherAlbumReindex and applies read_albuminfo through the shared
+album writer path. Sidecar is not rewritten by reindex beyond the shared
+commit for a present sidecar; a repeated event with a matching row is a no-op.
+Scan reindex heals missed events (album_index.rs dir pass). Modeled:
+ExternalAlbumSidecarChange / ReindexAlbum, with ScanRoot clearing the pending
+marker.
 
 ### FS_ALBUM_SIDECAR_MODIFY (established, actor: watcher)
 
@@ -1348,7 +1346,7 @@ An existing album metadata sidecar (.albuminfo.xmp) changes on disk, for
 example when an external editor rewrites the album title or description.
 
 Target: album sidecar path. Code anchor:
-`backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate`.
+`backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_reindex`.
 
 Preconditions: album sidecar present on disk.
 
@@ -1363,16 +1361,16 @@ Effects (settled state assuming quiescence after the event):
 Faults:
 
 - Picasu's own album-edit sidecar write echoes back as a modify event
-  (covered): re-hydrate compares the row with the sidecar and returns without
+  (covered): reindex compares the row with the sidecar and returns without
   writing when they match
 - watcher event missed (covered): the row stays stale until the next scan
-  re-hydrates the directory album
+  reindexs the directory album
 
 Notes: Same handling as create. The watcher debounces on the parent directory
-and enqueues an album re-hydrate; the equality check makes it idempotent. The
+and enqueues an album reindex; the equality check makes it idempotent. The
 shared writer path rewrites the present sidecar through commit_metadata_edits
 only when the row changed; the next modify echo finds equality and stops.
-Modeled: ExternalAlbumSidecarChange / RehydrateAlbum.
+Modeled: ExternalAlbumSidecarChange / ReindexAlbum.
 
 ### FS_ALBUM_SIDECAR_DELETE (established, actor: watcher)
 
@@ -1380,7 +1378,7 @@ An album metadata sidecar (.albuminfo.xmp) is removed from a watched
 directory; the album row must reset the metadata derived from it to defaults.
 
 Target: album sidecar path. Code anchor:
-`backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate`.
+`backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_reindex`.
 
 Preconditions: album sidecar removed on disk.
 
@@ -1394,14 +1392,14 @@ Effects (settled state assuming quiescence after the event):
 
 Faults:
 
-- re-hydrate writes the sidecar back (covered): an external delete resurrects
-  the file; the row store skips the sidecar write when the sidecar is absent
+- reindex writes the sidecar back (covered): an external delete resurrects the
+  file; the row store skips the sidecar write when the sidecar is absent
 - watcher event missed (covered): the row keeps sidecar-derived metadata until
-  the next scan re-hydrates the directory album
+  the next scan reindexs the directory album
 
-Notes: An absent sidecar reads as defaults; the re-hydrate stores the reset
-row without recreating .albuminfo.xmp. Modeled: ExternalAlbumSidecarChange /
-RehydrateAlbum.
+Notes: An absent sidecar reads as defaults; the reindex stores the reset row
+without recreating .albuminfo.xmp. Modeled: ExternalAlbumSidecarChange /
+ReindexAlbum.
 
 ### API_UPLOAD (established, actor: api)
 
