@@ -48,6 +48,9 @@ pub enum IntakeKind {
     /// Watcher-observed removal: detach the path, then flush + update
     /// barriers (no job barrier).
     WatcherRemove,
+    /// Watcher-observed `.albuminfo.xmp` change: `path` is the album's
+    /// directory; re-hydrate the album row from the sidecar.
+    WatcherAlbumRehydrate,
     /// Periodic expiry sweep (no path, no job barrier).
     ExpireCheck,
     /// Request-path album self-update. `reply` carries the outcome back to
@@ -304,6 +307,22 @@ pub async fn submit_watcher_index(path: PathBuf) -> Result<()> {
         generation: crate::tasks::path_epoch::next_generation(&path),
         mtime,
         len,
+    })
+    .await
+}
+
+/// Enqueue a watcher-observed `.albuminfo.xmp` change for the album directory
+/// `dir_path`. Shares the path generation map with the scan and watcher lanes,
+/// so a newer submit for the same directory supersedes an older re-hydrate.
+pub async fn submit_watcher_album_rehydrate(dir_path: PathBuf) -> Result<()> {
+    let generation = crate::tasks::path_epoch::next_generation(&dir_path);
+    enqueue(IntakeItem {
+        path: dir_path,
+        priority: Priority::Watcher,
+        kind: IntakeKind::WatcherAlbumRehydrate,
+        generation,
+        mtime: None,
+        len: None,
     })
     .await
 }

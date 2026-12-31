@@ -17,6 +17,7 @@ use arrayvec::ArrayString;
 use redb::ReadableTable;
 use rocket::serde::{Deserialize, json::Json};
 use serde::Serialize;
+use std::path::Path;
 
 /// Read-modify-write a single album's metadata payload: fetch it composed
 /// with its identity `AssetRecord` (for `dir_path`/`id`/trash), apply
@@ -29,10 +30,16 @@ use serde::Serialize;
 /// the album's cache is left as it was. An album has the same
 /// cache-must-not-claim-an-unwritten-edit obligation as a photo
 /// (`process::sidecar_edit`).
+///
+/// `mutate` returns whether it changed the album. A `false` return skips the
+/// sidecar write and the store, so re-hydrating a row that already matches its
+/// `.albuminfo.xmp` is a no-op (and does not echo another sidecar write back
+/// into the filesystem).
 fn update_album(
     album_id: ArrayString<64>,
-    mutate: impl FnOnce(&mut AlbumCombined),
-) -> Result<(), AppError> {
+    write_sidecar: bool,
+    mutate: impl FnOnce(&mut AlbumCombined) -> bool,
+) -> Result<bool, AppError> {
     let txn = TREE
         .in_disk
         .begin_write()
@@ -41,7 +48,7 @@ fn update_album(
         let mut metadata_table = txn
             .open_table(METADATA_TABLE)
             .or_raise(|| (ErrorKind::Database, "Failed to open data table"))?;
-        let id_table = txn
+        let mut id_table = txn
             .open_table(ASSET_BY_ID)
             .or_raise(|| (ErrorKind::Database, "Failed to open ASSET_BY_ID"))?;
 
@@ -51,6 +58,7 @@ fn update_album(
             .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Album not found"))?;
         let record: AssetRecord = serde_json::from_str(record_json.value())
             .or_raise(|| (ErrorKind::Database, "Failed to deserialize AssetRecord"))?;
+        drop(record_json);
         if record.kind != AssetKind::Album {
             return Err(AppError::new(
                 ErrorKind::InvalidInput,
@@ -70,22 +78,111 @@ fn update_album(
             ));
         };
 
-        mutate(&mut album);
+        if !mutate(&mut album) {
+            return Ok(false);
+        }
 
         let edited = [EditedItem {
             asset_id: album_id,
             data: AbstractData::Album(album),
         }];
-        commit_metadata_edits(&edited, |album_id, data: &AbstractData| {
+        let mut store = |album_id: &ArrayString<64>, data: &AbstractData| {
             metadata_table
                 .insert(&**album_id, to_metadata_record(data))
                 .map(|_previous| ())
-                .or_raise(|| (ErrorKind::Database, "Failed to update album"))
-        })?;
+                .or_raise(|| (ErrorKind::Database, "Failed to update album"))?;
+            // Album trash lives on the identity record, not the metadata
+            // payload; keep it in step when a re-hydrate flips it.
+            if let AbstractData::Album(album) = data
+                && album.metadata.is_trashed != record.is_trashed
+            {
+                let mut updated = record.clone();
+                updated.is_trashed = album.metadata.is_trashed;
+                let json = serde_json::to_string(&updated)
+                    .or_raise(|| (ErrorKind::Database, "Failed to serialize album record"))?;
+                id_table
+                    .insert(&**album_id, json.as_str())
+                    .map(|_previous| ())
+                    .or_raise(|| (ErrorKind::Database, "Failed to update album record"))?;
+            }
+            Ok(())
+        };
+        if write_sidecar {
+            commit_metadata_edits(&edited, &mut store)?;
+        } else {
+            let edited_path = edited[0].data.absolute_source_path().unwrap_or_default();
+            let _lease = crate::tasks::path_epoch::lease_paths([edited_path]);
+            store(&album_id, &edited[0].data)?;
+        }
     }
     txn.commit()
         .or_raise(|| (ErrorKind::Database, "Failed to commit transaction"))?;
-    Ok(())
+    Ok(true)
+}
+
+/// Re-read `.albuminfo.xmp` for the dir-album at `dir_path` and apply its
+/// managed values to the album row through [`update_album`]: custom title
+/// (with the directory-name title fallback), description, tags, rating,
+/// manual cover, and the trashed flag. An absent sidecar resets those fields
+/// to their defaults. Returns whether the row changed.
+///
+/// A sidecar written by Picasu's own edit endpoints produces a watcher echo;
+/// the row already holds those values, so the comparison makes the re-hydrate
+/// a no-op rather than writing the sidecar again in a loop.
+pub(crate) fn rehydrate_dir_album(dir_path: &Path) -> Result<bool, AppError> {
+    let album_id = crate::process::dir_album::get_album_id_for_dir(dir_path).or_else(|| {
+        crate::storage::asset_store::get_asset_id_by_path(&dir_path.to_string_lossy())
+            .ok()
+            .flatten()
+    });
+    let Some(album_id) = album_id else {
+        return Ok(false);
+    };
+    let albuminfo = crate::process::dir_album::read_albuminfo(dir_path);
+    // A removed sidecar is not recreated: the row resets to defaults while
+    // the filesystem keeps its absent-sidecar truth.
+    let sidecar_present = dir_path.join(".albuminfo.xmp").exists();
+    let crate::process::xmp::XmpData {
+        tags,
+        description,
+        rating,
+        title,
+        cover_asset_id,
+        trashed,
+        ..
+    } = albuminfo;
+    update_album(album_id, sidecar_present, |album| {
+        let default_title =
+            crate::process::dir_album::derive_default_title(&album.metadata.dir_path);
+        let desired_custom_title = title;
+        let desired_title = desired_custom_title.clone().unwrap_or(default_title);
+        let desired_cover = cover_asset_id
+            .as_deref()
+            .and_then(|id| ArrayString::from(id).ok());
+        let cover_changed = desired_cover != album.metadata.manual_cover;
+        let changed = album.metadata.custom_title != desired_custom_title
+            || album.metadata.title.as_deref() != Some(desired_title.as_str())
+            || album.object.description != description
+            || album.object.tags != tags
+            || album.object.rating != rating
+            || album.metadata.is_trashed != trashed
+            || cover_changed;
+        if !changed {
+            return false;
+        }
+        album.metadata.custom_title = desired_custom_title;
+        album.metadata.title = Some(desired_title);
+        album.object.description = description;
+        album.object.tags = tags;
+        album.object.rating = rating;
+        album.metadata.is_trashed = trashed;
+        if cover_changed {
+            album.metadata.manual_cover = desired_cover;
+            album.metadata.cover = desired_cover;
+            album.metadata.aggregates_dirty = true;
+        }
+        true
+    })
 }
 
 /// Payload for updating a specific album's cover image.
@@ -332,7 +429,7 @@ pub async fn set_album_title(
             }
         }
 
-        update_album(album_id, |album| {
+        update_album(album_id, true, |album| {
             album
                 .metadata
                 .custom_title
@@ -342,7 +439,9 @@ pub async fn set_album_title(
                     &album.metadata.absolute_dir_path().to_string_lossy(),
                 ))
             });
-        })
+            true
+        })?;
+        Ok(())
     })
     .await
     .or_raise(|| (ErrorKind::Internal, "Failed to join blocking task"))??;

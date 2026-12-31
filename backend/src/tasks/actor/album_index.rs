@@ -250,12 +250,20 @@ pub(crate) fn start_index_job(src: &str, clear: bool, root: Option<&str>) -> App
                 break;
             }
             let dir_clone = dir.clone();
-            match tokio::task::spawn_blocking(move || {
-                crate::process::dir_album::get_or_create_dir_album(dir_clone)
+            match tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+                crate::process::dir_album::get_or_create_dir_album(dir_clone.clone())?;
+                // A scan heals album metadata from its `.albuminfo.xmp` as
+                // well as media rows, so a missed watcher event converges.
+                if crate::router::put::edit_album::rehydrate_dir_album(&dir_clone)
+                    .map_err(|err| anyhow::anyhow!("{err}"))?
+                {
+                    crate::storage::tree_view::tree_changed();
+                }
+                Ok(())
             })
             .await
             {
-                Ok(Ok(_)) => {}
+                Ok(Ok(())) => {}
                 Ok(Err(err)) => warn!("Failed to ensure dir album for {}: {err}", dir.display()),
                 Err(err) => warn!("spawn_blocking failed in dir album pass: {err}"),
             }

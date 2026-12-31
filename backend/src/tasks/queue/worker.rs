@@ -142,6 +142,7 @@ async fn dispatch_item(item: IntakeItem) {
         IntakeKind::Scan { job_id } => process_scan_item(item, job_id).await,
         IntakeKind::WatcherIndex => process_watcher_index(item).await,
         IntakeKind::WatcherRemove => process_watcher_remove(item).await,
+        IntakeKind::WatcherAlbumRehydrate => process_watcher_album_rehydrate(item).await,
         IntakeKind::ExpireCheck => process_expire_check().await,
         IntakeKind::InteractiveAlbum { reply, .. } => {
             // Album aggregates are maintained by deltas at write time; no
@@ -264,6 +265,35 @@ async fn process_watcher_index(item: IntakeItem) {
     }
     if !item.path.exists() {
         apply_removal(item.path.clone()).await;
+    }
+    path_epoch::release_generation(&item.path, item.generation);
+}
+
+/// Run one watcher-observed `.albuminfo.xmp` change: re-hydrate the album row
+/// for the directory from its sidecar. A newer submit for the same directory
+/// supersedes this item; a held mutation lease on the directory skips it (the
+/// mutation owns the row until it finishes).
+async fn process_watcher_album_rehydrate(item: IntakeItem) {
+    if is_superseded(&item) {
+        return;
+    }
+    if path_epoch::is_busy(&item.path) {
+        path_epoch::release_generation(&item.path, item.generation);
+        return;
+    }
+    let dir = item.path.clone();
+    match run_io(move || {
+        crate::router::put::edit_album::rehydrate_dir_album(&dir)
+            .map_err(|err| anyhow::anyhow!("{err}"))
+    })
+    .await
+    {
+        Ok(true) => crate::storage::tree_view::tree_changed(),
+        Ok(false) => {}
+        Err(err) => warn!(
+            "album sidecar rehydrate failed for {}: {err:#}",
+            item.path.display()
+        ),
     }
     path_epoch::release_generation(&item.path, item.generation);
 }
