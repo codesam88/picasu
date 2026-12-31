@@ -205,44 +205,26 @@ async fn process_scan_item(item: IntakeItem, job_id: u64) {
     note_item_complete(&progress);
 }
 
-/// Run one watcher-debounced index item. Same pipeline as the scan lane,
-/// without job-barrier accounting.
-async fn process_watcher_index(item: IntakeItem) {
-    if is_superseded(&item) {
-        return;
-    }
-    if is_stale(&item) || path_epoch::is_busy(&item.path) {
-        path_epoch::release_generation(&item.path, item.generation);
-        return;
-    }
-    if let Err(err) = crate::workflow::process_file(item.path.clone()).await {
-        crate::error::handle_error(err);
-    }
-    path_epoch::release_generation(&item.path, item.generation);
-}
-
-/// Run one watcher-observed removal: resolve the detached record on the
-/// blocking pool, flush it through the serial writer, then the same flush +
-/// update barriers the removal used to run inline.
-async fn process_watcher_remove(item: IntakeItem) {
+/// The removal cleanup for `path`, shared by the watcher-remove lane and by
+/// an index item that finds its path gone.
+///
+/// Resolves the record that owns `path`, clears its path, and hands the row
+/// (and its derivatives) to the serial writer. Metadata-only: the filesystem
+/// has already changed, and the sidecar is left in place for a re-created
+/// media file to inherit. Shared so a removal suppressed by a newer submit
+/// still happens when that submit runs and finds the path missing.
+async fn apply_removal(path: std::path::PathBuf) {
     use crate::tasks::batcher::start_watcher::{RemovalAction, handle_removed_file};
-    use crate::tasks::queue::writer::barrier;
 
-    if is_superseded(&item) {
-        return;
-    }
-    if path_epoch::is_busy(&item.path) {
-        path_epoch::release_generation(&item.path, item.generation);
-        return;
-    }
-    let path = item.path.clone();
-    let action = match run_io(move || Ok::<_, anyhow::Error>(handle_removed_file(&path))).await {
+    let action = match run_io({
+        let path = path.clone();
+        move || Ok::<_, anyhow::Error>(handle_removed_file(&path))
+    })
+    .await
+    {
         Ok(action) => action,
         Err(err) => {
-            warn!(
-                "removal handler failed for {}: {err:#}",
-                item.path.display()
-            );
+            warn!("removal handler failed for {}: {err:#}", path.display());
             None
         }
     };
@@ -259,6 +241,46 @@ async fn process_watcher_remove(item: IntakeItem) {
         }
         None => {}
     }
+}
+
+/// Run one watcher-debounced index item. Same pipeline as the scan lane,
+/// without job-barrier accounting.
+///
+/// When the path is gone the item performs the removal cleanup instead of
+/// indexing: a newer submit can suppress the queued removal, and the cleanup
+/// must not depend on which of the two runs.
+async fn process_watcher_index(item: IntakeItem) {
+    if is_superseded(&item) {
+        return;
+    }
+    if is_stale(&item) || path_epoch::is_busy(&item.path) {
+        path_epoch::release_generation(&item.path, item.generation);
+        return;
+    }
+    if item.path.exists()
+        && let Err(err) = crate::workflow::process_file(item.path.clone()).await
+    {
+        crate::error::handle_error(err);
+    }
+    if !item.path.exists() {
+        apply_removal(item.path.clone()).await;
+    }
+    path_epoch::release_generation(&item.path, item.generation);
+}
+
+/// Run one watcher-observed removal: the shared cleanup, then the same flush +
+/// update barrier the removal used to run inline.
+async fn process_watcher_remove(item: IntakeItem) {
+    use crate::tasks::queue::writer::barrier;
+
+    if is_superseded(&item) {
+        return;
+    }
+    if path_epoch::is_busy(&item.path) {
+        path_epoch::release_generation(&item.path, item.generation);
+        return;
+    }
+    apply_removal(item.path.clone()).await;
     path_epoch::release_generation(&item.path, item.generation);
     barrier().await;
 }
