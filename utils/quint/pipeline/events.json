@@ -132,7 +132,7 @@
         },
         {
           "fault": "delete+recreate race",
-          "consequence": "the remove and a newer re-index share one cleanup; whichever runs, the row goes (an index item that finds the path gone performs the same cleanup)",
+          "consequence": "the remove and a newer reindex share one cleanup; whichever runs, the row goes (an index item that finds the path gone performs the same cleanup)",
           "status": "covered"
         }
       ],
@@ -314,23 +314,23 @@
         "files",
         "rows"
       ],
-      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate",
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_reindex",
       "effects": [
-        "The album row is re-hydrated from the sidecar: custom_title/title (directory-name fallback), description, tags, rating, manual cover, and is_trashed; a no-op when the row already matches."
+        "The album row is reindexd from the sidecar: custom_title/title (directory-name fallback), description, tags, rating, manual cover, and is_trashed; a no-op when the row already matches."
       ],
       "faults": [
         {
           "fault": "album directory has no registered album row",
-          "consequence": "re-hydrate is a no-op; the next scan/index creates the album from the same sidecar",
+          "consequence": "reindex is a no-op; the next scan/index creates the album from the same sidecar",
           "status": "covered"
         },
         {
           "fault": "watcher event missed",
-          "consequence": "the row stays stale until the next scan re-hydrates every directory album or a later sidecar event arrives",
+          "consequence": "the row stays stale until the next scan reindexs every directory album or a later sidecar event arrives",
           "status": "covered"
         }
       ],
-      "notes": "Watcher maps .albuminfo.xmp create to submit_album_sidecar_rehydrate (debounced on the parent directory), which enqueues IntakeKind::WatcherAlbumRehydrate and applies read_albuminfo through the shared album writer path. Sidecar is not rewritten by re-hydrate beyond the shared commit for a present sidecar; a repeated event with a matching row is a no-op. Scan re-hydrate heals missed events (album_index.rs dir pass). Modeled: ExternalAlbumSidecarChange / RehydrateAlbum, with ScanRoot clearing the pending marker."
+      "notes": "Watcher maps .albuminfo.xmp create to submit_album_sidecar_reindex (debounced on the parent directory), which enqueues IntakeKind::WatcherAlbumReindex and applies read_albuminfo through the shared album writer path. Sidecar is not rewritten by reindex beyond the shared commit for a present sidecar; a repeated event with a matching row is a no-op. Scan reindex heals missed events (album_index.rs dir pass). Modeled: ExternalAlbumSidecarChange / ReindexAlbum, with ScanRoot clearing the pending marker."
     },
     {
       "name": "FS_ALBUM_SIDECAR_MODIFY",
@@ -345,23 +345,23 @@
         "files",
         "rows"
       ],
-      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate",
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_reindex",
       "effects": [
         "The album row converges to the sidecar's managed fields; changed fields are stored through the album writer path, matching rows are a no-op (so Picasu's own edit echo settles without looping)."
       ],
       "faults": [
         {
           "fault": "Picasu's own album-edit sidecar write echoes back as a modify event",
-          "consequence": "re-hydrate compares the row with the sidecar and returns without writing when they match",
+          "consequence": "reindex compares the row with the sidecar and returns without writing when they match",
           "status": "covered"
         },
         {
           "fault": "watcher event missed",
-          "consequence": "the row stays stale until the next scan re-hydrates the directory album",
+          "consequence": "the row stays stale until the next scan reindexs the directory album",
           "status": "covered"
         }
       ],
-      "notes": "Same handling as create. The watcher debounces on the parent directory and enqueues an album re-hydrate; the equality check makes it idempotent. The shared writer path rewrites the present sidecar through commit_metadata_edits only when the row changed; the next modify echo finds equality and stops. Modeled: ExternalAlbumSidecarChange / RehydrateAlbum."
+      "notes": "Same handling as create. The watcher debounces on the parent directory and enqueues an album reindex; the equality check makes it idempotent. The shared writer path rewrites the present sidecar through commit_metadata_edits only when the row changed; the next modify echo finds equality and stops. Modeled: ExternalAlbumSidecarChange / ReindexAlbum."
     },
     {
       "name": "FS_ALBUM_SIDECAR_DELETE",
@@ -376,23 +376,23 @@
         "files",
         "rows"
       ],
-      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_rehydrate",
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_album_sidecar_reindex",
       "effects": [
         "The album row resets custom_title to none and title to the directory-derived default, clears description/tags/rating/cover and the trashed flag, and leaves the removed sidecar absent."
       ],
       "faults": [
         {
-          "fault": "re-hydrate writes the sidecar back",
+          "fault": "reindex writes the sidecar back",
           "consequence": "an external delete resurrects the file; the row store skips the sidecar write when the sidecar is absent",
           "status": "covered"
         },
         {
           "fault": "watcher event missed",
-          "consequence": "the row keeps sidecar-derived metadata until the next scan re-hydrates the directory album",
+          "consequence": "the row keeps sidecar-derived metadata until the next scan reindexs the directory album",
           "status": "covered"
         }
       ],
-      "notes": "An absent sidecar reads as defaults; the re-hydrate stores the reset row without recreating .albuminfo.xmp. Modeled: ExternalAlbumSidecarChange / RehydrateAlbum."
+      "notes": "An absent sidecar reads as defaults; the reindex stores the reset row without recreating .albuminfo.xmp. Modeled: ExternalAlbumSidecarChange / ReindexAlbum."
     },
     {
       "name": "API_UPLOAD",

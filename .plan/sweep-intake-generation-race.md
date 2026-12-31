@@ -48,8 +48,9 @@ file.
 
 The path generation is minted when a handler runs, not when the event is
 observed, so the watcher debounce can mint a stale re-index after a later
-removal. Fixed separately by making the handlers order-independent:
-`handle_removed_file` re-checks `path.exists()`, and the sweep uses
+removal. Fixed by making the handlers order-independent: the removal is
+metadata-only (the sidecar is left for a re-created media file), the index
+lane performs the same cleanup when it finds its path gone, and the sweep uses
 `path_epoch::generation_superseded` (a release is completion, not
 supersession). Documented as SCOPE-19.
 
@@ -57,8 +58,9 @@ supersession). Documented as SCOPE-19.
 
 1. Repro `scan_dropped_when_source_vanishes` (red pre-fix, green post-fix).
 2. Full suite repeatedly at `-j 8`; stateful module at `PROPTEST_CASES=300`.
-3. `SCOPE-19` notes the flush-boundary check; `operations.json` OP-1 guard.
-4. Residual: the watcher-remove handle-to-flush window (see SCOPE-19).
+3. `SCOPE-19` notes the parallel-handler strategy; `operations.json` OP-1
+   guard.
+4. Residual: the debounce mint-time ordering (see SCOPE-19).
 
 ## Delivery coverage (e2e)
 

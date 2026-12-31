@@ -354,6 +354,12 @@ through `xmpkit`'s serializer, preserving any properties it does not manage.
 Media files themselves are never rewritten: sidecars are the only metadata
 this backend writes.
 
+External sidecar edits are authoritative too: a `{basename}.{ext}.xmp`
+create/modify/remove is picked up by the filesystem watcher and reindexes the
+sibling media, and an `.albuminfo.xmp` change reindexes the directory's album
+(title/description/tags/rating/manual cover/trash). Removing a sidecar resets
+the derived values to defaults and does not recreate the file.
+
 ### Implementation notes
 
 - **EXIF dates** use format `YYYY:MM:DD HH:MM:SS` (with colons in the date

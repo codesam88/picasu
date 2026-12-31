@@ -278,7 +278,18 @@ surfaces require the others to be regenerated or checked together.
 - When an indexed file is removed, watcher removal handling resolves the
   recorded path through the path index and prunes the asset record, duplicate
   membership, and derived state. It does not compute a content hash to find a
-  replacement record and does not remove another same-hash file.
+  replacement record and does not remove another same-hash file. The removal
+  is metadata-only: the filesystem is authoritative and has already changed,
+  so the `.xmp` sidecar is left in place for a media file re-created at the
+  same path to inherit; a sidecar left with no media is an orphan the index
+  and sweep surface rather than something the removal deletes on a guess.
+
+- A change to a sidecar is a change to the metadata it describes: an external
+  `{basename}.{ext}.xmp` create, modify or remove reindexes the sibling media,
+  and an external `.albuminfo.xmp` create, modify or remove reindexes the
+  directory's album (title with the directory-name fallback, description,
+  tags, rating, manual cover, trash flag). Removing a sidecar resets the
+  derived metadata to defaults and does not recreate the file.
 
 - Manual indexing performs the same stale-path reconciliation under the
   indexed directory after scanning for new files. A moved or renamed file is
@@ -294,6 +305,9 @@ surfaces require the others to be regenerated or checked together.
 - Users may move albums, set the pretty name and set the album image
 - Album properties are saved per directory in a file .albuminfo: albumimage =
   path/to/image albumname = pretty name albumnotes = {markdown text?}
+- An external edit to `.albuminfo.xmp` updates the album row (title, cover,
+  notes, tags, rating, trash), and removing it resets them to the
+  directory-derived defaults.
 
 ### Photo Properties
 

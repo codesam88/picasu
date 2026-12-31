@@ -121,11 +121,13 @@ newPassword}` for an admin reset of another user).
 
 ### Backfilling pre-existing files
 
-The filesystem watcher only reacts to _future_ create/modify events — it does
-not scan files already sitting under `image_home` when the app starts. After
-setting `image_home`, use **Scan Now** in the web UI to index what's already
-there. Scan Now re-walks the tree and indexes every media file it finds —
-identity is by path, and a content hash is computed per file only for
+The filesystem watcher reacts to _future_ filesystem events — create, modify,
+remove and rename, including `.xmp` sidecar changes (a media sidecar reindexes
+its sibling media; an `.albuminfo.xmp` reindexes the directory's album). It
+does not scan files already sitting under `image_home` when the app starts.
+After setting `image_home`, use **Scan Now** in the web UI to index what's
+already there. Scan Now re-walks the tree and indexes every media file it
+finds — identity is by path, and a content hash is computed per file only for
 duplicate grouping. Safe to re-run routinely.
 
 ### Personal areas (`users_home`)

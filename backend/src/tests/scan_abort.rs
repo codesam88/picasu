@@ -123,10 +123,6 @@ fn scan_superseded_by_edit_keeps_the_edit() {
 /// vanishes without a generation bump (a raw external delete, which the
 /// watcher-less test harness and a missed inotify event both produce). The
 /// sweep owns removal, so the scan must not flush a row for a gone file.
-///
-/// This is the `[final] row existence diverged` flake: the row was minted
-/// after the final rescan's sweep had already enumerated, so it survived
-/// that scan.
 #[test]
 fn scan_dropped_when_source_vanishes() {
     let _guard = lock();
