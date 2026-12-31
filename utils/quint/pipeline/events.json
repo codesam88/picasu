@@ -108,7 +108,7 @@
     {
       "name": "FS_DELETE",
       "status": "established",
-      "description": "A watched file is removed from disk. Handled directly via the remove lane, not deferred to the sweep; ghosts cover missed events only.",
+      "description": "A watched file is removed from disk. Handled directly via the remove lane, metadata-only; ghosts cover missed events only.",
       "actor": "watcher",
       "target": "file path",
       "preconditions": [
@@ -121,7 +121,8 @@
       "code_ref": "backend/src/tasks/batcher/start_watcher.rs:handle_removed_file",
       "effects": [
         "Row pruned (record kept, minus the path, only if other paths remain).",
-        "Thumbnail references decremented."
+        "Thumbnail and content-addressed derivatives removed.",
+        "The .xmp sidecar is left in place: a media file re-created at the same path inherits it, and a sidecar with no media is an orphan the index/sweep surfaces."
       ],
       "faults": [
         {
@@ -131,11 +132,11 @@
         },
         {
           "fault": "delete+recreate race",
-          "consequence": "generation order decides and the handler re-checks path.exists; a stale remove is a no-op, with a narrow handle-to-flush window the flush apply does not re-check (modeled)",
+          "consequence": "the remove and a newer re-index share one cleanup; whichever runs, the row goes (an index item that finds the path gone performs the same cleanup)",
           "status": "covered"
         }
       ],
-      "notes": "Watcher-observed deletion prunes the row directly via the remove lane (record kept only if other paths remain, else the row is removed); ghosts and sweepPending cover missed events only. See ASS-3."
+      "notes": "Watcher-observed deletion prunes the row directly via the remove lane (record kept only if other paths remain, else the row is removed) and touches nothing on disk; ghosts and sweepPending cover missed events only. See ASS-3."
     },
     {
       "name": "FS_RENAME_FILE",
@@ -243,7 +244,7 @@
       "affected_state": [
         "files"
       ],
-      "code_ref": "backend/src/model/media.rs:classify_media_file",
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_sibling_media_index",
       "effects": [
         "Row augmented with sidecar metadata (sibling media path resubmitted; a present sidecar forces reprocess)."
       ],
@@ -252,14 +253,9 @@
           "fault": "media file not present yet",
           "consequence": "resubmit open-fails; the media's own create event indexes it when it lands",
           "status": "covered"
-        },
-        {
-          "fault": "xmp-to-media mapping unimplemented (watcher gate drops xmp events)",
-          "consequence": "xmp-only events dropped today; augmentation does not happen until a code change",
-          "status": "open"
         }
       ],
-      "notes": "A create for just the .xmp of an existing asset resubmits the sibling media path (never the xmp path itself: sidecars fail the media-extension gate); reprocessing augments the row with sidecar metadata, since a present sidecar forces reprocess. Covers delayed sidecar arrival via background transfer; if the media file itself is not yet present, its own create event indexes it when it lands. Ordering: independent of the media event's arrival - generations supersede stale items and reprocessing is idempotent, so no cross-path coalescing is required for convergence (the 1s debounce stays per-path efficiency only). Specified; xmp-to-media mapping not yet implemented."
+      "notes": "A create for just the .xmp of an existing asset resubmits the sibling media path (never the xmp path itself: sidecars fail the media-extension gate); reprocessing augments the row with sidecar metadata, since a present sidecar forces reprocess. Covers delayed sidecar arrival via background transfer; if the media file itself is not yet present, its own create event indexes it when it lands. Ordering: independent of the media event's arrival - generations supersede stale items and reprocessing is idempotent, so no cross-path coalescing is required for convergence (the 1s debounce stays per-path efficiency only). Implemented: submit_sibling_media_index maps a sidecar to its sibling media."
     },
     {
       "name": "FS_SIDECAR_MODIFY",
@@ -273,18 +269,12 @@
       "affected_state": [
         "files"
       ],
-      "code_ref": "backend/src/model/media.rs:classify_media_file",
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_sibling_media_index",
       "effects": [
         "Row's sidecar-derived metadata refreshed via full reprocess (sibling media path resubmitted)."
       ],
-      "faults": [
-        {
-          "fault": "xmp-to-media mapping unimplemented",
-          "consequence": "same gap as FS_SIDECAR_CREATE",
-          "status": "open"
-        }
-      ],
-      "notes": "Same handling as create: resubmit the sibling media path; full reprocess refreshes sidecar-derived metadata (including a separately renamed sidecar, handled as delete plus create converging to the same state). Ordering: as FS_SIDECAR_CREATE - independent resubmits converge regardless of order. Specified; same mapping as create."
+      "faults": [],
+      "notes": "Same handling as create: resubmit the sibling media path; full reprocess refreshes sidecar-derived metadata (including a separately renamed sidecar, handled as delete plus create converging to the same state). Ordering: as FS_SIDECAR_CREATE - independent resubmits converge regardless of order. Implemented: same mapping as create."
     },
     {
       "name": "FS_SIDECAR_DELETE",
@@ -298,7 +288,7 @@
       "affected_state": [
         "files"
       ],
-      "code_ref": "backend/src/model/media.rs:classify_media_file",
+      "code_ref": "backend/src/tasks/batcher/start_watcher.rs:submit_sibling_media_index",
       "effects": [
         "Row drops sidecar-derived state (sibling media path resubmitted; reprocess must drop it)."
       ],

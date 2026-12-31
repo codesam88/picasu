@@ -1152,13 +1152,17 @@ module pipeline_merged {
 
   // @operation OP-8
   // @operation OP-12
+  // @operation OP-1
   // @assumes ASS-3
   // @scope SCOPE-19
+  // The watcher-index lane performs this same cleanup when it finds its path
+  // gone (process_watcher_index -> apply_removal), so a removal suppressed by
+  // a newer submit still happens; metadata-only (the sidecar is left).
   action WorkerRemoveApply: bool = {
     nondet it = oneOf(if (intake.size() > 0) intake else Set({ path: "p1", generation: 0, kind: "remove", mtime: ABSENT, len: ABSENT }))
     all {
       intake.size() > 0,
-      it.kind == "remove",
+      (it.kind == "remove" or it.kind == "watcher"),
       it.generation == generations.get(it.path),
       not(files.get(it.path).present),
       not(it.path.in(leasedPaths)),
@@ -2235,7 +2239,10 @@ module pipeline_merged {
   // @assumes ASS-3
   // @assumes ASS-6
   // @scope SCOPE-4
-  // IntakePickupFileGone maps to tasks/queue/worker.rs intake application running workflow::process_file (gone-file outcome per worker drop).
+  // IntakePickupFileGone maps to the scan lane's intake application running
+  // workflow::process_file: a scan item whose source vanished mid-walk drops
+  // its flush (no row minted) and the sweep owns the row removal. The watcher
+  // index's gone-file outcome is WorkerRemoveApply instead.
   action IntakePickupFileGone(p: str): bool = {
     nondet it = oneOf(if (intake.exists(i => i.path == p)) intake.filter(i => i.path == p) else Set({ path: p, generation: 0, kind: "watcher", mtime: 0, len: 0 }))
     all {

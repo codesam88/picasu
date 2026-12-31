@@ -199,6 +199,42 @@ fn submit_to_debounce_pool(path: PathBuf) {
     });
 }
 
+/// Whether `path` is a per-asset `.xmp` sidecar (not the album's
+/// `.albuminfo.xmp`, which describes a directory rather than one asset).
+fn is_asset_sidecar(path: &Path) -> bool {
+    let is_xmp = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+    let is_album_info = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case(".albuminfo.xmp"));
+    is_xmp && !is_album_info
+}
+
+/// The media file a `.xmp` sidecar describes: the same stem with a supported
+/// media extension in the same directory. `None` when the sidecar has no
+/// sibling media (an orphan, which the index/sweep surfaces).
+fn sibling_media(sidecar: &Path) -> Option<PathBuf> {
+    let parent = sidecar.parent()?;
+    let stem = sidecar.file_stem()?;
+    std::fs::read_dir(parent)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.file_stem().is_some_and(|s| s == stem) && is_valid_media_file(path))
+}
+
+/// A sidecar create/modify/remove is metadata for its sibling media file:
+/// re-index that media so the sidecar is adopted or dropped, debounced like a
+/// media event.
+fn submit_sibling_media_index(sidecar: &Path) {
+    if let Some(media) = sibling_media(sidecar) {
+        submit_to_debounce_pool(media);
+    }
+}
+
 /// Handle an external file removal: find the DB record that owns `path`,
 /// clear the record's path, and if no path remains remove the
 /// record + thumbnail.
@@ -228,13 +264,7 @@ pub(crate) enum RemovalAction {
 #[quint::event("FS_DELETE")]
 #[quint::operation("OP-12")]
 pub(crate) fn handle_removed_file(removed: &Path) -> Option<RemovalAction> {
-    use crate::process::path::prune_asset_path;
-
-    // A removal processed after the file came back is stale. The filesystem is
-    // authoritative (ASS-3), so leave the live file and its row alone.
-    if removed.exists() {
-        return None;
-    }
+    use crate::process::path::clear_asset_path;
 
     // Scan in-memory tree to find the record that owns this path.
     let matching: Option<AbstractData> = {
@@ -254,11 +284,11 @@ pub(crate) fn handle_removed_file(removed: &Path) -> Option<RemovalAction> {
         return None; // Unknown file, nothing to do.
     };
 
-    // prune_asset_path removes the file (already gone — harmless NotFound),
-    // clears the record's path, and removes the thumbnail once the path is
-    // gone.
+    // Metadata-only: clear the record's path and let the serial writer drop
+    // the row and its derivatives. The sidecar is left for a re-created media
+    // file to inherit.
     let original_entry = abstract_data.path().cloned();
-    let has_path = prune_asset_path(&mut abstract_data, removed);
+    let has_path = clear_asset_path(&mut abstract_data, removed);
 
     if has_path {
         Some(RemovalAction::Insert(abstract_data))
@@ -518,6 +548,8 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             for path in path_list {
                 if is_valid_media_file(&path) {
                     submit_to_debounce_pool(path);
+                } else if is_asset_sidecar(&path) {
+                    submit_sibling_media_index(&path);
                 }
             }
 
@@ -583,10 +615,14 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
                         for p in path_list {
                             if is_valid_media_file(&p) {
                                 submit_to_debounce_pool(p);
+                            } else if is_asset_sidecar(&p) {
+                                submit_sibling_media_index(&p);
                             }
                         }
                     } else if is_valid_media_file(path) {
                         submit_to_debounce_pool(path.clone());
+                    } else if is_asset_sidecar(path) {
+                        submit_sibling_media_index(path);
                     }
                 }
                 register_created_dirs(dir_list);
@@ -605,6 +641,8 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             for path in path_list {
                 if is_valid_media_file(&path) {
                     submit_to_debounce_pool(path);
+                } else if is_asset_sidecar(&path) {
+                    submit_sibling_media_index(&path);
                 }
             }
         }
@@ -613,6 +651,8 @@ pub(crate) fn handle_event(event: Event, image_root: &Path, users_root: Option<&
             for path in event.paths {
                 if is_valid_media_file(&path) {
                     submit_removal_to_watcher(path);
+                } else if is_asset_sidecar(&path) {
+                    submit_sibling_media_index(&path);
                 }
             }
         }
@@ -970,7 +1010,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::items_after_statements)]
-    fn handle_removed_file_keeps_a_path_that_is_back() {
+    fn handle_removed_file_leaves_the_sidecar() {
         let _guard = crate::tests::bootstrap::lock();
         let _ = &*crate::tests::bootstrap::TEST_ENV;
         let _client = crate::tests::bootstrap::setup_image_home();
@@ -979,7 +1019,50 @@ mod tests {
         use crate::model::asset::{AssetKind, AssetRecord};
         use crate::storage::asset_store;
         let image_home = crate::tests::bootstrap::test_image_home();
-        let path = image_home.join("restored.jpg");
+        let path = image_home.join("removed.jpg");
+        std::fs::write(&path, b"jpg").expect("write media file");
+        let sidecar = image_home.join("removed.xmp");
+        std::fs::write(&sidecar, b"<x:xmpmeta/>").expect("write sidecar");
+
+        let record = AssetRecord::new_media(
+            AssetKind::Image,
+            crate::storage::asset_path::AssetLocation::from_absolute(&path).expect("location"),
+            None,
+            10,
+            "jpg".into(),
+            0,
+        );
+        asset_store::insert_asset(&record).expect("insert test asset");
+        crate::storage::tree_view::mark_tree_dirty();
+
+        // The external delete removed the media but left the sidecar behind.
+        std::fs::remove_file(&path).expect("remove media");
+        assert!(!path.exists(), "media must be gone before the removal");
+
+        assert!(
+            matches!(handle_removed_file(&path), Some(RemovalAction::Remove(_))),
+            "the last path gone must resolve to a row removal"
+        );
+        assert!(
+            sidecar.exists(),
+            "the sidecar must survive: a re-created media file inherits it"
+        );
+
+        clear_asset_tables();
+    }
+
+    #[test]
+    #[allow(clippy::items_after_statements)]
+    fn handle_removed_file_does_not_delete_a_live_media_file() {
+        let _guard = crate::tests::bootstrap::lock();
+        let _ = &*crate::tests::bootstrap::TEST_ENV;
+        let _client = crate::tests::bootstrap::setup_image_home();
+        clear_asset_tables();
+
+        use crate::model::asset::{AssetKind, AssetRecord};
+        use crate::storage::asset_store;
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let path = image_home.join("recreated.jpg");
         std::fs::write(&path, b"jpg").expect("write media file");
 
         let record = AssetRecord::new_media(
@@ -990,25 +1073,115 @@ mod tests {
             "jpg".into(),
             0,
         );
-        let id = record.asset_id;
         asset_store::insert_asset(&record).expect("insert test asset");
         crate::storage::tree_view::mark_tree_dirty();
 
-        // A removal processed after the file came back must be a no-op. The
-        // watcher delivers removals to this lane, but the guard is
-        // delivery-independent: any submitter racing a re-create must lose.
+        // A removal racing a re-create: the media is back, and a metadata-only
+        // removal must leave it (and its bytes) on disk.
         assert!(
-            handle_removed_file(&path).is_none(),
-            "a removal racing a re-create must not prune the live row"
+            matches!(handle_removed_file(&path), Some(RemovalAction::Remove(_))),
+            "the removal still resolves to a row removal"
         );
-        assert!(path.exists(), "a stale removal must not delete a live file");
         assert!(
-            asset_store::get_asset_id_by_path(&path.to_string_lossy())
+            path.exists(),
+            "a metadata-only removal must not delete a live media file"
+        );
+
+        clear_asset_tables();
+    }
+
+    #[test]
+    #[allow(clippy::items_after_statements)]
+    fn watcher_index_cleans_up_a_vanished_path() {
+        let _guard = crate::tests::bootstrap::lock();
+        let _ = &*crate::tests::bootstrap::TEST_ENV;
+        let _client = crate::tests::bootstrap::setup_image_home();
+        clear_asset_tables();
+
+        use crate::model::asset::{AssetKind, AssetRecord};
+        use crate::storage::asset_store;
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let path = image_home.join("vanished.jpg");
+        std::fs::write(&path, b"jpg").expect("write media file");
+
+        let record = AssetRecord::new_media(
+            AssetKind::Image,
+            crate::storage::asset_path::AssetLocation::from_absolute(&path).expect("location"),
+            None,
+            10,
+            "jpg".into(),
+            0,
+        );
+        asset_store::insert_asset(&record).expect("insert test asset");
+        crate::storage::tree_view::mark_tree_dirty();
+        std::fs::remove_file(&path).expect("remove media");
+
+        // A newer submit can supersede the queued removal, so the index item
+        // must perform the same cleanup when it finds the path gone.
+        let runtime = &crate::tasks::runtime::RUNTIME;
+        runtime
+            .block_on(crate::tasks::queue::submit_watcher_index(path.clone()))
+            .expect("submit index");
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let gone = asset_store::get_asset_id_by_path(&path.to_string_lossy())
                 .ok()
                 .flatten()
-                .is_some_and(|found| found == id),
-            "the live row must survive a stale removal"
-        );
+                .is_none();
+            if gone {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the index of a vanished path must remove the stale row"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+
+        clear_asset_tables();
+    }
+
+    #[test]
+    #[allow(clippy::items_after_statements)]
+    fn sidecar_event_reindexes_the_sibling_media() {
+        let _guard = crate::tests::bootstrap::lock();
+        let _ = &*crate::tests::bootstrap::TEST_ENV;
+        let _client = crate::tests::bootstrap::setup_image_home();
+        clear_asset_tables();
+
+        let image_home = crate::tests::bootstrap::test_image_home();
+        let media = image_home.join("sidecar_media.jpg");
+        let sidecar = image_home.join("sidecar_media.xmp");
+        snapfab::generate_batch(&[snapfab::PhotoSpec {
+            output: Some(media.to_string_lossy().into_owned()),
+            format: Some("jpeg".into()),
+            width: Some(8),
+            height: Some(8),
+            tags: None,
+            exif_date: None,
+            minimal: true,
+        }])
+        .expect("generate media");
+        std::fs::write(&sidecar, b"<x:xmpmeta/>").expect("write sidecar");
+
+        let before = crate::tasks::path_epoch::current_generation(&media);
+        let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(sidecar);
+        handle_event(event, &crate::tests::bootstrap::test_image_home(), None);
+
+        // The debounce fires about a second later and mints a generation for
+        // the sibling media, which is the observable effect of the re-index.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if crate::tasks::path_epoch::current_generation(&media) != before {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "a sidecar event must re-index its sibling media"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
 
         clear_asset_tables();
     }

@@ -1095,8 +1095,8 @@ concurrent edit during processing.
 
 ### FS_DELETE (established, actor: watcher)
 
-A watched file is removed from disk. Handled directly via the remove lane, not
-deferred to the sweep; ghosts cover missed events only.
+A watched file is removed from disk. Handled directly via the remove lane,
+metadata-only; ghosts cover missed events only.
 
 Target: file path. Code anchor:
 `backend/src/tasks/batcher/start_watcher.rs:handle_removed_file`.
@@ -1108,18 +1108,21 @@ Touches: files, sweepPending.
 Effects (settled state assuming quiescence after the event):
 
 - Row pruned (record kept, minus the path, only if other paths remain).
-- Thumbnail references decremented.
+- Thumbnail and content-addressed derivatives removed.
+- The .xmp sidecar is left in place: a media file re-created at the same path
+  inherits it, and a sidecar with no media is an orphan the index/sweep
+  surfaces.
 
 Faults:
 
 - event missed (covered): ghost row until sweep marks sweepPending
-- delete+recreate race (covered): generation order decides and the handler
-  re-checks path.exists; a stale remove is a no-op, with a narrow
-  handle-to-flush window the flush apply does not re-check (modeled)
+- delete+recreate race (covered): the remove and a newer re-index share one
+  cleanup; whichever runs, the row goes (an index item that finds the path
+  gone performs the same cleanup)
 
 Notes: Watcher-observed deletion prunes the row directly via the remove lane
-(record kept only if other paths remain, else the row is removed); ghosts and
-sweepPending cover missed events only. See ASS-3.
+(record kept only if other paths remain, else the row is removed) and touches
+nothing on disk; ghosts and sweepPending cover missed events only. See ASS-3.
 
 ### FS_RENAME_FILE (established, actor: watcher)
 
@@ -1224,7 +1227,7 @@ A sidecar (.xmp) newly appears next to an existing asset - for example a
 background transfer delivers it after the media file.
 
 Target: sidecar path. Code anchor:
-`backend/src/model/media.rs:classify_media_file`.
+`backend/src/tasks/batcher/start_watcher.rs:submit_sibling_media_index`.
 
 Preconditions: sidecar newly present on disk.
 
@@ -1239,9 +1242,6 @@ Faults:
 
 - media file not present yet (covered): resubmit open-fails; the media's own
   create event indexes it when it lands
-- xmp-to-media mapping unimplemented (watcher gate drops xmp events) (open):
-  xmp-only events dropped today; augmentation does not happen until a code
-  change
 
 Notes: A create for just the .xmp of an existing asset resubmits the sibling
 media path (never the xmp path itself: sidecars fail the media-extension
@@ -1251,8 +1251,8 @@ transfer; if the media file itself is not yet present, its own create event
 indexes it when it lands. Ordering: independent of the media event's arrival -
 generations supersede stale items and reprocessing is idempotent, so no
 cross-path coalescing is required for convergence (the 1s debounce stays
-per-path efficiency only). Specified; xmp-to-media mapping not yet
-implemented.
+per-path efficiency only). Implemented: submit_sibling_media_index maps a
+sidecar to its sibling media.
 
 ### FS_SIDECAR_MODIFY (established, actor: watcher)
 
@@ -1260,7 +1260,7 @@ An existing sidecar's contents change on disk, for example when a metadata
 editor rewrites it.
 
 Target: sidecar path. Code anchor:
-`backend/src/model/media.rs:classify_media_file`.
+`backend/src/tasks/batcher/start_watcher.rs:submit_sibling_media_index`.
 
 Preconditions: sidecar present on disk.
 
@@ -1271,15 +1271,11 @@ Effects (settled state assuming quiescence after the event):
 - Row's sidecar-derived metadata refreshed via full reprocess (sibling media
   path resubmitted).
 
-Faults:
-
-- xmp-to-media mapping unimplemented (open): same gap as FS_SIDECAR_CREATE
-
 Notes: Same handling as create: resubmit the sibling media path; full
 reprocess refreshes sidecar-derived metadata (including a separately renamed
 sidecar, handled as delete plus create converging to the same state).
 Ordering: as FS_SIDECAR_CREATE - independent resubmits converge regardless of
-order. Specified; same mapping as create.
+order. Implemented: same mapping as create.
 
 ### FS_SIDECAR_DELETE (established, actor: watcher)
 
@@ -1287,7 +1283,7 @@ A sidecar (.xmp) next to an existing asset is removed; the row must drop the
 metadata derived from it.
 
 Target: sidecar path. Code anchor:
-`backend/src/model/media.rs:classify_media_file`.
+`backend/src/tasks/batcher/start_watcher.rs:submit_sibling_media_index`.
 
 Preconditions: sidecar removed on disk.
 
