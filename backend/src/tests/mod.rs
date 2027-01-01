@@ -65,6 +65,9 @@ mod lifecycle;
 mod scan_abort;
 
 #[cfg(test)]
+mod staged_derivatives;
+
+#[cfg(test)]
 mod missing_source;
 
 #[cfg(test)]

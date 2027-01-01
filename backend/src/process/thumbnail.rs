@@ -1,9 +1,10 @@
+use crate::process::atomic_write::StagedFile;
+use crate::process::atomic_write::StagedFiles;
 use crate::{model::abstract_data::AbstractData, process::misc::small_width_height};
 use anyhow::{Context, Result, anyhow};
 use image::{DynamicImage, RgbImage};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Grid thumbnail short side.
 const THUMB_SHORT_SIDE: u32 = 320;
@@ -14,31 +15,73 @@ pub(crate) const PREVIEW_SHORT_SIDE: u32 = 1080;
 /// Viewer preview JPEG quality.
 const PREVIEW_QUALITY: u8 = 80;
 
-/// Sequence number for temporary thumbnails. Duplicate uploads index the same
-/// content-addressed path concurrently, so two writers must never pick the
-/// same temporary name.
-static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
-
 /// Generate the grid thumbnail and viewer preview for an **image** asset.
 #[quint::operation("OP-10")]
 pub fn generate_image_derivatives(
     abstract_data: &AbstractData,
     dynamic_image: &DynamicImage,
 ) -> Result<()> {
+    stage_image_derivatives(abstract_data, dynamic_image)?.commit()?;
+    Ok(())
+}
+
+/// Stage (but do not publish) the grid thumbnail and viewer preview for an
+/// **image** asset. The caller publishes via [`StagedFiles::commit`].
+pub(crate) fn stage_image_derivatives(
+    abstract_data: &AbstractData,
+    dynamic_image: &DynamicImage,
+) -> Result<StagedFiles> {
+    let mut staged = StagedFiles::new();
+
+    // Thumbnail
     let thumbnail = resized_rgb(dynamic_image, THUMB_SHORT_SIDE);
     let thumbnail_bytes = encode_jpeg(&thumbnail, THUMB_QUALITY)?;
-
     let thumb_path = abstract_data.thumb_path();
-    write_bytes_atomically(&thumb_path, &thumbnail_bytes)
-        .with_context(|| format!("failed to save JPEG thumbnail to {}", thumb_path.display()))?;
+    let parent = thumb_path.parent().ok_or_else(|| {
+        anyhow!(
+            "failed to determine parent directory of {}",
+            thumb_path.display()
+        )
+    })?;
+    std::fs::create_dir_all(parent).context(format!(
+        "failed to create directory tree {}",
+        parent.display()
+    ))?;
+    let thumb_staged = StagedFile::stage(&thumb_path, "deriv", |tmp| {
+        std::fs::write(tmp, &thumbnail_bytes).map_err(std::io::Error::other)
+    })
+    .with_context(|| format!("failed to save JPEG thumbnail to {}", thumb_path.display()))?;
+    staged.push(thumb_staged);
 
-    generate_preview_for_image(abstract_data, dynamic_image)
+    // Preview
+    let preview_path = abstract_data.preview_path();
+    let preview_parent = preview_path.parent().ok_or_else(|| {
+        anyhow!(
+            "failed to determine parent directory of {}",
+            preview_path.display()
+        )
+    })?;
+    std::fs::create_dir_all(preview_parent).context(format!(
+        "failed to create directory tree {}",
+        preview_parent.display()
+    ))?;
+    let preview_image = resized_rgb(dynamic_image, PREVIEW_SHORT_SIDE);
+    // resized_rgb caps the short side via small_width_height, so no upscaling occurs.
+    let preview_bytes = encode_jpeg(&preview_image, PREVIEW_QUALITY)?;
+    let preview_staged = StagedFile::stage(&preview_path, "deriv", |tmp| {
+        std::fs::write(tmp, &preview_bytes).map_err(std::io::Error::other)
+    })
+    .with_context(|| format!("failed to save JPEG preview to {}", preview_path.display()))?;
+    staged.push(preview_staged);
+
+    Ok(staged)
 }
 
 /// Generate the viewer preview for an **image** asset.
 ///
 /// The short side is capped at [`PREVIEW_SHORT_SIDE`] without upscaling and
 /// the JPEG is encoded explicitly at 4:2:0 chroma subsampling.
+#[cfg(test)]
 pub fn generate_preview_for_image(
     abstract_data: &AbstractData,
     dynamic_image: &DynamicImage,
@@ -62,6 +105,7 @@ fn resized_rgb(dynamic_image: &DynamicImage, short_side: u32) -> RgbImage {
 
 /// Resize `dynamic_image`, encode it, and write the JPEG through
 /// [`write_atomically`].
+#[allow(dead_code)]
 fn write_jpeg_derivative(
     dest: &Path,
     dynamic_image: &DynamicImage,
@@ -74,6 +118,7 @@ fn write_jpeg_derivative(
 }
 
 /// Write JPEG bytes through [`write_atomically`].
+#[allow(dead_code)]
 fn write_bytes_atomically(dest: &Path, bytes: &[u8]) -> Result<()> {
     let parent_path = dest
         .parent()
@@ -126,13 +171,38 @@ fn encode_jpeg(image: &RgbImage, quality: u8) -> Result<Vec<u8>> {
 ///
 /// Failures remove the temporary file so a failed write does not leave
 /// partials behind next to the thumbnails.
+#[allow(dead_code)]
 fn write_atomically(dest: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    let parent = dest
+        .parent()
+        .ok_or_else(|| anyhow!("failed to determine parent directory of {}", dest.display()))?;
+    std::fs::create_dir_all(parent).context(format!(
+        "failed to create directory tree {}",
+        parent.display()
+    ))?;
+
     let file_name = dest.file_name().map_or_else(
         || String::from("thumbnail"),
         |name| name.to_string_lossy().into_owned(),
     );
-    let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let temp_path = dest.with_file_name(format!(".{file_name}.{}.{}.tmp", std::process::id(), seq));
+
+    let temp_path = loop {
+        let candidate = parent.join(crate::process::atomic_write::temp_file_name(
+            "deriv", &file_name,
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => {
+                drop(f);
+                break candidate;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(anyhow::anyhow!(e)),
+        }
+    };
 
     if let Err(err) = write(&temp_path) {
         let _ = std::fs::remove_file(&temp_path);
@@ -141,12 +211,10 @@ fn write_atomically(dest: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Res
 
     if let Err(err) = std::fs::rename(&temp_path, dest) {
         let _ = std::fs::remove_file(&temp_path);
-        return Err(err).with_context(|| {
-            format!(
-                "failed to move JPEG thumbnail into place at {}",
-                dest.display()
-            )
-        });
+        return Err(anyhow::anyhow!(err).context(format!(
+            "failed to move JPEG thumbnail into place at {}",
+            dest.display()
+        )));
     }
 
     Ok(())

@@ -1,6 +1,7 @@
 use anyhow::anyhow;
 use log::{debug, error, warn};
 
+use crate::process::atomic_write::StagedFiles;
 use crate::{model::abstract_data::AbstractData, process::index::process_media_info};
 
 /// The outcome of the index stage: the processed record plus the pipeline
@@ -10,6 +11,7 @@ use crate::{model::abstract_data::AbstractData, process::index::process_media_in
 pub(crate) struct IndexOutcome {
     pub data: AbstractData,
     pub result: anyhow::Result<()>,
+    pub staged: StagedFiles,
 }
 
 pub(crate) fn index_task_match(abstract_data: AbstractData) -> IndexOutcome {
@@ -36,6 +38,7 @@ fn index_task(mut abstract_data: AbstractData) -> IndexOutcome {
         return IndexOutcome {
             data: abstract_data,
             result: Err(anyhow!("record has no path for hash: {hash}")),
+            staged: StagedFiles::default(),
         };
     };
 
@@ -44,6 +47,7 @@ fn index_task(mut abstract_data: AbstractData) -> IndexOutcome {
         return IndexOutcome {
             data: abstract_data,
             result: Err(anyhow!("unsupported file type: {ext}")),
+            staged: StagedFiles::default(),
         };
     }
 
@@ -52,41 +56,49 @@ fn index_task(mut abstract_data: AbstractData) -> IndexOutcome {
     let is_image = abstract_data.is_image();
     // One shared pipeline for both orchestration modes: the incremental index
     // here, the filesystem rebuild in `crate::process::rebuild`.
-    if let Err(e) = process_media_info(&mut abstract_data) {
-        if crate::error::is_not_found(&e) && !std::path::Path::new(&path).exists() {
-            // The file was moved or deleted after the walk reached it. The
-            // record stays unflagged; the sweep prunes the stale path.
+    let staged = match process_media_info(&mut abstract_data) {
+        Ok(staged) => staged,
+        Err(e) => {
+            if crate::error::is_not_found(&e) && !std::path::Path::new(&path).exists() {
+                // The file was moved or deleted after the walk reached it. The
+                // record stays unflagged; the sweep prunes the stale path.
+                // process_media_info returns StagedFiles only on success; a
+                // partial stage drops its own temps on the error path.
+                return IndexOutcome {
+                    data: abstract_data,
+                    result: Err(e),
+                    staged: StagedFiles::default(),
+                };
+            }
+            debug!(
+                "Failed {} data dump: {abstract_data:#?}",
+                abstract_data.ext_type()
+            );
+            // Keep the file visible as an error-marked placeholder instead of
+            // dropping it: identity + a `pending` payload are flushed through
+            // the normal store path so the row remains album-filterable and
+            // downloadable with a tooltip.
+            warn!(
+                "indexing failed for {} (hash {}, path {}): {e:#}",
+                abstract_data.ext_type(),
+                abstract_data.hash(),
+                path
+            );
+            abstract_data.set_pending(true);
+            let err = anyhow!(
+                "failed to process {} metadata pipeline. Hash: {}, Path: {}: {e:#}",
+                abstract_data.ext_type(),
+                abstract_data.hash(),
+                path
+            );
             return IndexOutcome {
                 data: abstract_data,
-                result: Err(e),
+                result: Err(err),
+                staged: StagedFiles::default(),
             };
         }
-        debug!(
-            "Failed {} data dump: {abstract_data:#?}",
-            abstract_data.ext_type()
-        );
-        // Keep the file visible as an error-marked placeholder instead of
-        // dropping it: identity + a `pending` payload are flushed through the
-        // normal store path so the row remains album-filterable and
-        // downloadable with a tooltip.
-        warn!(
-            "indexing failed for {} (hash {}, path {}): {e:#}",
-            abstract_data.ext_type(),
-            abstract_data.hash(),
-            path
-        );
-        abstract_data.set_pending(true);
-        let err = anyhow!(
-            "failed to process {} metadata pipeline. Hash: {}, Path: {}: {e:#}",
-            abstract_data.ext_type(),
-            abstract_data.hash(),
-            path
-        );
-        return IndexOutcome {
-            data: abstract_data,
-            result: Err(err),
-        };
-    }
+    };
+
     if !is_image {
         abstract_data.set_pending(true);
     }
@@ -94,6 +106,7 @@ fn index_task(mut abstract_data: AbstractData) -> IndexOutcome {
     IndexOutcome {
         data: abstract_data,
         result: Ok(()),
+        staged,
     }
 }
 
