@@ -6,6 +6,14 @@ is the delta from that base, not a history of the upstream project.
 
 ## [Unreleased]
 
+## [0.1.2] - 2027-01-01
+
+- Dependency updates: notify 9, jsonwebtoken 12, rust 1.101, vite and the
+  rest of the frontend toolchain, and the GitHub Actions pins. The audit
+  fix clears the high `ws` dev advisory and the `minimatch` family.
+- The `sha256sums.txt` release asset is gone; GitHub shows a SHA256 digest
+  for every asset.
+
 ## [0.1.1] - 2027-01-01
 
 - Removed the Docker image and compose file: never launched, stale
