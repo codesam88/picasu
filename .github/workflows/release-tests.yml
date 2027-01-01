@@ -158,13 +158,6 @@ jobs:
           # The ffmpeg package: the server plus the pinned static ffmpeg.
           tar -czf "../picasu-linux-$VERSION-ffmpeg.tgz" picasu-linux
 
-      - name: Create checksums
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          VERSION="$GITHUB_REF_NAME"
-          sha256sum "picasu-linux-$VERSION.tar.gz" "picasu-linux-$VERSION-ffmpeg.tgz" > sha256sums.txt
-          cat sha256sums.txt
-
       - name: Upload Artifact
         if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -173,7 +166,6 @@ jobs:
           path: |
             picasu-linux-*.tar.gz
             picasu-linux-*-ffmpeg.tgz
-            sha256sums.txt
 
       # The raw binary feeds the .deb packaging for the amd64 targets, so the
       # deb and the tarball are built from the same artifact.
