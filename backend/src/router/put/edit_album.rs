@@ -35,7 +35,7 @@ use std::path::Path;
 /// sidecar write and the store, so reindexing a row that already matches its
 /// `.albuminfo.xmp` is a no-op (and does not echo another sidecar write back
 /// into the filesystem).
-fn update_album(
+pub(crate) fn update_album(
     album_id: ArrayString<64>,
     write_sidecar: bool,
     mutate: impl FnOnce(&mut AlbumCombined) -> bool,
@@ -125,6 +125,10 @@ fn update_album(
 /// sidecar resets them to defaults. Returns whether the row changed.
 /// The field set is described in `docs/metadata.md`.
 pub(crate) fn reindex_dir_album(dir_path: &Path) -> Result<bool, AppError> {
+    // Capture the directory generation before reading the sidecar so a
+    // concurrent mutation that lands in between is detected.
+    let baseline_generation = crate::tasks::path_epoch::current_generation(dir_path);
+
     let album_id = crate::process::dir_album::get_album_id_for_dir(dir_path).or_else(|| {
         crate::storage::asset_store::get_asset_id_by_path(&dir_path.to_string_lossy())
             .ok()
@@ -146,6 +150,21 @@ pub(crate) fn reindex_dir_album(dir_path: &Path) -> Result<bool, AppError> {
         trashed,
         ..
     } = albuminfo;
+
+    #[cfg(test)]
+    crate::router::put::album_reindex_gate::pause();
+
+    // Try-and-abort: a concurrent mutation that bumped the directory
+    // generation (or holds a lease) after the sidecar read cancels this
+    // reindex so its stale read cannot overwrite the edit.
+    if crate::tasks::path_epoch::superseded(
+        baseline_generation,
+        crate::tasks::path_epoch::is_busy(dir_path),
+        crate::tasks::path_epoch::current_generation(dir_path),
+    ) {
+        return Ok(false);
+    }
+
     update_album(album_id, sidecar_present, |album| {
         let default_title =
             crate::process::dir_album::derive_default_title(&album.metadata.dir_path);

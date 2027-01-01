@@ -41,6 +41,9 @@ mod user_writes;
 mod album_delta;
 
 #[cfg(test)]
+mod album_reindex_race;
+
+#[cfg(test)]
 mod enroll_gate;
 
 #[cfg(test)]
