@@ -80,7 +80,7 @@ pub fn fix_video_width_height(abstract_data: &mut AbstractData) {
 }
 
 use std::fs::read;
-use std::path::PathBuf;
+use std::path::Path;
 
 /// Generate a `DynamicImage` either from the original image or
 /// from its preview poster, adding *context* at every fallible step.
@@ -91,13 +91,13 @@ pub fn generate_dynamic_image(abstract_data: &AbstractData) -> Result<DynamicIma
         abstract_data.preview_path()
     };
 
-    let dynamic_image = decode_image(&img_path)
+    let dynamic_image = decode_image_from_path(&img_path)
         .context(format!("failed to decode image: {}", img_path.display()))?;
 
     Ok(dynamic_image)
 }
 
-fn decode_image(file_path: &PathBuf) -> Result<DynamicImage> {
+pub(crate) fn decode_image_from_path(file_path: &Path) -> Result<DynamicImage> {
     let file_in_memory = read(file_path).context(format!(
         "failed to read file into memory: {}",
         file_path.display()

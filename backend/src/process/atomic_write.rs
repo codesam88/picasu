@@ -1,6 +1,7 @@
 use std::fs::OpenOptions;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Module-level sequence counter for temp file names. Starts at 0 and is
@@ -68,6 +69,119 @@ where
     }
 
     Err(last_err.unwrap_or_else(|| io::Error::other("failed to create temp file")))
+}
+
+/// A file staged beside its destination, published by atomic rename on
+/// [`StagedFile::commit`]. Dropping without committing removes the temp, so an
+/// aborted scan leaves no residue.
+pub(crate) struct StagedFile {
+    tmp: PathBuf,
+    dest: PathBuf,
+}
+
+impl StagedFile {
+    /// Stage `dest` via a temp sibling named by [`temp_file_name`], running
+    /// `write` against the temp path. On any error the temp is removed.
+    pub(crate) fn stage<F>(dest: &Path, event: &str, write: F) -> io::Result<Self>
+    where
+        F: FnOnce(&Path) -> io::Result<()>,
+    {
+        let parent = dest.parent().unwrap_or(Path::new("."));
+        let filename = dest.file_name().and_then(|n| n.to_str()).unwrap_or("xmp");
+
+        let mut last_err: Option<io::Error> = None;
+        for _ in 0..5 {
+            let tmp = parent.join(temp_file_name(event, filename));
+
+            let file = match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+                Ok(f) => f,
+                Err(e) => {
+                    if e.kind() == io::ErrorKind::AlreadyExists {
+                        last_err = Some(e);
+                        continue;
+                    }
+                    return Err(e);
+                }
+            };
+            drop(file);
+
+            if let Err(e) = write(&tmp) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+
+            return Ok(Self {
+                tmp,
+                dest: dest.to_path_buf(),
+            });
+        }
+
+        Err(last_err.unwrap_or_else(|| io::Error::other("failed to create temp file")))
+    }
+
+    /// Publish the staged temp over `dest` with an atomic rename. On failure
+    /// the temp is removed by `Drop`. On success the fields are cleared so
+    /// `Drop` frees them and its `remove_file` becomes a no-op.
+    pub(crate) fn commit(mut self) -> io::Result<()> {
+        match std::fs::rename(&self.tmp, &self.dest) {
+            Ok(()) => {
+                self.tmp = PathBuf::default();
+                self.dest = PathBuf::default();
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Temp path holding the staged bytes.
+    pub(crate) fn tmp_path(&self) -> &Path {
+        &self.tmp
+    }
+}
+
+impl Drop for StagedFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.tmp);
+    }
+}
+
+/// A collection of [`StagedFile`]s published together. Dropping without
+/// committing aborts every member.
+#[derive(Default)]
+pub(crate) struct StagedFiles(pub(crate) Vec<StagedFile>);
+
+impl StagedFiles {
+    pub(crate) fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    pub(crate) fn push(&mut self, file: StagedFile) {
+        self.0.push(file);
+    }
+
+    pub(crate) fn commit(mut self) -> io::Result<()> {
+        let files = std::mem::take(&mut self.0);
+        for file in files {
+            file.commit()?;
+        }
+        Ok(())
+    }
+
+    /// Temp path of the staged file whose destination is `dest`, if any.
+    pub(crate) fn temp_for(&self, dest: &Path) -> Option<&Path> {
+        self.0
+            .iter()
+            .find(|f| f.dest.as_path() == dest)
+            .map(StagedFile::tmp_path)
+    }
+}
+
+impl Drop for StagedFiles {
+    fn drop(&mut self) {
+        for file in self.0.drain(..) {
+            drop(file);
+        }
+    }
 }
 
 #[cfg(test)]

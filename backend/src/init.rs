@@ -62,7 +62,7 @@ pub fn initialize_logger() {
 }
 
 use log::{error, info, warn};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn check_ffmpeg_and_ffprobe() {
@@ -91,6 +91,27 @@ pub fn check_ffmpeg_and_ffprobe() {
             }
         }
     }
+}
+
+/// Roots swept for owned temp crash residue: the configured source roots,
+/// plus the content-addressed `object/` tiers under `data_home` where staged
+/// derivatives live.
+fn temp_sweep_roots(
+    data_home: &Path,
+    image_home: Option<&Path>,
+    users_home: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(root) = image_home {
+        roots.push(root.to_path_buf());
+    }
+    if let Some(root) = users_home {
+        roots.push(root.to_path_buf());
+    }
+    for tier in ["object/thumb", "object/preview", "object/compressed"] {
+        roots.push(data_home.join(tier));
+    }
+    roots
 }
 
 pub fn initialize_folder() {
@@ -128,32 +149,35 @@ pub fn initialize_folder() {
         std::fs::create_dir_all(&target).expect("failed to create upload folder directory");
     }
 
-    // Sweep stale upload crash residue from configured roots only.
-    let mut sweep_roots: Vec<PathBuf> = Vec::new();
-    if let Some(root) = image_home {
-        sweep_roots.push(root);
-    }
-    if let Some(root) = users_home {
-        sweep_roots.push(root);
-    }
-    sweep_temp_files(&sweep_roots);
+    // Sweep stale crash residue (uploads and staged derivatives) from
+    // the configured roots and the object/ tiers under data_home.
+    sweep_temp_files(&temp_sweep_roots(
+        &data_home,
+        image_home.as_deref(),
+        users_home.as_deref(),
+    ));
 }
 
 /// Parse an owned temp name into `(pid, seq)`. The callers all produce
-/// `.{event}-{filename}.{pid}.{seq}.tmp` with `event` of `upload` or
-/// `sidecar`; the filename may contain dots, so the two trailing numeric
-/// components are parsed from the end.
+/// `.{event}-{filename}.{pid}.{seq}.tmp` for an arbitrary `event` tag; the
+/// filename may contain dots, so the two trailing numeric components are
+/// parsed from the end and the event is the part before the first `-`.
 fn parse_temp_name(name: &str) -> Option<(u32, u64)> {
     let stem = name.strip_suffix(".tmp")?;
-    let rest = stem
-        .strip_prefix(".upload-")
-        .or_else(|| stem.strip_prefix(".sidecar-"))?;
-    let last_dot = rest.rfind('.')?;
-    let seq: u64 = rest[last_dot + 1..].parse().ok()?;
-    let before_seq = &rest[..last_dot];
+    let inner = stem.strip_prefix('.')?;
+    let last_dot = inner.rfind('.')?;
+    let seq: u64 = inner[last_dot + 1..].parse().ok()?;
+    let before_seq = &inner[..last_dot];
     let pid_dot = before_seq.rfind('.')?;
     let pid: u32 = before_seq[pid_dot + 1..].parse().ok()?;
-    if before_seq[..pid_dot].is_empty() {
+    let event_and_file = &before_seq[..pid_dot];
+    if event_and_file.is_empty() {
+        return None;
+    }
+    let dash = event_and_file.find('-')?;
+    let event = &event_and_file[..dash];
+    let filename = &event_and_file[dash + 1..];
+    if event.is_empty() || filename.is_empty() {
         return None;
     }
     Some((pid, seq))
@@ -336,6 +360,50 @@ mod tests {
         let n = sweep_temp_files(&[dir.path().to_path_buf()]);
         assert_eq!(n, 1);
         assert!(!residue.exists());
+    }
+
+    #[test]
+    fn sweep_removes_dead_pid_staged_derivative_under_object_tier() {
+        let dir = TempDir::new().expect("create tempdir");
+        let tier = dir.path().join("object").join("thumb");
+        fs::create_dir_all(&tier).expect("create tier");
+        let dead_pid = u32::MAX;
+        let name = format!(".deriv-thumb.{dead_pid}.1.tmp");
+        let residue = tier.join(&name);
+        fs::write(&residue, b"x").expect("write residue");
+        let n = sweep_temp_files(&[tier]);
+        assert_eq!(n, 1);
+        assert!(!residue.exists());
+    }
+
+    #[test]
+    fn temp_sweep_roots_cover_configured_roots_and_object_tiers() {
+        let data = std::path::PathBuf::from("/data");
+        let image = std::path::PathBuf::from("/image");
+        let users = std::path::PathBuf::from("/users");
+        assert_eq!(
+            temp_sweep_roots(&data, Some(&image), Some(&users)),
+            vec![
+                image.clone(),
+                users.clone(),
+                data.join("object/thumb"),
+                data.join("object/preview"),
+                data.join("object/compressed"),
+            ]
+        );
+    }
+
+    #[test]
+    fn temp_sweep_roots_keep_object_tiers_without_configured_roots() {
+        let data = std::path::PathBuf::from("/data");
+        assert_eq!(
+            temp_sweep_roots(&data, None, None),
+            vec![
+                data.join("object/thumb"),
+                data.join("object/preview"),
+                data.join("object/compressed"),
+            ]
+        );
     }
 
     #[test]

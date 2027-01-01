@@ -1,6 +1,7 @@
 use crate::model::abstract_data::AbstractData;
+use crate::process::atomic_write::StagedFile;
+use crate::process::atomic_write::StagedFiles;
 use crate::process::misc::create_silent_ffmpeg_command;
-use crate::process::misc::small_width_height;
 use anyhow::{Context, Result, anyhow};
 use image::{DynamicImage, RgbImage};
 use log::{debug, info};
@@ -69,9 +70,11 @@ pub fn generate_video_width_height(abstract_data: &AbstractData) -> Result<(u32,
     Ok((width, height))
 }
 
-/// Compress a video file using ffmpeg, target ~25 MB if the source exceeds it.
+/// Stage the compressed form of a video file using ffmpeg, target ~25 MB if the
+/// source exceeds it. The output is written to a temp sibling and published by
+/// the caller via [`StagedFiles::commit`].
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-pub fn generate_compressed_video(abstract_data: &AbstractData) -> Result<()> {
+pub fn stage_compressed_video(abstract_data: &AbstractData) -> Result<StagedFiles> {
     // Data rate to target ~25 MB output
     const TARGET_SIZE_BITS: f64 = 25.0 * 1024.0 * 1024.0 * 8.0; // 25 MB in bits
 
@@ -97,82 +100,64 @@ pub fn generate_compressed_video(abstract_data: &AbstractData) -> Result<()> {
         .context("failed to read source video metadata")?
         .len();
 
-    // Skip compression if source is already small enough
-    if source_size < TARGET_SIZE_BITS as u64 / 8 {
-        info!("Video is small, copying to compressed path");
-        std::fs::copy(&source_path, &target_path)
-            .context("failed to copy small video to compressed path")?;
-        return Ok(());
-    }
+    let dest = std::path::PathBuf::from(&target_path);
+    let small = source_size < TARGET_SIZE_BITS as u64 / 8;
+    let staged = StagedFile::stage(&dest, "compressed", |tmp| {
+        if small {
+            info!("Video is small, copying to compressed path");
+            std::fs::copy(&source_path, tmp).map_err(std::io::Error::other)?;
+            return Ok(());
+        }
 
-    // Compress with ffmpeg
-    let mut cmd = create_silent_ffmpeg_command();
-    cmd.args([
-        "-y",
-        "-i",
-        source_path_str,
-        "-b:v",
-        &target_bitrate.to_string(),
-        "-maxrate",
-        &target_bitrate.to_string(),
-        "-bufsize",
-        &(target_bitrate * 2).to_string(),
-        "-vf",
-        "scale='min(1920,iw)':min'(1080,ih)':force_original_aspect_ratio=decrease",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        &target_path,
-    ]);
+        // Compress with ffmpeg; force the mp4 muxer so the temp extension
+        // does not select it.
+        let mut cmd = create_silent_ffmpeg_command();
+        cmd.args([
+            "-y",
+            "-i",
+            source_path_str,
+            "-b:v",
+            &target_bitrate.to_string(),
+            "-maxrate",
+            &target_bitrate.to_string(),
+            "-bufsize",
+            &(target_bitrate * 2).to_string(),
+            "-vf",
+            "scale='min(1920,iw)':min'(1080,ih)':force_original_aspect_ratio=decrease",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+        ]);
+        cmd.arg(tmp);
+        let output = cmd.output().map_err(std::io::Error::other)?;
 
-    let output = cmd.output().context("failed to execute ffmpeg")?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(std::io::Error::other(format!(
+                "ffmpeg compression failed for {source_path_str}: {stderr}"
+            )));
+        }
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("ffmpeg compression failed for {source_path_str}: {stderr}");
-    }
+        info!("Compressed video: {source_path_str} → {target_path}");
+        Ok(())
+    })?;
 
-    info!("Compressed video: {source_path_str} → {target_path}");
-    Ok(())
-}
-
-/// Generate the poster derivatives for a video asset from its first frame.
-///
-/// The frame is extracted at preview resolution (short side 1080) and rendered
-/// through the same encoder and path scheme as image derivatives, so videos and
-/// images share one thumb/preview pipeline; the compressed mp4 is unaffected.
-pub fn generate_derivatives_for_video(abstract_data: &AbstractData) -> Result<()> {
-    let (width, height) = (abstract_data.width(), abstract_data.height());
-    let (frame_width, frame_height) =
-        small_width_height(width, height, crate::process::thumbnail::PREVIEW_SHORT_SIDE);
-
-    let frame = video_frame_image(
-        abstract_data.source_path_string(),
-        frame_width,
-        frame_height,
-    )
-    .context("failed to extract the first video frame")?;
-
-    crate::process::thumbnail::generate_image_derivatives(abstract_data, &frame)
-        .context("failed to generate video poster derivatives")?;
-
-    info!(
-        "Generated video poster: {} and {}",
-        abstract_data.thumb_path().display(),
-        abstract_data.preview_path().display()
-    );
-    Ok(())
+    let mut files = StagedFiles::new();
+    files.push(staged);
+    Ok(files)
 }
 
 /// Decode the first video frame as an RGB image at the requested dimensions.
-fn video_frame_image(source: &str, width: u32, height: u32) -> Result<DynamicImage> {
+pub(crate) fn video_frame_image(source: &str, width: u32, height: u32) -> Result<DynamicImage> {
     let mut cmd = create_silent_ffmpeg_command();
     cmd.args([
         "-y",

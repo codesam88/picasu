@@ -81,8 +81,9 @@ pub fn index_media_file(
         data.set_album(Some(id));
     }
 
-    process_media_info(&mut data)
+    let staged = process_media_info(&mut data)
         .with_context(|| format!("metadata pipeline failed for {}", path.display()))?;
+    staged.commit().context("failed to publish derivatives")?;
 
     if data.is_video() {
         data.set_pending(true);
@@ -221,16 +222,16 @@ async fn process_file_inner(path: PathBuf) -> Result<()> {
 
     let outcome = stage_index(abstract_data).await?;
     let data = outcome.data;
+    let staged = outcome.staged;
 
     #[cfg(test)]
     crate::workflow::scan_gate::pause().await;
 
     if aborted() || !path.exists() {
         // No flush: a concurrent mutation bumped the generation, or the source
-        // vanished before the flush. A raw external delete carries no
-        // generation bump, so the try-and-abort alone cannot catch it; a row
-        // for a gone file would surface as a grey placeholder until the next
-        // sweep, which owns removal.
+        // vanished before the flush. Abort the staged derivatives so a skipped
+        // scan leaves no content-addressed residue behind.
+        drop(staged);
         debug!(
             "index skipped for {}: source is stale or no longer exists",
             path.display()
@@ -239,27 +240,29 @@ async fn process_file_inner(path: PathBuf) -> Result<()> {
     }
 
     if data.is_video() && outcome.result.is_ok() {
-        // Video files flush twice, as before: the pending record first, then
-        // the transcoded record from the video stage. Both flushes are gated
-        // on the source still existing, for the same reason as above.
-        if aborted() || !path.exists() {
-            return Ok(());
-        }
+        staged
+            .commit()
+            .context("failed to publish image derivatives")?;
         submit_flush_insert(vec![data.clone()])
             .await
             .map_err(|e| anyhow::anyhow!("writer submit failed: {e:#}"))?;
-        let (video_data, video_result) = stage_video(data).await?;
+        let (video_data, video_result, video_staged) = stage_video(data).await?;
         if aborted() || !path.exists() {
+            drop(video_staged);
             return Ok(());
         }
+        video_staged
+            .commit()
+            .context("failed to publish compressed video")?;
         submit_flush_insert(vec![video_data])
             .await
             .map_err(|e| anyhow::anyhow!("writer submit failed: {e:#}"))?;
         return video_result;
     }
-    if aborted() || !path.exists() {
-        return Ok(());
-    }
+
+    staged
+        .commit()
+        .context("failed to publish image derivatives")?;
     submit_flush_insert(vec![data])
         .await
         .map_err(|e| anyhow::anyhow!("writer submit failed: {e:#}"))?;
@@ -299,6 +302,12 @@ async fn stage_index(
 /// Video stage: compressed form for video assets on the Rayon pool. Returns
 /// the updated record plus the transcode result; the caller flushes the
 /// record through the serial writer on success.
-async fn stage_video(abstract_data: AbstractData) -> Result<(AbstractData, Result<()>)> {
+async fn stage_video(
+    abstract_data: AbstractData,
+) -> Result<(
+    AbstractData,
+    Result<()>,
+    crate::process::atomic_write::StagedFiles,
+)> {
     run_cpu(move || Ok(video_task(abstract_data))).await
 }
