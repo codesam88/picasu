@@ -6,6 +6,8 @@ is the delta from that base, not a history of the upstream project.
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
 - Removed the Docker image and compose file: never launched, stale
   (pre-rebrand `.dockerignore`, no workspace root), and unverifiable.
 - Debian builds for amd64/arm64 (Ubuntu 24.04, Debian 13), published with the

@@ -1,6 +1,6 @@
 # picasu
 
-API version: `0.1.0` · OpenAPI: `3.1.0`
+API version: `0.1.1` · OpenAPI: `3.1.0`
 
 Self-hosted photo gallery API. This document is generated from the
 `#[utoipa::path]` annotations in `backend/src/router`; see
