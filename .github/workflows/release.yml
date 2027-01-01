@@ -90,6 +90,23 @@ jobs:
           pattern: picasu-deb-*
           merge-multiple: true
 
+      # Both distro legs used to build the same file name, and downloading
+      # them concurrently interleaved the two into one corrupt asset. The
+      # names are distinct now; this fails the release if a downloaded
+      # package does not extract, rather than publishing it.
+      - name: Verify the downloaded packages
+        run: |
+          shopt -s nullglob
+          debs=(debs/*.deb)
+          if [ "${#debs[@]}" -eq 0 ]; then
+            echo "::error::no debs downloaded"
+            exit 1
+          fi
+          for deb in "${debs[@]}"; do
+            echo "checking $deb"
+            dpkg-deb --fsys-tarfile "$deb" | tar -t > /dev/null
+          done
+
       # Release notes come from the curated CHANGELOG.md, not from generated
       # commit history: the project's history includes the squashed urocissa
       # import and upstream merges, so a raw commit dump is not a meaningful

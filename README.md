@@ -85,10 +85,11 @@ See [docs/config.md](docs/config.md) for the full reference.
 
 ## System service (systemd)
 
-`.deb` packages for amd64/arm64 (Ubuntu 24.04, Debian 13) are published with
-each release. They install `/usr/bin/picasu`, the global config
-`/etc/picasu/config.toml`, the override file `/etc/default/picasu`, and the
-systemd unit — but do not enable or start the service.
+`.deb` packages for amd64/arm64 on Ubuntu 24.04 and Debian 13 are published
+with each release, named `picasu_<version>_<arch>_<distro>.deb`. They install
+`/usr/bin/picasu`, the global config `/etc/picasu/config.toml`, the override
+file `/etc/default/picasu`, and the systemd unit — but do not enable or start
+the service.
 
 To enable and run it:
 
