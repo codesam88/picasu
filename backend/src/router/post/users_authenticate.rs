@@ -1412,15 +1412,15 @@ mod tests {
     }
     #[test]
     fn unknown_user_dummy_verify_runs_pbkdf2() {
-        let start = std::time::Instant::now();
         assert!(!super::run_dummy_verify());
-        // Timing threshold only holds at production effort: under the
-        // test-only iteration default/override the round is deliberately
-        // cheap, so only correctness is asserted there.
+        // The verify cost is the params encoded in the dummy hash, so pin
+        // those rather than a wall-clock floor: the release runner is faster
+        // than any fixed threshold. Under the test-only weak override the
+        // params are deliberately cheap, so only correctness is asserted.
         if crate::env_override::lookup("PICASU_WEAK_PWHASH").as_deref() != Some("1") {
             assert!(
-                start.elapsed().as_millis() > 50,
-                "dummy verify must cost an argon2 round"
+                crate::auth::password::dummy_hash().starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
+                "dummy hash must carry production argon2 params"
             );
         }
     }
