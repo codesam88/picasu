@@ -104,8 +104,8 @@ const loading = ref(false)
 
 const router = useRouter()
 const route = useRoute()
-const invite = computed(() => inviteFromQuery(route.query as { invite?: unknown }))
-const usernameHint = computed(() => usernameFromQuery(route.query as { username?: unknown }))
+const invite = computed(() => inviteFromQuery(route.query))
+const usernameHint = computed(() => usernameFromQuery(route.query))
 const isInviteMode = computed(() => invite.value !== undefined)
 
 // Prefill from the last successful login; empty on first run. In invite
