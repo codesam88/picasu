@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 type: bug
 priority: high
 area: backend
@@ -41,6 +41,9 @@ level and at the flush commit boundary:
   (removes) the temp. Generalises `write_via_temp` into a held `StagedFile`
   and is the reusable "stage async, then lease+check+commit" primitive.
 - #3 and the rest: `.plan/systematic-fence-enforcement.md`.
+
+Closed for #1 and #4 by this branch. #2, #3, #5 and #6 remain open and are
+carried by `.plan/systematic-fence-enforcement.md`.
 
 ## Steps
 
