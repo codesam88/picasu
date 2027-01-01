@@ -1501,7 +1501,8 @@ mod tests {
             let legacy_token = jsonwebtoken::encode(
                 &jsonwebtoken::Header::default(),
                 &legacy,
-                &jsonwebtoken::EncodingKey::from_secret(&key),
+                &jsonwebtoken::EncodingKey::from_secret(&key)
+                    .expect("JWT secret must not be empty"),
             )
             .expect("encode legacy");
             let res: anyhow::Result<crate::router::auth::ClaimsSession> =

@@ -105,8 +105,12 @@ impl ClaimsSession {
     }
 
     pub fn encode_with_key(&self, key: &[u8]) -> String {
-        encode(&Header::default(), &self, &EncodingKey::from_secret(key))
-            .expect("Failed to generate token")
+        encode(
+            &Header::default(),
+            &self,
+            &EncodingKey::from_secret(key).expect("JWT secret must not be empty"),
+        )
+        .expect("Failed to generate token")
     }
 }
 
@@ -176,7 +180,7 @@ impl ClaimsAsset {
         encode(
             &Header::default(),
             &self,
-            &EncodingKey::from_secret(&secret_key),
+            &EncodingKey::from_secret(&secret_key).expect("JWT secret must not be empty"),
         )
         .expect("Failed to generate token")
     }
@@ -242,7 +246,7 @@ impl ClaimsSnapshot {
         encode(
             &Header::default(),
             &self,
-            &EncodingKey::from_secret(&secret_key),
+            &EncodingKey::from_secret(&secret_key).expect("JWT secret must not be empty"),
         )
         .expect("Failed to generate token")
     }
@@ -344,7 +348,7 @@ mod tests {
         let legacy_token = jsonwebtoken::encode(
             &jsonwebtoken::Header::default(),
             &legacy,
-            &jsonwebtoken::EncodingKey::from_secret(&secret),
+            &jsonwebtoken::EncodingKey::from_secret(&secret).expect("JWT secret must not be empty"),
         )
         .expect("encode legacy");
         let legacy_decoded: ClaimsSnapshot =
@@ -382,8 +386,12 @@ mod tests {
             exp: 9_999_999_999,
             typ: super::TokenType::Snapshot,
         };
-        let token = encode(&Header::default(), &legacy, &EncodingKey::from_secret(&key))
-            .expect("encode legacy snapshot without caller");
+        let token = encode(
+            &Header::default(),
+            &legacy,
+            &EncodingKey::from_secret(&key).expect("JWT secret must not be empty"),
+        )
+        .expect("encode legacy snapshot without caller");
         let result: anyhow::Result<super::ClaimsSnapshot> =
             super::decode_typed(&token, &super::VALIDATION);
         assert!(result.is_err(), "snapshot without caller must be rejected");
@@ -445,8 +453,12 @@ mod tests {
             exp: 9_999_999_999,
             typ: super::TokenType::Session,
         };
-        let token = encode(&Header::default(), &legacy, &EncodingKey::from_secret(&key))
-            .expect("encode legacy token");
+        let token = encode(
+            &Header::default(),
+            &legacy,
+            &EncodingKey::from_secret(&key).expect("JWT secret must not be empty"),
+        )
+        .expect("encode legacy token");
         let result: anyhow::Result<super::ClaimsSession> = decode_typed(&token, &VALIDATION);
         assert!(result.is_err(), "legacy Role::Admin token must be rejected");
     }
@@ -602,8 +614,12 @@ mod tests {
             exp: 9_999_999_999,
             typ: super::TokenType::Session,
         };
-        let token = encode(&Header::default(), &legacy, &EncodingKey::from_secret(&key))
-            .expect("encode legacy token without jti");
+        let token = encode(
+            &Header::default(),
+            &legacy,
+            &EncodingKey::from_secret(&key).expect("JWT secret must not be empty"),
+        )
+        .expect("encode legacy token without jti");
         let result: anyhow::Result<super::ClaimsSession> =
             super::decode_typed(&token, &super::VALIDATION);
         assert!(
@@ -693,7 +709,11 @@ pub fn my_decode_token<T: DeserializeOwned>(token: &str, validation: &Validation
     let secret_key =
         crate::model::config::with_config(crate::model::config::AppConfig::get_jwt_secret_key);
 
-    match decode::<T>(token, &DecodingKey::from_secret(&secret_key), validation) {
+    match decode::<T>(
+        token,
+        &DecodingKey::from_secret(&secret_key).expect("JWT secret must not be empty"),
+        validation,
+    ) {
         Ok(token_data) => Ok(token_data.claims),
         Err(err) => {
             info!("Token decode failed: {err:?}");
