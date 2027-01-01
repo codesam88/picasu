@@ -27,7 +27,7 @@ export function selfRowState(
   targetUserId: string,
   adminCount: number
 ): 'ok' | 'sole-admin' {
-  if (me !== null && me.id === targetUserId && adminCount <= 1) return 'sole-admin'
+  if (me?.id === targetUserId && adminCount <= 1) return 'sole-admin'
   return 'ok'
 }
 
