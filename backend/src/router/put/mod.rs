@@ -2,6 +2,8 @@
 use rocket::Route;
 
 pub mod admin_config;
+#[cfg(test)]
+pub mod album_reindex_gate;
 pub mod assign_album;
 pub mod edit_album;
 pub mod edit_description;
