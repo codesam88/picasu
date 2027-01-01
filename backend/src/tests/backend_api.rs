@@ -1503,11 +1503,10 @@ fn materialize_photo(
 
     let width = item["width"]
         .as_u64()
-        .map_or_else(|| 4, |w| u32::try_from(w).expect("photo width fits in u32"));
-    let height = item["height"].as_u64().map_or_else(
-        || 4,
-        |h| u32::try_from(h).expect("photo height fits in u32"),
-    );
+        .map_or(4, |w| u32::try_from(w).expect("photo width fits in u32"));
+    let height = item["height"]
+        .as_u64()
+        .map_or(4, |h| u32::try_from(h).expect("photo height fits in u32"));
 
     materials.photo_specs.push(PhotoSpec {
         output: Some(data.join(trimmed).to_string_lossy().to_string()),
