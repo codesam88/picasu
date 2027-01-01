@@ -1198,47 +1198,66 @@ mod tests {
             minimal: true,
         }])
         .expect("generate media");
-        std::fs::write(&sidecar, b"<x:xmpmeta/>").expect("write sidecar");
+        std::fs::write(&sidecar, media_sidecar_xmp("First caption")).expect("write sidecar");
 
-        // Create: the debounce indexes the sibling media, which is the
-        // observable effect of the sidecar arriving.
+        // A sidecar create is metadata for the sibling media: the debounce
+        // reindexes it and the row adopts the sidecar's description.
         let event =
             Event::new(EventKind::Create(notify::event::CreateKind::Any)).add_path(sidecar.clone());
         handle_event(event, &crate::tests::bootstrap::test_image_home(), None);
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let indexed =
-                crate::storage::asset_store::get_asset_id_by_path(&media.to_string_lossy())
-                    .ok()
-                    .flatten()
-                    .is_some();
-            if indexed {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "a sidecar create must index its sibling media"
-            );
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        wait_for_sibling_description(&media, "First caption", "create");
 
-        // Modify: the sibling is re-indexed again.
-        let before = crate::tasks::path_epoch::current_generation(&media);
+        // A sidecar modify reindexes the sibling again, so the changed
+        // sidecar replaces the adopted metadata.
+        std::fs::write(&sidecar, media_sidecar_xmp("Second caption")).expect("rewrite sidecar");
         let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(sidecar);
         handle_event(event, &crate::tests::bootstrap::test_image_home(), None);
-        let deadline = Instant::now() + Duration::from_secs(10);
+        wait_for_sibling_description(&media, "Second caption", "modify");
+
+        clear_asset_tables();
+    }
+
+    /// A per-asset sidecar XMP packet carrying a description.
+    fn media_sidecar_xmp(description: &str) -> String {
+        format!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:description><rdf:Alt><rdf:li xml:lang="x-default">{description}</rdf:li></rdf:Alt></dc:description>
+</rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>"#
+        )
+    }
+
+    /// The description the indexed row adopted from its sidecar, if any.
+    fn sibling_description(media: &std::path::Path) -> Option<String> {
+        let id = crate::storage::asset_store::get_asset_id_by_path(&media.to_string_lossy())
+            .ok()
+            .flatten()?;
+        crate::process::transitor::compose_by_asset_id(&id)
+            .ok()
+            .flatten()
+            .and_then(|data| data.description().map(str::to_string))
+    }
+
+    /// Wait for the reindex to publish a durable effect: the row's description
+    /// matching the sidecar. The reindex's submission generation is released
+    /// as soon as the watcher item finishes, so it cannot be observed
+    /// reliably; the adopted metadata can.
+    fn wait_for_sibling_description(media: &std::path::Path, expected: &str, what: &str) {
+        let deadline = Instant::now() + Duration::from_secs(15);
         loop {
-            if crate::tasks::path_epoch::current_generation(&media) != before {
-                break;
+            if sibling_description(media).as_deref() == Some(expected) {
+                return;
             }
             assert!(
                 Instant::now() < deadline,
-                "a sidecar modify must reindex its sibling media"
+                "a sidecar {what} must reindex its sibling media (last={:?})",
+                sibling_description(media)
             );
             std::thread::sleep(Duration::from_millis(50));
         }
-
-        clear_asset_tables();
     }
 
     fn album_sidecar_xmp(
