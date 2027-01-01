@@ -23,6 +23,9 @@ is the delta from that base, not a history of the upstream project.
   on ASS-3/6/7 and SCOPE-2/6/13/17/18.
 - Pre-commit runs the same checks on every branch; the dylint crates are
   fmt/clippy-gated; knip gates unused frontend code.
+- Index/scan races: a scan skipped after deriving a thumbnail no longer leaves
+  an orphan derivative behind, and reindexing a directory album no longer
+  overwrites a concurrent album edit.
 
 ## [0.1.0] - 2026-12-11
 
