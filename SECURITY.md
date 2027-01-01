@@ -7,6 +7,7 @@ commit on `main`; older checkouts receive no backports.
 
 | Version         | Supported         |
 | --------------- | ----------------- |
+| 0.1.2           | ✅ (beta) |
 | 0.1.1           | ✅ (beta) |
 | 0.1.0           | ✅ (beta) |
 | latest `main`   | ✅                |
