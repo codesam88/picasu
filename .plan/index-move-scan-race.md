@@ -1,75 +1,64 @@
 ---
-status: backlog
+status: open
 type: bug
 priority: high
 area: backend
 ---
 
-## Problem
+## Problem (corrected 2026-12-31)
 
-Indexing runs in the background (WalkDir lazy + tokio::spawn per file in
-`tasks/actor/album_index.rs:230-279`) while files can be moved/renamed/deleted
-by the user (assign_album) or by the watcher. A file present at walk time may
-be gone by the time the pipeline reads it, producing:
+The original report (2026-11-02) is largely fixed by later work: `8c210915`
+added per-path leases and generations plus the per-file try-and-abort, and
+`2f5a0067` made ENOENT during indexing a clean skip. `process_file` swallows
+ENOENT when the path is gone, `index_task` does not mark a `pending` row when
+the source vanished, and the flush is gated on `aborted() || !path.exists()`.
+The filed ERROR-plus-grey-row symptom no longer occurs for a plain vanish.
 
-`ERROR picasu::error Failed to run index task ... failed to process image
-metadata pipeline Hash:..., Path: sandbox/images/.../PXL_0039.png → failed to
-decode image into DynamicImage → failed to read file into memory → ENOENT
-(os error 2)`
+What survives is a family of narrower windows, mostly at the directory/album
+level and at the flush commit boundary:
 
-Symptom observed as grey frames when moving during a scan; moving after the
-scan finishes is fine.
+1. `reindex_dir_album` reads `.albuminfo.xmp` before it leases, so a
+   concurrent album edit can be overwritten by the scan's stale read
+   (`router/put/edit_album.rs`). Not self-healing.
+2. The scan's dir-album pass creates and reindexes album rows with no lease or
+   existence re-check (`tasks/actor/album_index.rs`).
+3. The flush is enqueued after the last `path.exists()` and applied later by
+   the writer, with no version carried (`workflow/mod.rs`).
+4. Derivatives are written before the row that references them exists; when
+   the row never lands the content-addressed files are orphaned
+   (`process/index.rs`, `process/video.rs`). Not self-healing.
+5. `stage_index` re-reads by path after hashing the open handle.
+6. Watcher index/remove cleanup and the dir-album prune have the same
+   check-then-act shape.
 
-## Evidence trace
+## Fix shape (settled)
 
-- `tasks/actor/album_index.rs:231-279` — lazy WalkDir + per-file spawn; no
-  existence re-check before processing.
-- `workflow/mod.rs:118-177` — `index_image`: OpenFileTask → HashTask →
-  path-dedupe guard (`:150-156`, same-path only) → DeduplicateTask →
-  IndexTask.
-- `tasks/actor/open_file.rs:23-63` — open retries, but treats ENOENT like any
-  open failure.
-- `tasks/actor/hash.rs:18-30` — hashes already-opened File handle.
-- `tasks/actor/index.rs:26-35,51-103:71` — IndexTask reads file again via
-  `process_media_info`; on failure inserts a `pending` placeholder row
-  (`:86-88`) and returns Err.
-- `process/index.rs:36-83:62` → `process/misc.rs:60-88:74` —
-  `generate_dynamic_image` → `std::fs::read` with no retry/tolerance.
-- `router/put/assign_album.rs:119-180,186-274:244` — `fs::rename` of file +
-  sidecar; no check against index IN_PROGRESS; no requeue of in-flight rows.
-- `tasks/batcher/start_watcher.rs:184-215,261-267` — Remove event clears the
-  matching row's path (`handle_removed_file` / `clear_asset_path`); the writer
-  prunes the row and derived state.
-- `tasks/actor/album_index.rs:270-278,604-621` — per-file errors do not abort
-  the scan; `increment_failed`.
-- `tasks/actor/album_index.rs:504-573` — sweep prunes stale asset paths after.
+- #1: give `reindex_dir_album` the same try-and-abort as `process_file_inner`
+  — capture the directory generation before reading the sidecar, and skip the
+  reindex when it moved.
+- #4: staged publication. A derivative is encoded into a temp sibling and
+  published by atomic rename only after the flush gate passes; a skip aborts
+  (removes) the temp. Generalises `write_via_temp` into a held `StagedFile`
+  and is the reusable "stage async, then lease+check+commit" primitive.
+- #3 and the rest: `.plan/systematic-fence-enforcement.md`.
 
-## Why high priority
+## Steps
 
-Background indexing during file organization is normal operation, not a corner
-case. The race fires routinely when users move photos while a scan is running,
-leaving ERROR noise and grey placeholder rows.
-
-## Scope
-
-- Tolerant missing-file handling in the pipeline: treat ENOENT as expected
-  skip + cleanup, not ERROR noise.
-- Coordination between index IN_PROGRESS and assign_album/move: skip, defer,
-  or requeue so a moved file is not indexed at its old path (and is picked up
-  at the new path).
-- Prefer reading by the already-open handle rather than re-reading by path in
-  `process_media_info` if feasible.
-- No frontend changes in this bug.
-
-## Acceptance
-
-- Controlled repro (rename/delete after hash but before IndexTask read, plus
-  assign_album mid-scan) yields a clean skip and correct final state at both
-  old and new paths.
-- Full index still completes; no grey-frame leftover from pending/pruned rows.
-- ENOENT during normal move no longer logs as ERROR.
-
-## Notes
-
-Leave implementation/status decisions to the architect. Do not implement the
-fix in this task file.
+1. Reproducer for #4: pause a scan after its metadata stage (existing
+   `workflow::scan_gate`), delete the source, release; assert no derivative
+   files remain for the content hash. Red before the fix.
+2. `StagedFile` in `process/atomic_write.rs` (stage / commit / drop-abort) and
+   a `StagedFiles` collection; migrate `thumbnail::write_atomically` to the
+   shared temp tag.
+3. `thumbnail::stage_image_derivatives` + `commit`; `process_media_info`
+   returns the staged set; `IndexOutcome` carries it.
+4. `process_file_inner`: on a skip abort the staged files, on the flush path
+   commit them before the flush.
+5. Video: stage the compressed form the same way (`generate_compressed_video`
+   writes to a temp, `-f mp4` so the temp name does not select the muxer);
+   commit before the second flush.
+6. Extend `init::sweep_temp_files` to the derivative temp tag so crash residue
+   is still collected.
+7. Reproducer for #1: pause the album reindex after its read, apply a
+   concurrent edit, release; assert the edit survives.
+8. Gates: `just backend-test`, `just backend-check`, `just docs-check`.
