@@ -34,10 +34,11 @@ Download the latest release from the
 - `picasu-linux-<version>-ffmpeg.tgz` - the server plus the pinned static
   ffmpeg, for hosts without a package manager.
 
-Verify the download and run:
+Verify the download against the SHA256 shown next to each asset on the release
+page, then run:
 
 ```bash
-sha256sum -c sha256sums.txt --ignore-missing
+echo "<sha256>  picasu-linux-<version>.tar.gz" | sha256sum -c -
 tar -xzf picasu-linux-<version>.tar.gz
 cd picasu-linux
 ./picasu
