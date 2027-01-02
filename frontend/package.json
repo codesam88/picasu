@@ -57,7 +57,7 @@
     "knip": "^6.56.2",
     "path-browserify": "^1.0.1",
     "prettier": "^3.10.3",
-    "sass-embedded": "^1.108.2",
+    "sass-embedded": "^2.3.0",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
